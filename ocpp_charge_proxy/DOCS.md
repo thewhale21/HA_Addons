@@ -1215,6 +1215,11 @@ follows your Home Assistant theme. Settings save as soon as you change them.
 
 - **Header:** a health dot left of the title (green / amber / red) that
   opens Diagnostics › Health.
+- **Search** (the magnifying glass at the top right, or press `/` or
+  Ctrl+K): type part of a setting's name or what it does, e.g. "ready
+  time" or "saving", and pick a result (or arrow keys and Enter). It goes to
+  that tab, opens the row the setting's in, scrolls to it and flashes it.
+  Each result says where it is, e.g. Settings › Your supplier › Ready time.
 - **Header:** after the add-on is updated, an open page says so with a
   **Reload** button (the page itself is the old version until reloaded).
 - **Overview:** state, power, current, SoC and energy (with a **Check**

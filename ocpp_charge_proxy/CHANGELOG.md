@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.121.0 — Search the settings
+
+- **Feature:** a search button at the top right of the page (or press `/`
+  or Ctrl+K): type part of a setting's name or what it does and pick a
+  result to go straight to it: its tab, its row opened, scrolled to and
+  flashed. Each result says where it is (e.g. Settings › Your supplier ›
+  Ready time); arrow keys and Enter work too.
 ## 2.120.2 — Saving sessions and the automatic schedule's charging
 
 - **Fix:** a saving session found over the automatic schedule's charging
