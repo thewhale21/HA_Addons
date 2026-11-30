@@ -68,6 +68,11 @@ Some recipes:
   in your code, and show it in `renderState()`. Changes are pushed to the
   page within a second. For something on its own tab, add a `<section>`
   and a tab button, and load it in `refreshTab()`.
+- **Search** (top right, `/` or Ctrl+K) reads the page when it's opened:
+  each card's `h2`, each row of a list, and each `.row` with a `.grow`
+  label and a control in it can be found and gone to, with no more to do.
+  Keep labels short (80 characters or less) and put explanations in a
+  `.note`, which is searched too.
 - **Add an API call:** a handler in `src/api.py` and a route in
   `create_api_app()`; call it from the page with `api('your/path')`.
 

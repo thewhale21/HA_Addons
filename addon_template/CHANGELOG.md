@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8 — Search
+
+- **Feature:** a search button at the top right of the page (or `/`, or
+  Ctrl+K), as in OCPP Charge Proxy: it finds any card, row or labelled
+  setting on any tab and goes to it (its tab, its row opened, scrolled to
+  and flashed). New add-ons have it as they are: it reads the page, so
+  anything added to it can be found without more work.
 ## 0.1.7 — Settings and Diagnostics as lists
 
 - **Improvement:** the Settings and Diagnostics tabs are lists, as in OCPP

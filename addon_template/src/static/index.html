@@ -277,6 +277,30 @@
     .row-item > summary .rs { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
     .row-item > .rb { padding: 2px 14px 14px; }
   }
+
+  /* Search: the button at the top right, and its box of results under the header */
+  .search-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer; width: 34px; height: 34px;
+    border-radius: 50%; border: 0; background: transparent; color: var(--text2); padding: 0; }
+  .search-btn:hover { background: var(--hover); color: var(--text); }
+  .search-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .search-btn svg { width: 22px; height: 22px; fill: currentColor; }
+  .search-pop { position: fixed; z-index: 60; top: 8px; right: 8px; width: min(440px, calc(100vw - 16px)); background: var(--card); color: var(--text);
+    border: 1px solid var(--divider); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,.28); overflow: hidden; }
+  .search-pop[hidden] { display: none; }
+  .search-pop .sp-in { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--divider); }
+  .search-pop .sp-in svg { width: 20px; height: 20px; fill: var(--text2); flex: none; }
+  .search-pop input { flex: 1; min-width: 0; font: inherit; font-size: 15px; border: 0; outline: 0; background: transparent; color: var(--text); padding: 6px 0; }
+  .search-pop .sp-x { border: 0; background: transparent; color: var(--text2); cursor: pointer; font-size: 18px; line-height: 1; padding: 4px 6px; border-radius: 6px; }
+  .search-pop .sp-x:hover { background: var(--hover); }
+  .search-pop ul { list-style: none; margin: 0; padding: 4px; max-height: min(60vh, 440px); overflow-y: auto; }
+  .search-pop li { padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .search-pop li[aria-selected="true"], .search-pop li:hover { background: var(--hover); }
+  .search-pop li .st { font-size: 14px; }
+  .search-pop li .sp { font-size: 12px; color: var(--text2); margin-top: 2px; }
+  .search-pop li mark { background: color-mix(in srgb, var(--primary) 28%, transparent); color: inherit; border-radius: 3px; padding: 0 1px; }
+  .search-pop .sp-none { padding: 14px 12px; font-size: 13px; color: var(--text2); }
+  .search-hit { animation: searchhit 2.4s ease-out; border-radius: 8px; }
+  @keyframes searchhit { 0%, 35% { box-shadow: 0 0 0 3px var(--primary); background-color: color-mix(in srgb, var(--primary) 10%, transparent); } 100% { box-shadow: 0 0 0 3px transparent; } }
 </style>
 </head>
 <body>
@@ -286,6 +310,7 @@
     <button class="status-btn" id="status-btn" title="Checking…" aria-label="Health: checking"><span class="dot" id="status-dot"></span></button>
     <h1>Add-on Template</h1>
     <span class="live" id="live"><span class="dot" id="live-dot"></span><span id="live-text">Connecting…</span></span>
+    <button class="search-btn" id="search-btn" type="button" title="Search (/)" aria-label="Search the settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg></button>
   </div>
   <nav role="tablist" id="tabs">
     <button role="tab" data-tab="overview"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>Overview</span></button>
@@ -293,6 +318,12 @@
     <button role="tab" data-tab="diagnostics"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>Diagnostics</span></button>
   </nav>
 </header>
+<div class="search-pop" id="search-pop" role="dialog" aria-label="Search" hidden>
+  <div class="sp-in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+    <input id="search-in" type="text" enterkeyhint="go" placeholder="Search settings, e.g. ready time" autocomplete="off" spellcheck="false" aria-controls="search-list" aria-autocomplete="list">
+    <button class="sp-x" id="search-x" type="button" aria-label="Close">×</button></div>
+  <ul id="search-list" role="listbox"></ul>
+</div>
 
 <main>
   <div class="subnav" id="diag-nav" hidden role="group" aria-label="Diagnostics">
@@ -961,6 +992,118 @@ window.addEventListener('hashchange', () => { const t = location.hash.slice(1); 
 startPush();
 pollState();
 pollStatus();
+
+// ---------- Search: find a setting (or anything else on the page) and go to it ----------
+// The button at the top right (or / or Ctrl+K) opens a box; each result is a card, a row of a
+// list, or a labelled setting in one, with where it is (Settings › Your supplier › Ready time).
+// Choosing one goes to its tab, opens its row, scrolls to it and flashes it.
+const search = {items: null, sel: 0, shown: []};
+function searchTabName(sec) {
+  const id = sec.id.replace(/^tab-/, '');
+  const t = document.querySelector(`#tabs button[data-tab="${id}"]`);
+  if (t) return t.textContent.trim();
+  const sub = document.querySelector(`[data-sub="${id}"]`), main = document.querySelector('#tabs button[data-tab="diagnostics"]');
+  return sub ? (main ? main.textContent.trim() + ' › ' : '') + sub.textContent.trim() : id[0].toUpperCase() + id.slice(1);
+}
+const searchText = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
+function searchIndex() {
+  const items = [];
+  for (const sec of document.querySelectorAll('main > section[id^="tab-"]')) {
+    const tab = searchTabName(sec);
+    // (each card and each row of a list, and the settings in them)
+    for (const box of sec.querySelectorAll('details.row-item, .card')) {
+      if (box.classList.contains('rows')) continue;  // (a list: its rows are their own)
+      const head = box.matches('details') ? box.querySelector('summary .rt') : box.querySelector(':scope > h2');
+      const title = head ? searchText(head).replace(/\s*›\s*$/, '') : '';
+      if (!title) continue;
+      const list = box.closest('.card.rows'), group = list && list.querySelector(':scope > h2') ? searchText(list.querySelector(':scope > h2')) : '';
+      const where = [tab, group.toLowerCase() === tab.toLowerCase() ? '' : group].filter(Boolean).join(' › ');
+      items.push({title, where, el: box, sec, body: searchText(box.matches('details') ? box.querySelector('.rb') : box).slice(0, 600).toLowerCase()});
+      for (const row of box.querySelectorAll('.row')) {
+        const g = row.querySelector('.grow');
+        if (!g || !row.querySelector('input, select, textarea, button, .switch, .picker')) continue;
+        const label = [...g.childNodes].filter((n) => n.nodeType === 3 || (n.nodeType === 1 && !n.classList.contains('note'))).map(searchText).join(' ').trim();
+        if (!label || label.length > 80 || label === title) continue;
+        const note = g.querySelector('.note');
+        items.push({title: label, where: where + ' › ' + title, el: row, sec, body: (label + ' ' + searchText(note)).toLowerCase()});
+      }
+    }
+  }
+  return items;
+}
+function searchMark(s, words) {
+  let h = esc(s);
+  for (const w of words) if (w) h = h.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
+  return h;
+}
+function searchRun() {
+  const q = $('search-in').value.trim().toLowerCase(), list = $('search-list');
+  if (!search.items) search.items = searchIndex();
+  const words = q.split(/\s+/).filter(Boolean);
+  if (!words.length) { list.innerHTML = '<li class="sp-none" role="presentation">Type to search the settings, automations and tools</li>'; search.shown = []; return; }
+  const scored = [];
+  for (const it of search.items) {
+    const t = it.title.toLowerCase(), w = it.where.toLowerCase(), all = t + ' ' + w + ' ' + it.body;
+    if (!words.every((x) => all.includes(x))) continue;
+    let s = 0;
+    for (const x of words) s += t.startsWith(x) ? 40 : t.includes(x) ? 25 : w.includes(x) ? 8 : 3;
+    if (t === q) s += 60;
+    if (it.el.matches('.row')) s += 2;  // (a setting itself, a little before its card)
+    scored.push([s, it]);
+  }
+  scored.sort((a, b) => b[0] - a[0]);
+  search.shown = scored.slice(0, 12).map((x) => x[1]);
+  search.sel = 0;
+  list.innerHTML = search.shown.length ? search.shown.map((it, i) => `<li role="option" data-i="${i}" aria-selected="${i === 0}"><div class="st">${searchMark(it.title, words)}</div><div class="sp">${esc(it.where)}</div></li>`).join('')
+    : '<li class="sp-none" role="presentation">Nothing found</li>';
+}
+function searchOpen() {
+  search.items = null;  // (the page may have changed: indexed again)
+  $('search-pop').hidden = false;
+  $('search-btn').setAttribute('aria-expanded', 'true');
+  $('search-in').select(); $('search-in').focus();
+  searchRun();
+}
+function searchClose() {
+  $('search-pop').hidden = true;
+  $('search-btn').setAttribute('aria-expanded', 'false');
+}
+function searchGo(it) {
+  if (!it) return;
+  searchClose();
+  showTab(it.sec.id.replace(/^tab-/, ''));
+  // (open the rows it's in, then show it)
+  for (let d = it.el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+  if (it.el.matches('details')) it.el.open = true;
+  requestAnimationFrame(() => setTimeout(() => {
+    const target = it.el.matches('details') ? it.el.querySelector('summary') || it.el : it.el;
+    target.scrollIntoView({block: 'center', behavior: 'smooth'});
+    target.classList.remove('search-hit'); void target.offsetWidth; target.classList.add('search-hit');
+    setTimeout(() => target.classList.remove('search-hit'), 2500);
+    const f = it.el.matches('.row') ? it.el.querySelector('input:not([type=hidden]), select, textarea') : null;
+    if (f) try { f.focus({preventScroll: true}); } catch (e) {}
+  }, 60));
+}
+$('search-btn').addEventListener('click', () => ($('search-pop').hidden ? searchOpen() : searchClose()));
+$('search-x').addEventListener('click', searchClose);
+$('search-in').addEventListener('input', searchRun);
+$('search-in').addEventListener('keydown', (e) => {
+  const n = search.shown.length;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (!n) return;
+    search.sel = (search.sel + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+    $('search-list').querySelectorAll('li[role=option]').forEach((li, i) => li.setAttribute('aria-selected', i === search.sel));
+    const cur = $('search-list').querySelector(`li[data-i="${search.sel}"]`); if (cur) cur.scrollIntoView({block: 'nearest'});
+  } else if (e.key === 'Enter') { e.preventDefault(); searchGo(search.shown[search.sel]); }
+  else if (e.key === 'Escape') { searchClose(); $('search-btn').focus(); }
+});
+$('search-list').addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) searchGo(search.shown[Number(li.dataset.i)]); });
+document.addEventListener('click', (e) => { if (!$('search-pop').hidden && !e.target.closest('#search-pop, #search-btn')) searchClose(); });
+document.addEventListener('keydown', (e) => {
+  const typing = e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
+  if ((e.key === '/' && !typing) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) { e.preventDefault(); searchOpen(); }
+});
 </script>
 </body>
 </html>
