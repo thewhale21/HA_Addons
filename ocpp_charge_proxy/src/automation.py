@@ -594,6 +594,8 @@ class Automation:
                              and _parse_iso(r.get("end"))] if isinstance(hist, list) else []
         last = data.get("populate_last")
         self.populate_last = last if isinstance(last, dict) else None
+        lr = data.get("last_run")
+        self.last_run = lr if isinstance(lr, dict) and lr.get("action") in ("plug", "unplug") else None
         auto = data.get("auto")
         if isinstance(auto, dict) and isinstance(auto.get("changes"), dict):
             self.auto_plan = auto
@@ -645,6 +647,9 @@ class Automation:
             "rates_seen": self._rates_seen_saved(),
             "populate_last": self.populate_last,
             "auto_history": self.auto_history,
+            # (what the schedule last did: after a restart, a slot it already unplugged for isn't
+            # plugged in for again: see startup_plug_ok)
+            "last_run": self.last_run,
         }, "automation settings", indent=1)
         self._rates_seen_was = self._rates_seen_saved()
 
@@ -3583,6 +3588,27 @@ class Automation:
         last = self.last_event(at or self._now())
         return last[0] if last and last[1]["action"] == "plug" else None
 
+    def startup_plug_ok(self, since: datetime.datetime) -> Optional[str]:
+        """Started (e.g. after an update) inside what the schedule says is a plugged-in stretch
+        that began at `since`: why it shouldn't plug in for it, or None if it should. Not if the
+        schedule already unplugged after `since` (that stretch has ended: what's left of it is out
+        of date, e.g. a slot's end it had moved), nor if it would run on into a saving session
+        (the car isn't charged in one)."""
+        lr = self.last_run or {}
+        done = _parse_iso(lr.get("timestamp")) if lr.get("action") == "unplug" and not lr.get("startup") else None
+        now = self._now()
+        if done is not None and since.timestamp() <= done.timestamp() <= now.timestamp():
+            return f"it already unplugged at {done.astimezone(since.tzinfo).strftime('%H:%M')}, after that slot began"
+        end = self.next_unplug(now)
+        for r in self.saving_sessions:
+            if is_free(r):
+                continue
+            a, b = _parse_iso(r["start"]), _parse_iso(r["end"])
+            if a and b and b > now and (end is None or a < end):
+                return (f"its unplug ({end.strftime('%a %H:%M') if end else 'none'}) isn't before the saving session at "
+                        f"{a.astimezone(now.tzinfo).strftime('%a %H:%M')}")
+        return None
+
     def in_charge_window(self, at: Optional[datetime.datetime] = None) -> Optional[datetime.datetime]:
         """When the car slot (a charge: auto plug-in, Charge now, the car plugged in sensor) we're
         in started, if one has the car plugged in at `at` (default now), on its own (as with the
@@ -3898,6 +3924,10 @@ async def automation_loop(
                 waiting = automation.plug_at is not None and automation._clock() < automation.plug_at
                 if since is None:
                     automation.plug_at = None
+                elif not shared_state.plugged_in and not waiting and (why := automation.startup_plug_ok(since)):
+                    automation.plug_at = None
+                    logger.warning("Started inside what the schedule says is a plug-in (since %s), but %s: "
+                                   "staying unplugged until its next time", since.strftime("%a %H:%M"), why)
                 elif not shared_state.plugged_in and not waiting:
                     automation.plug_at = None
                     logger.info("Started inside a scheduled plug-in (since %s): plugging in", since.strftime("%a %H:%M"))
@@ -4021,6 +4051,8 @@ async def automation_loop(
                     "entry_id": entry["id"], "action": entry["action"],
                     "timestamp": _iso_from_epoch(automation._clock()),
                 }
+                if entry["action"] == "unplug" and not entry.get("back_to_back"):
+                    automation._save()  # (kept: see startup_plug_ok)
                 if entry.get("back_to_back"):
                     # Where two slots meet: a fresh charge for the next one
                     automation.unplug_at = None

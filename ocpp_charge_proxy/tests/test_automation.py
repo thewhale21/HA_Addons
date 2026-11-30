@@ -386,6 +386,57 @@ def test_startup_plugs_in_inside_a_scheduled_stretch():
     assert calls == [] and len(asked) == 1  # (it may have failed before the restart)
 
 
+def test_startup_doesnt_plug_in_for_a_stretch_already_unplugged_or_over_a_saving_session(tmp_path):
+    """2.121.1: restarted (an update) after the schedule had unplugged, with the schedule still
+    looking as if a stretch ran on to a later unplug (across a saving session): left unplugged."""
+    from src.automation import automation_loop
+    from src.shared_state import SharedState
+    every = list(range(7))
+
+    def run(setup):
+        a, clock = _automation(tmp_path, start=datetime.datetime(2026, 10, 6, 2, 0, tzinfo=TZ))
+        a.set_schedule(enabled=True, entries=[
+            {"time": "23:30", "action": "plug", "days": every}, {"time": "07:00", "action": "unplug", "days": every}])
+        setup(a)
+        state = SharedState(plugged_in=False)
+        calls = []
+
+        async def plug(source=None):
+            calls.append("plug")
+            state.plugged_in = True
+
+        async def unplug(source=None):
+            calls.append("unplug")
+
+        async def ticks():
+            task = asyncio.ensure_future(automation_loop(a, state, plug, unplug, tick_s=0.01))
+            await asyncio.sleep(0.05)
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+        _run(ticks())
+        return calls
+
+    def unplugged_at(hhmm):
+        def setup(a):
+            h, m = map(int, hhmm.split(":"))
+            a.last_run = {"entry_id": "x", "action": "unplug",
+                          "timestamp": datetime.datetime(2026, 10, 6, h, m, tzinfo=TZ).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+            a._save()
+        return setup
+
+    assert run(unplugged_at("01:30")) == []  # (unplugged since the stretch began at 23:30)
+    a = Automation(str(tmp_path))
+    assert a.last_run["action"] == "unplug"  # (it's saved, so it's known after a restart)
+    assert run(lambda a: None) == []  # (as loaded)
+    assert run(lambda a: setattr(a, "last_run", {"action": "unplug", "timestamp": "2026-10-05T20:00:00Z"})) == ["plug"]  # (before it began)
+
+    def session(a):
+        a.last_run = None
+        a.saving_sessions = [{"start": "2026-10-06T03:00:00+01:00", "end": "2026-10-06T04:00:00+01:00", "changes": {"skips": [], "added": []}, "notes": []}]
+    assert run(session) == []  # (it'd run on into a saving session)
+
+
 # --- 2.9.0: one-off times and skips ---------------------------------------------
 
 

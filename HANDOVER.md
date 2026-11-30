@@ -5,7 +5,7 @@ subscription. `CLAUDE.md` has the working rules; this file has the
 background: what each add-on does, how the owner uses them, what was
 decided and why, and what's still open.
 
-**Last updated:** 30 Nov 2026 (ocpp_charge_proxy 2.121.0, addon_template 0.1.8).
+**Last updated:** 30 Nov 2026 (ocpp_charge_proxy 2.121.1, addon_template 0.1.8).
 
 **Keep this file current.** Whoever changes the repository (any AI agent
 or person) updates this file in the same commit when the change affects
@@ -60,7 +60,7 @@ anything below, and bumps the "Last updated" line.
 
 | Folder | Version | Notes |
 |---|---|---|
-| `ocpp_charge_proxy` | 2.121.0 | The main one: below. |
+| `ocpp_charge_proxy` | 2.121.1 | The main one: below. |
 | `octopus_charge_pack` | 0.10.8 | Octopus API helpers; 0.10.8 drops old `device_id`/`poll_seconds` options via the Supervisor API (`POST http://supervisor/addons/self/options`). |
 | `sigenergy_evdc_soc_range_manager` | 0.44.0 | "SigEnergy DC Charger": keeps the EVDC car between limits on a weekly schedule. Limits are named **Maximum charge** and **Keep at least**; an entry can be Maximum charge / Keep at least / Both / Charge only / Discharge only (one-way entries stay within the limits); entries may overlap; start == end means 24 hours; the week view has three lanes (one-way entries in the middle). The Overview's Car SoC chart shows charge/discharge only as a coloured strip along the bottom (0.43.0; points in `soc_history.json` carry a 6th value, "charge"/"discharge", only then). Notifications (0.44.0): the notify service box suggests HA's notify services (`/api/notify_services`) with a Test button; **What to send** (`notify_level`: info = everything incl. starts/stops, warning, error, none; default info); warnings/errors in its log are sent too (`src/log_notify.py`, ported from OCPP's). about 105 tests (test_api needs pytest-asyncio; one notify test needs aiohttp). |
 | `tigo_solar` | 0.7.0 | Tigo panel data: roof view (reclaimed in brackets), drag-to-select chart, quick-select per string, per-panel estimates every minute (system power shared by interpolated reading shares), backfill of real 15-minute per-panel readings via Tigo's `lastvalue` (`resourceId=lastValue-{date}-{pin|reclaimedPower}-{HH:MM}`, about 2 requests per slot, 3 s apart; trusted after 3 answers within 35%/30 W of system power, off after 3 misses), fixed scale, hover tooltip, reclaimed %, "By the time of day" and "Through the year" heatmap / 3D surface with Month/Year and 3D zoom. 22 tests. |
@@ -139,6 +139,17 @@ anything below, and bumps the "Last updated" line.
   (needs only $, esc, showTab): the same block is in addon_template 0.1.8 (scratchpad
   search/add_search.py adds it to a page). addon_template/src/static/index.html is read-only on the
   owner's PC (Windows denies writes): 0.1.8 was written as index.search.html for the owner to move over.
+
+- 2.121.1 (owner: after updating to 2.121.0 at 16:23 it plugged in "inside a scheduled plug-in
+  (since Mon 15:30)" with the ready time 18:30, through a 17:00-18:00 saving session, though the
+  15:30-16:00 block had unplugged at 16:00 and the 16:17 plan had nothing until 18:00): the schedule
+  as loaded at start-up had a plug-in at 15:30 whose unplug didn't count (root cause not pinned down:
+  likely a past skip/one-off from the give-way or session layering). Guard: `last_run` is saved
+  (automation.json, after each scheduled unplug); `Automation.startup_plug_ok(since)` refuses the
+  start-up plug-in if the last unplug was after `since`, or if `next_unplug` isn't before a coming
+  saving (not free) session; logs a warning. Test
+  test_startup_doesnt_plug_in_for_a_stretch_already_unplugged_or_over_a_saving_session. If it recurs,
+  get a diagnostics bundle (automation.json) straight after a restart to find the stale entry.
 
 ### Known limitations (deliberate, or left for now)
 

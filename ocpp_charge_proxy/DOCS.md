@@ -695,7 +695,11 @@ Turning the card off puts back anything its events changed.
   it was restarted where two slots meet, e.g. stopped from 11:59 to 12:02
   with 06:00–12:00 and 12:00–18:00). A charge from auto plug-in, the car
   plugged in sensor or Charge now that started while the add-on was stopped
-  is plugged in at start-up too, with the schedule off as well.
+  is plugged in at start-up too, with the schedule off as well. But it isn't
+  plugged in at start-up for a stretch the schedule had already unplugged for
+  (what it last did is kept across restarts and updates), nor where its
+  unplug isn't before a coming saving session: it waits for its next time,
+  and the log says why.
 - **Clocks going forward:** a time that doesn't exist that night (01:00–01:59
   in the UK) runs at 02:00, and a slot that's all in that hour doesn't run.
 - **Starting inside a scheduled stretch:** if the add-on starts (or

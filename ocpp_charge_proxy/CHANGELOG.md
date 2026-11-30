@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.121.1 — No charging at start-up over a saving session
+
+- **Fix:** after an update (or any restart), the add-on could plug in for a
+  slot it had already unplugged for, and set a ready time that ran on
+  through a saving session (on 30 Nov it plugged in at 16:23 until 18:30,
+  across the 17:00–18:00 session, after its 15:30–16:00 slot had ended).
+  What the schedule last did is now kept across restarts: it isn't plugged
+  in again for a stretch it already unplugged for, nor at start-up when its
+  unplug isn't before a coming saving session. It waits for its next time,
+  and the log says why.
 ## 2.121.0 — Search the settings
 
 - **Feature:** a search button at the top right of the page (or press `/`
