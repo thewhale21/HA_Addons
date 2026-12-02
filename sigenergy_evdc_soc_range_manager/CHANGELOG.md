@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.45.0 — A seasonal look for each month
+
+- **Feature:** **Settings › Seasonal look** (on), as in OCPP Charge Proxy: a theme for each
+  month on the Overview's banner (New Year to Christmas), a chip in the title bar and, for some,
+  lights under it. Each one's month can be changed or turned off; **Preview** shows one now.
+
 ## 0.44.0 — Choose which notifications you get
 
 - **Feature:** Settings › Watch only and notifications › **What to send**:

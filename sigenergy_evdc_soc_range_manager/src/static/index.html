@@ -519,7 +519,7 @@
   <!-- ============ Overview: what the add-on is doing (renderState) ============ -->
   <section id="tab-overview" class="stack">
     <div class="card" id="o-note" hidden><h2><span class="chip warn">Check</span> Setting up</h2><div class="note" style="margin:0" id="o-note-text"></div></div>
-    <div class="bnr" id="o-bnr">
+    <div class="bnr" id="o-bnr" data-season-hero>
       <div class="top"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21Z"/></svg>Right now</span><span class="spacer"></span>
         <span class="ctl"><button class="btn small" id="o-start">Start charger</button><button class="btn small" id="o-stop">Stop charger</button></span></div>
       <div class="main">
@@ -696,6 +696,12 @@
         <h2>Appearance</h2>
         <div class="row" style="margin-top:0"><div class="grow">Theme<div class="note" style="margin:0">Colourful puts a coloured banner at the top of each tab; Basic keeps them as plain cards. Saved in this browser.</div></div></div>
         <div class="row" style="margin-top:8px"><div class="seg" id="c-theme" role="group" aria-label="Theme"><button data-theme="colour">Colourful</button><button data-theme="basic">Basic</button></div></div>
+      </div>
+      <div class="card" id="season-card">
+        <h2>Seasonal look<span class="spacer"></span><label class="switch"><input type="checkbox" id="season-on" aria-label="Seasonal look"><span></span></label></h2>
+        <div class="note" style="margin:0">A theme for each month on the Overview's banner, with a chip in the title bar (some have lights too). Pick the month each one shows in, or Off. <details class="more"><summary>More</summary><div>Saved with the add-on, so every browser shows the same. Two in the same month: the first in the list shows. Nothing moves, so it's light on older devices. With the Basic theme (Appearance) only the chip shows. A banner showing a problem keeps its own colour.</div></details></div>
+        <div class="season-grid" id="season-grid"></div>
+        <div class="row" style="margin-top:12px"><div class="grow">Preview<div class="note" style="margin:0">Shows one now in this browser, until the page is reloaded</div></div><span class="ctl"><select id="season-try" aria-label="Preview a seasonal theme"></select></span></div>
       </div>
       <div class="card">
         <h2>Timing and levels</h2>
@@ -2557,6 +2563,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 // its switch (if it has one) to hand; click it to open the card's contents in place. Which
 // are open is remembered on this device.
 const ROW_ICON = {
+  season: 'M22 11h-4.17l3.24-3.24-1.41-1.42L15 11h-2V9l4.66-4.66-1.42-1.41L13 6.17V2h-2v4.17L7.76 2.93 6.34 4.34 11 9v2H9L4.34 6.34 2.93 7.76 6.17 11H2v2h4.17l-3.24 3.24 1.41 1.42L9 13h2v2l-4.66 4.66 1.42 1.41L11 17.83V22h2v-4.17l3.24 3.24 1.42-1.41L13 15v-2h2l4.66 4.66 1.41-1.42L17.83 13H22z',
   sched: 'M3 13h2v-2H3v2Zm0 4h2v-2H3v2Zm0-8h2V7H3v2Zm4 4h14v-2H7v2Zm0 4h14v-2H7v2ZM7 7v2h14V7H7Z',
   bolt: 'M7 2v11h3v9l7-12h-4l4-8H7Z',
   plug: 'M16 7V3h-2v4h-4V3H8v4c-1 0-2 1-2 2v5.5L9.5 18v3h5v-3l3.5-3.5V9c0-1-1-2-2-2Z',
@@ -2682,6 +2689,7 @@ function setupRows() {
   const setbar = document.querySelector('#tab-settings .setbar');
   rowList('tab-settings', 'How it runs', [
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme')},
+    {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},
     {t: 'Timing and levels', id: 'timing', icon: 'clock', sum: () => fieldsLine('s-tuning', 3)},
     {t: 'Watch only and notifications', id: 'watch', icon: 'bell', sum: () => (chk('s-observe') ? '<span class="chip warn">Watch only</span>' : '')
       + esc((val('s-notify') && ((appSettings || {}).notify_level || 'info') !== 'none' ? `Notifies ${val('s-notify')} (${{info: 'everything', warning: 'warnings and errors', error: 'errors only'}[(appSettings || {}).notify_level || 'info']})` : 'No notifications') + (Number(val('s-dropout')) ? ` · alert after ${val("s-dropout")} dropouts a day` : ''))},
@@ -2721,6 +2729,289 @@ window.addEventListener('hashchange', () => { const t = location.hash.slice(1); 
 startPush();
 pollState();
 pollStatus();
+</script>
+<script>
+// ---------- seasonal look (Settings › Seasonal look) ----------
+// A theme for each month, shown on the banner marked data-season-hero, as a chip in the title
+// bar and (for some) lights under it. Which month each shows in is saved with the add-on's
+// settings (/api/settings "seasons": {on, months: {id: 1-12, or 0 for off}}). Static SVG only, no
+// animation, redrawn when the banner changes size. Self-contained: the same block is in
+// addon_template (src/static/index.html), with SEASON_DEFAULTS in src/app_settings.py.
+(function () {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const rays = (n, r1, r2, col, w) => Array.from({length: n}, (_, i) =>
+    `<line x1="0" y1="${-r1}" x2="0" y2="${-r2}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" transform="rotate(${i * 2 * 180 / n})"/>`).join('');
+  const heart = (x, y, s, c, o) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 6C-6-1-12 2-12 7c0 6 7 10 12 15c5-5 12-9 12-15c0-5-6-8-12-1z" fill="${c}" opacity="${o}"/>`;
+  const burst = (x, y, r, c) => `<g transform="translate(${x} ${y})" opacity=".8">${rays(14, r * .35, r, c, 2.2)}<circle r="2.5" fill="${c}"/></g>`;
+  const egg = (x, y, c, band) => `<g transform="translate(${x} ${y})"><ellipse rx="20" ry="26" fill="${c}"/><path d="M-20 -2q10-8 20 0t20 0" stroke="#fff" stroke-width="4" fill="none"/>`
+    + `<path d="M-19 9l6-6l7 6l6-6l7 6l6-6l6 5" stroke="${band}" stroke-width="3" fill="none"/></g>`;
+  const SEASONS = [
+    {id: 'newyear', name: 'New Year', m: 1, icon: '🎆', g: 'linear-gradient(120deg,#141a4d 0%,#2e1f63 55%,#6a2a73 100%)',
+      lights: ['#ffd54f', '#fff3c4', '#ffb300', '#e0e0e0'], slot: 'linear-gradient(90deg,#ffd54f,#ffb300)',
+      sprig: '<svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.3L21 9l-5 4.3L17.5 20 12 16.6 6.5 20 8 13.3 3 9l6.4-.7z" fill="#ffd54f"/></svg>',
+      fx(W, H, r) {
+        let s = burst(W - 120, 80, 55, '#ffd54f') + burst(W - 260, 55, 38, '#ff8ad8') + burst(W - 330, 140, 30, '#8fd3ff');
+        const cols = ['#ffd54f', '#ffffff', '#ff8ad8', '#8fd3ff', '#ffb300'];
+        for (let i = 0; i < 46; i++) { const x = W * .3 + r() * W * .7, y = r() * H;
+          s += `<rect x="${x}" y="${y}" width="${3 + r() * 4}" height="${2 + r() * 3}" fill="${cols[i % 5]}" opacity=".7" transform="rotate(${r() * 180} ${x} ${y})"/>`; }
+        return s;
+      }},
+    {id: 'valentine', name: "Valentine's Day", m: 2, icon: '💝', g: 'linear-gradient(120deg,#8a1538 0%,#b0234f 50%,#d1477a 100%)',
+      lights: null, slot: 'repeating-linear-gradient(135deg,#ff6f9a 0 6px,#ffd1df 6px 12px)',
+      sprig: '<svg viewBox="0 0 24 24"><path transform="translate(12 6) scale(.75)" d="M0 6C-6-1-12 2-12 7c0 6 7 10 12 15c5-5 12-9 12-15c0-5-6-8-12-1z" fill="#ffd1df"/></svg>',
+      fx(W, H, r) {
+        let s = heart(W - 120, 40, 3.2, '#ff8fb1', .55) + heart(W - 210, 95, 1.8, '#ffd1df', .5) + heart(W - 60, 140, 1.4, '#ffffff', .45);
+        for (let i = 0; i < 22; i++) s += heart(W * .35 + r() * W * .6, r() * H, .35 + r() * .5, ['#fff', '#ffb3c8', '#ff7aa2'][i % 3], .35 + r() * .3);
+        return s;
+      }},
+    {id: 'spring', name: 'Spring', m: 3, icon: '🌼', g: 'linear-gradient(120deg,#2f7a4a 0%,#4c8f3a 50%,#a3912a 100%)',
+      lights: null, slot: '#ffd84d',
+      sprig: '<svg viewBox="0 0 24 24"><g transform="translate(12 12)">' + rays(6, 0, 8, '#fff3a0', 6) + '<circle r="4" fill="#ff9f1c"/></g></svg>',
+      fx(W, H, r) {
+        let s = '';
+        for (let i = 0; i < 9; i++) { const x = W - 40 - i * 34 - r() * 10, h = 18 + r() * 16, y = H - h;
+          s += `<path d="M${x} ${H}Q${x - 6} ${H - h / 2} ${x} ${y}" stroke="#7bc96f" stroke-width="3" fill="none"/>`
+            + `<g transform="translate(${x} ${y})" opacity=".7">${rays(6, 0, 7, '#fff3a0', 5)}<circle r="4" fill="#ff9f1c"/></g>`; }
+        for (let i = 0; i < 18; i++) { const x = W * .4 + r() * W * .6, y = r() * H * .7;
+          s += `<ellipse cx="${x}" cy="${y}" rx="${3 + r() * 3}" ry="${1.5 + r() * 1.5}" fill="#fff8c4" opacity=".55" transform="rotate(${r() * 180} ${x} ${y})"/>`; }
+        return s;
+      }},
+    {id: 'easter', name: 'Easter', m: 4, icon: '🐣', g: 'linear-gradient(120deg,#3f9a78 0%,#6b7fcf 55%,#c9679a 100%)',
+      lights: null, slot: 'repeating-linear-gradient(90deg,#f6c1d9 0 8px,#bfe3cf 8px 16px,#c9d4f7 16px 24px)',
+      sprig: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="13" rx="8" ry="10" fill="#fff3a6"/><path d="M4 12q4-4 8 0t8 0" stroke="#ff8fb8" stroke-width="2.5" fill="none"/></svg>',
+      fx(W, H, r) {
+        let s = egg(W - 210, 70, '#c4ecff', '#8fa7ff') + egg(W - 150, 86, '#ffc6de', '#7fcf9e') + egg(W - 90, 68, '#fff3a6', '#ff8fb8');
+        const cols = ['#fff', '#ffe1ee', '#fff6c9', '#e2f7ea'];
+        for (let i = 0; i < 24; i++) { const x = W * .45 + r() * W * .55, y = r() * H;
+          s += `<ellipse cx="${x}" cy="${y}" rx="${4 + r() * 3}" ry="${2 + r() * 1.5}" fill="${cols[i % 4]}" opacity=".6" transform="rotate(${r() * 180} ${x} ${y})"/>`; }
+        return s;
+      }},
+    {id: 'bluebells', name: 'Bluebells', m: 5, icon: '🐝', g: 'linear-gradient(120deg,#2d6a4f 0%,#3f5ba9 55%,#6a4fb3 100%)',
+      lights: null, slot: '#8fa4ff',
+      sprig: '<svg viewBox="0 0 24 24"><path d="M12 22V6" stroke="#9be08a" stroke-width="2"/><path d="M12 6q-6 1-5 7q2-2 5-2q3 0 5 2q1-6-5-7z" fill="#a9b8ff"/></svg>',
+      fx(W, H, r) {
+        let s = '';
+        for (let i = 0; i < 12; i++) { const x = W - 30 - i * 28 - r() * 12, h = 22 + r() * 14, top = H - h;
+          s += `<path d="M${x} ${H}Q${x + 4} ${top + 10} ${x + 14} ${top}" stroke="#86c96f" stroke-width="2.5" fill="none"/>`;
+          for (let k = 0; k < 2; k++) { const bx = x + 4 + k * 4, by = top + 6 + k * 9;
+            s += `<path transform="translate(${bx} ${by})" d="M0 0q-6 1-5 8q2-2 5-2q3 0 5 2q1-7-5-8z" fill="#b3c0ff" opacity=".7"/>`; } }
+        for (let i = 0; i < 3; i++) { const x = W - 120 - i * 110 - r() * 40, y = 30 + r() * 50;
+          s += `<g transform="translate(${x} ${y})"><ellipse rx="7" ry="5" fill="#ffd23f"/><path d="M-2-5v10M2-5v10" stroke="#222" stroke-width="2"/>`
+            + `<ellipse cx="-2" cy="-7" rx="5" ry="3.5" fill="#fff" opacity=".7"/><ellipse cx="3" cy="-7" rx="5" ry="3.5" fill="#fff" opacity=".7"/></g>`; }
+        return s;
+      }},
+    {id: 'midsummer', name: 'Midsummer', m: 6, icon: '☀️', g: 'linear-gradient(120deg,#d9591a 0%,#cf8a14 45%,#1677a8 100%)',
+      lights: null, slot: '#ffb23f',
+      sprig: '<svg viewBox="0 0 24 24"><g transform="translate(12 12)"><circle r="5" fill="#fff3b0"/>' + rays(8, 7.5, 10.5, '#fff3b0', 2) + '</g></svg>',
+      fx(W, H) {
+        return `<g transform="translate(${W - 110} ${Math.min(115, H / 2)})" opacity=".5">${rays(12, 62, 82, '#fff6c7', 5)}<circle r="50" fill="#fff3b0"/></g>`
+          + `<path d="M0 ${H - 26}q${W / 8} -16 ${W / 4} 0t${W / 4} 0t${W / 4} 0t${W / 4} 0V${H}H0z" fill="#fff" opacity=".16"/>`
+          + `<path d="M0 ${H - 13}q${W / 8} -12 ${W / 4} 0t${W / 4} 0t${W / 4} 0t${W / 4} 0V${H}H0z" fill="#fff" opacity=".2"/>`;
+      }},
+    {id: 'seaside', name: 'Summer holidays', m: 7, icon: '⛵', g: 'linear-gradient(180deg,#1e88c7 0%,#1472a8 60%,#0e5f8f 100%)',
+      lights: null, slot: 'repeating-linear-gradient(90deg,#ff6b6b 0 8px,#ffffff 8px 16px)',
+      sprig: '<svg viewBox="0 0 24 24"><path d="M12 3v14M12 4l7 11h-7z" stroke="#fff" stroke-width="1.5" fill="#fff"/><path d="M4 18h16l-3 3H7z" fill="#ffd166"/></svg>',
+      fx(W, H, r) {
+        let s = `<circle cx="${W - 90}" cy="55" r="30" fill="#ffe28a" opacity=".75"/>`;
+        s += `<g transform="translate(${W - 200} ${Math.min(110, H * .45)}) scale(.75)" opacity=".85"><path d="M0-60v52M0-58l30 46H0z" stroke="#fff" stroke-width="2" fill="#fff"/><path d="M-2-54l-20 40H-2z" fill="#ff6b6b"/><path d="M-30-6h64l-10 12H-20z" fill="#ffd166"/></g>`;
+        for (let i = 0; i < 4; i++) { const x = W * .45 + r() * W * .45, y = 25 + r() * 60, k = .8 + r() * .6;
+          s += `<path transform="translate(${x} ${y}) scale(${k})" d="M-10 0q5-6 10 0q5-6 10 0" stroke="#fff" stroke-width="2" fill="none" opacity=".85"/>`; }
+        for (let j = 0; j < 3; j++) s += `<path d="M0 ${H - 34 + j * 12}${Array.from({length: 8}, () => `q${W / 16} -8 ${W / 8} 0`).join('')}V${H}H0z" fill="#fff" opacity="${.1 + j * .06}"/>`;
+        return s;
+      }},
+    {id: 'meteors', name: 'Shooting stars', m: 8, icon: '🌠', g: 'linear-gradient(120deg,#0b1437 0%,#18265c 55%,#3a2c6e 100%)',
+      lights: null, slot: '#9fb4ff',
+      sprig: '<svg viewBox="0 0 24 24"><path d="M3 4l12 8" stroke="#cfe0ff" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M17 10l1.2 2.8L21 14l-2.8 1.2L17 18l-1.2-2.8L13 14l2.8-1.2z" fill="#fff"/></svg>',
+      fx(W, H, r) {
+        let s = '';
+        for (let i = 0; i < 60; i++) s += `<circle cx="${r() * W}" cy="${r() * H}" r="${.6 + r() * 1.4}" fill="#fff" opacity="${.25 + r() * .55}"/>`;
+        for (let i = 0; i < 5; i++) { const x = W * .45 + r() * W * .5, y = 10 + r() * H * .5, l = 60 + r() * 70;
+          s += `<line x1="${x}" y1="${y}" x2="${x - l}" y2="${y - l * .45}" stroke="#dfe8ff" stroke-width="2" stroke-linecap="round" opacity=".55"/><circle cx="${x}" cy="${y}" r="2.6" fill="#fff"/>`; }
+        return s;
+      }},
+    {id: 'harvest', name: 'Harvest', m: 9, icon: '🌾', g: 'linear-gradient(120deg,#7a4a12 0%,#a4651a 50%,#5f7a2a 100%)',
+      lights: null, slot: '#f2b84b',
+      sprig: '<svg viewBox="0 0 24 24"><path d="M12 22V4" stroke="#f5d07a" stroke-width="1.6"/>' + [5, 9, 13].map((y) => `<ellipse cx="9.5" cy="${y}" rx="2.4" ry="1.3" fill="#f5d07a" transform="rotate(-35 9.5 ${y})"/><ellipse cx="14.5" cy="${y}" rx="2.4" ry="1.3" fill="#f5d07a" transform="rotate(35 14.5 ${y})"/>`).join('') + '</svg>',
+      fx(W, H, r) {
+        let s = '';
+        for (let i = 0; i < 14; i++) { const x = W - 25 - i * 22 - r() * 8, h = 22 + r() * 16, lean = (r() - .5) * 10;
+          s += `<path d="M${x} ${H}Q${x} ${H - h / 2} ${x + lean} ${H - h}" stroke="#f0c86a" stroke-width="1.6" fill="none" opacity=".7"/>`;
+          for (let k = 0; k < 3; k++) { const yy = H - h + 4 + k * 7, xx = x + lean * (1 - k / 6);
+            s += `<ellipse cx="${xx - 3}" cy="${yy}" rx="3.2" ry="1.6" fill="#f5d07a" transform="rotate(-35 ${xx - 3} ${yy})"/><ellipse cx="${xx + 3}" cy="${yy}" rx="3.2" ry="1.6" fill="#f5d07a" transform="rotate(35 ${xx + 3} ${yy})"/>`; } }
+        const leaf = ['#e8892b', '#c8541c', '#f2b84b'];
+        for (let i = 0; i < 14; i++) { const x = W * .35 + r() * W * .5, y = r() * H * .75;
+          s += `<path transform="translate(${x} ${y}) rotate(${r() * 359})" d="M0 0q6-8 12 0q-6 8-12 0z" fill="${leaf[i % 3]}" opacity=".7"/>`; }
+        return s;
+      }},
+    {id: 'halloween', name: 'Halloween', m: 10, icon: '🎃', g: 'linear-gradient(120deg,#2a0f3d 0%,#4a1660 50%,#c4561a 100%)',
+      lights: ['#ff8c1a', '#b45cff', '#7dff6a'], slot: '#ff8c1a',
+      sprig: '<svg viewBox="0 0 26 24"><rect x="11.5" y="0" width="3" height="6" rx="1" fill="#3b6b2a"/><ellipse cx="13" cy="14" rx="12" ry="9" fill="#ff8c1a"/><path d="M8 12l2 2l2-2M14 12l2 2l2-2M8 17q5 4 10 0" stroke="#3a1600" stroke-width="1.6" fill="none"/></svg>',
+      fx(W, H, r) {
+        let s = `<circle cx="${W - 130}" cy="${Math.min(120, H / 2)}" r="42" fill="#ffe9a8" opacity=".9"/>`;
+        for (let i = 0; i < 30; i++) s += `<circle cx="${r() * W}" cy="${r() * H}" r="${.8 + r() * 1.3}" fill="#fff" opacity="${.25 + r() * .4}"/>`;
+        for (let i = 0; i < 9; i++) { const x = W * .4 + r() * W * .55, y = 15 + r() * H * .55, k = .7 + r() * .8;
+          s += `<path transform="translate(${x} ${y}) scale(${k})" d="M0 0c-6-8-14-8-22-4c5 1 7 4 7 7c3-3 7-3 9 0c1-2 3-3 6-3c3 0 5 1 6 3c2-3 6-3 9 0c0-3 2-6 7-7c-8-4-16-4-22 4z" fill="#1a0826" opacity=".8"/>`; }
+        return s;
+      }},
+    {id: 'bonfire', name: 'Bonfire Night', m: 11, icon: '🔥', g: 'linear-gradient(120deg,#1b1026 0%,#3a1530 55%,#8a2a12 100%)',
+      lights: null, slot: 'linear-gradient(90deg,#ff7a1a,#ffcf4a)',
+      sprig: '<svg viewBox="0 0 24 24"><path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6c0 2 1 3 2 3c0-3-1-6 1-9z" fill="#ff8a1a"/><path d="M12 12c1 2 3 3 3 5a3 3 0 0 1-6 0c0-1 1-2 1-3c1 1 2 0 2-2z" fill="#ffd54a"/></svg>',
+      fx(W, H, r) {
+        let s = burst(W - 140, 60, 50, '#ff5fa2') + burst(W - 300, 85, 36, '#7fd8ff') + burst(W - 60, 130, 28, '#ffd54a');
+        const fx0 = W - 210;
+        s += `<g transform="translate(${fx0} ${H}) scale(.6)" opacity=".7"><path d="M-46 0c-4-20 10-30 8-48c10 10 14 18 14 26c4-10 2-22-4-34c16 10 26 26 24 42c6-6 8-14 6-22c10 12 10 26 8 36z" fill="#ff6a13"/>`
+          + `<path d="M-30 0c-2-12 6-18 6-28c6 8 10 14 8 22c4-4 4-10 2-16c10 8 12 16 10 22z" fill="#ffc23a"/></g>`;
+        for (let i = 0; i < 26; i++) s += `<circle cx="${fx0 - 60 + r() * 120}" cy="${H - 30 - r() * 60}" r="${.8 + r() * 1.6}" fill="${r() < .5 ? '#ffb347' : '#ffe08a'}" opacity="${.4 + r() * .5}"/>`;
+        return s;
+      }},
+    {id: 'christmas', name: 'Christmas', m: 12, icon: '🎄', g: 'linear-gradient(120deg,#0f6b3e 0%,#12553a 45%,#9b1c2e 100%)',
+      lights: ['#ff4b4b', '#ffd23f', '#3fd27a', '#4bb3ff', '#ff7be0'], slot: 'repeating-linear-gradient(135deg,#e23b3b 0 6px,#fff 6px 12px)', hat: true,
+      sprig: '<svg viewBox="0 0 30 22"><path d="M2 12c4-6 9-8 13-6c-2 2-2 5 0 7c-4 2-9 2-13-1z" fill="#2fa65a"/><path d="M28 12c-4-6-9-8-13-6c2 2 2 5 0 7c4 2 9 2 13-1z" fill="#258a49"/><circle cx="13" cy="7" r="3" fill="#e0202f"/><circle cx="17.5" cy="6" r="3" fill="#ff3344"/><circle cx="15" cy="10.5" r="3" fill="#c8192a"/></svg>',
+      fx(W, H, r) {
+        let s = '';
+        for (let i = 0; i < 70; i++) s += `<circle cx="${r() * W}" cy="${r() * H}" r="${1 + r() * 3}" fill="#fff" opacity="${.25 + r() * .4}"/>`;
+        for (let i = 0; i < 6; i++) { const x = W * .5 + r() * (W * .5 - 60), y = 20 + r() * (H - 90), k = 8 + r() * 10;
+          s += `<g transform="translate(${x} ${y})" stroke="#fff" stroke-width="1.6" opacity=".4">${[0, 60, 120].map((a) => `<line x1="${-k}" y1="0" x2="${k}" y2="0" transform="rotate(${a})"/>`).join('')}</g>`; }
+        const n = Math.ceil(W / 130);
+        s += `<path d="M0 ${H}V${H - 8}` + Array.from({length: n}, (_, i) => `Q${i * 130 + 65} ${H - 16 - (i % 3) * 3} ${(i + 1) * 130} ${H - 7 - (i % 2) * 3}`).join('') + `V${H}z" fill="#fff" opacity=".9"/>`;
+        return s;
+      }},
+  ];
+  window.SEASONS = SEASONS;
+
+  const css = document.createElement('style');
+  css.textContent = `
+  :root[data-season]:not(.basic) [data-season-hero]:not(.warn):not(.err):not(.off) { background: var(--season-g) !important; }
+  :root[data-season] [data-season-hero] { overflow: hidden; }
+  :root[data-season] [data-season-hero] > :not(.season-fx) { position: relative; z-index: 1; }
+  :root[data-season] [data-season-hero] > svg.season-fx { position: absolute; inset: 0; width: 100% !important; height: 100% !important; pointer-events: none; z-index: 0; }
+  .basic .season-fx, .basic .season-hat, .basic .season-lights { display: none; }
+  .season-sprig { display: inline-flex; margin-left: 6px; }
+  .season-sprig svg { width: auto !important; height: 22px !important; }
+  :root[data-season] [data-season-hero] svg.season-hat { position: absolute; left: -4px; top: -19px; width: 38px !important; height: 28px !important; transform: rotate(-14deg); pointer-events: none; }
+  .season-lights { position: absolute; left: 0; right: 0; bottom: -14px; height: 22px; pointer-events: none; }
+  .season-lights svg { width: 100%; height: 22px; display: block; }
+  .season-lights g { filter: drop-shadow(0 0 3px currentColor); }
+  .season-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 13px; padding: 3px 11px; border-radius: 999px;
+    background: var(--card, #fff); color: var(--text, #333); border: 1px solid var(--divider, #e0e0e0); cursor: pointer; }
+  .season-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 14px; margin-top: 12px; }
+  .season-grid label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .season-grid .sw { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center; font-size: 13px; }
+  .season-grid .nm { flex: 1; min-width: 0; }
+  .season-grid select { width: 76px; }
+  .season-grid .now { font-size: 11px; color: var(--primary, #03a9f4); margin-left: 4px; }`;
+  document.head.appendChild(css);
+
+  let cfg = {on: true, months: {}};
+  let preview = null;  // (Settings › Seasonal look › Preview: this browser, until reloaded)
+  const monthOf = (s) => (cfg.months && Number.isInteger(cfg.months[s.id]) ? cfg.months[s.id] : s.m);
+  function current(now = new Date()) {
+    if (preview) return SEASONS.find((s) => s.id === preview) || null;
+    if (!cfg.on) return null;
+    const m = now.getMonth() + 1;
+    return SEASONS.find((s) => monthOf(s) === m) || null;
+  }
+  window.seasonNow = current;
+
+  let seed = 1;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  function drawFx(hero, s) {
+    hero.querySelectorAll(':scope > .season-fx').forEach((e) => e.remove());
+    const W = Math.round(hero.clientWidth), H = Math.round(hero.clientHeight);
+    if (!W || !H) return;
+    seed = 7 + s.m;
+    hero.insertAdjacentHTML('afterbegin', `<svg class="season-fx" viewBox="0 0 ${W} ${H}" xmlns="${svgNS}" aria-hidden="true">${s.fx(W, H, rnd)}</svg>`);
+  }
+  let ro = null, shown = null;
+  function apply() {
+    const s = current();
+    if (s === shown && (!s || document.querySelector('.season-chip'))) return;
+    shown = s;
+    document.querySelectorAll('.season-fx, .season-sprig, .season-hat, .season-lights, .season-chip').forEach((e) => e.remove());
+    const root = document.documentElement;
+    if (ro) { ro.disconnect(); ro = null; }
+    if (!s) { delete root.dataset.season; root.style.removeProperty('--season-g'); root.style.removeProperty('--season-slot'); return; }
+    root.dataset.season = s.id;
+    root.style.setProperty('--season-g', s.g);
+    root.style.setProperty('--season-slot', s.slot || 'var(--primary)');
+    const btn = document.getElementById('search-btn');
+    const chip = `<span class="season-chip" role="button" tabindex="0" title="Settings › Seasonal look">${s.icon} ${s.name}</span>`;
+    if (btn) btn.insertAdjacentHTML('beforebegin', chip);
+    else { const bar = document.querySelector('header .bar'); if (bar) bar.insertAdjacentHTML('beforeend', chip); }
+    const header = document.querySelector('header');
+    if (s.lights && header) {
+      const n = 34;
+      let svg = `<svg viewBox="0 0 1000 22" preserveAspectRatio="none" aria-hidden="true"><path d="M0 3${Array.from({length: n}, (_, i) => `Q${(i + .5) * 1000 / n} 13 ${(i + 1) * 1000 / n} 3`).join('')}" stroke="#4a5a4a" stroke-width="1.3" fill="none"/>`;
+      for (let i = 0; i < n; i++) { const x = (i + .5) * 1000 / n, c = s.lights[i % s.lights.length];
+        svg += `<g color="${c}"><rect x="${x - 1.5}" y="7.5" width="3" height="2.6" fill="#555"/><ellipse cx="${x}" cy="14" rx="3" ry="4.8" fill="${c}"/></g>`; }
+      header.insertAdjacentHTML('beforeend', `<div class="season-lights">${svg}</svg></div>`);
+    }
+    const hero = document.querySelector('[data-season-hero]');
+    if (hero) {
+      const title = hero.querySelector('.ttl, .hero-title');
+      if (title) title.insertAdjacentHTML('beforeend', `<span class="season-sprig" aria-hidden="true">${s.sprig}</span>`);
+      const ring = hero.querySelector('.ring');
+      if (s.hat && ring) {
+        if (getComputedStyle(ring).position === 'static') ring.style.position = 'relative';
+        ring.style.overflow = 'visible';
+        ring.insertAdjacentHTML('beforeend', '<svg class="season-hat" viewBox="0 0 54 40" aria-hidden="true"><path d="M8 30C14 8 32 0 44 10C40 14 38 22 40 30z" fill="#d9202f"/><rect x="4" y="27" width="40" height="9" rx="4.5" fill="#fff"/><circle cx="46" cy="10" r="5" fill="#fff"/></svg>');
+      }
+      let last = '';
+      ro = new ResizeObserver(() => { const k = hero.clientWidth + 'x' + hero.clientHeight; if (k !== last) { last = k; drawFx(hero, s); } });
+      ro.observe(hero);
+    }
+  }
+  window.seasonApply = apply;
+
+  // Settings › Seasonal look
+  function drawCard() {
+    const grid = document.getElementById('season-grid');
+    if (!grid) return;
+    const on = document.getElementById('season-on');
+    if (on) on.checked = !!cfg.on;
+    const now = new Date().getMonth() + 1, live = cfg.on ? current() : null;
+    if (!grid.children.length) {
+      grid.innerHTML = SEASONS.map((s) => `<label><span class="sw" style="background:${s.g}">${s.icon}</span><span class="nm">${s.name}<span class="now" data-now="${s.id}"></span></span>`
+        + `<select data-season="${s.id}" aria-label="${s.name}: the month it shows in"><option value="0">Off</option>${MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select></label>`).join('');
+      const tr = document.getElementById('season-try');
+      if (tr) tr.innerHTML = '<option value="">As set</option>' + SEASONS.map((s) => `<option value="${s.id}">${s.icon} ${s.name}</option>`).join('');
+    }
+    grid.querySelectorAll('select[data-season]').forEach((sel) => {
+      if (document.activeElement !== sel) sel.value = String(monthOf(SEASONS.find((s) => s.id === sel.dataset.season)));
+    });
+    grid.querySelectorAll('[data-now]').forEach((el) => { el.textContent = live && !preview && live.id === el.dataset.now && monthOf(live) === now ? '· now' : ''; });
+  }
+  async function save() {
+    try {
+      const r = await fetch('./api/settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({seasons: cfg})});
+      if (!r.ok) { let msg = `HTTP ${r.status}`; try { msg = (await r.json()).message || msg; } catch (e) {} throw new Error(msg); }
+      const j = await r.json();
+      if (j && j.seasons) cfg = j.seasons;
+    } catch (e) { if (typeof toast === 'function') toast('Failed: ' + e.message); }
+    shown = undefined; apply(); drawCard();
+  }
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.id === 'season-on') { cfg = {...cfg, on: t.checked}; save(); }
+    else if (t.matches && t.matches('select[data-season]')) { cfg = {...cfg, months: {...cfg.months, [t.dataset.season]: Number(t.value)}}; save(); }
+    else if (t.id === 'season-try') { preview = t.value || null; shown = undefined; apply(); drawCard(); }
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.season-chip')) return;
+    if (typeof showTab === 'function') showTab('settings');
+    setTimeout(() => { const c = document.getElementById('season-card') || document.getElementById('season-grid'); if (c) { if (c.tagName === 'DETAILS') c.open = true; c.scrollIntoView({block: 'center', behavior: 'smooth'}); } }, 50);
+  });
+  async function load() {
+    try {
+      const r = await fetch('./api/settings');
+      if (r.ok) { const j = await r.json(); if (j && j.seasons) cfg = j.seasons; }
+    } catch (e) { /* the defaults: each theme in its own month */ }
+    shown = undefined; apply(); drawCard();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
+  setInterval(apply, 3600 * 1000);  // (a new month)
+})();
 </script>
 </body>
 </html>

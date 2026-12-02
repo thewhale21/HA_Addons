@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.124.0 — A record of each supplier stop
+
+- **Feature:** each time your supplier stops a session it's recorded with its plan (slot by slot),
+  the schedule and the session. A stop while its own plan was still charging, with the car to
+  stay plugged in, is a warning in the log and is watched: whether a new session starts, and if
+  not, warnings after 5 and 15 minutes and how it ended. Changes to your supplier's planned slots
+  are logged while plugged in. All in the diagnostics bundle (`supplier_stops`), to get to the
+  bottom of the 10:00–12:00 slot stopping at 11:00.
+- **Improvement:** the seasonal look stays on a banner whose colour the page changes, and
+  Christmas's snow drift is lower, clear of the banner's text.
+
 ## 2.123.0 — A seasonal look for each month
 
 - **Feature:** **Settings › Seasonal look** (on): a theme for each month on the Overview's

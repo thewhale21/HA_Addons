@@ -805,6 +805,25 @@ The schedule and auto re-plug are saved in `/data/automation.json` (and
 when the schedule was last checked in `/data/automation_runtime.json`), auto
 plug-in and your sensors in `/data/sensors.json`.
 
+### Supplier stops
+
+Each time your supplier stops a session (`RemoteStopTransaction`) is recorded
+with what was known then: the session (how long, how much), your supplier's
+plan slot by slot as its integration lists them, the schedule (plugged in
+since, the next unplug, the ready time it set) and the charger's state.
+
+If your supplier's own plan was still charging (it runs on for more than two
+minutes after the stop) and the schedule still has the car plugged in, it's
+a **mid-plan stop**: logged as a warning with the plan, and watched. If your
+supplier starts a new session, that's logged and recorded; if not, there's a
+warning 5 and 15 minutes after the stop, and how it ended (its plan ended,
+or it was unplugged). While the car's plugged in, any change to your
+supplier's planned slots (not just their kWh) is logged too ("Supplier plan
+changed: …"), so a plan that splits or moves shows in the log.
+
+The last 30 stops and 60 plan changes are kept in `/data/supplier_stops.json`
+(over a restart) and are in the diagnostics bundle (`supplier_stops`).
+
 ### Stay at Finishing after a stop
 
 **Settings › Stay at Finishing after a stop** (on by default): when your
@@ -1386,8 +1405,9 @@ follows your Home Assistant theme. Settings save as soon as you change them.
       restarts (with a marker where the add-on restarted), with a filter,
       full JSON on click and a Copy button for sharing.
     - **Diagnostics bundle:** one JSON file with the state, schedule,
-      sessions, supplier's plan and settings, health, recent messages, log
-      lines and options (password and most of the chargepoint ID hidden).
+      sessions, supplier's plan and settings, supplier stops (below), health,
+      recent messages, log lines and options (password and most of the
+      chargepoint ID hidden).
     - **Clear data:** the session history or the message log.
 
 Times on the page are 24-hour. Longer explanations are behind **More**

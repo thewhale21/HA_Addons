@@ -5,7 +5,7 @@ subscription. `CLAUDE.md` has the working rules; this file has the
 background: what each add-on does, how the owner uses them, what was
 decided and why, and what's still open.
 
-**Last updated:** 2 Dec 2026 (ocpp_charge_proxy 2.123.0, addon_template 0.1.9).
+**Last updated:** 2 Dec 2026 (ocpp_charge_proxy 2.124.0, addon_template 0.1.10, sigenergy_evdc_soc_range_manager 0.45.0).
 
 **Keep this file current.** Whoever changes the repository (any AI agent
 or person) updates this file in the same commit when the change affects
@@ -60,13 +60,13 @@ anything below, and bumps the "Last updated" line.
 
 | Folder | Version | Notes |
 |---|---|---|
-| `ocpp_charge_proxy` | 2.123.0 | The main one: below. |
+| `ocpp_charge_proxy` | 2.124.0 | The main one: below. |
 | `octopus_charge_pack` | 0.10.8 | Octopus API helpers; 0.10.8 drops old `device_id`/`poll_seconds` options via the Supervisor API (`POST http://supervisor/addons/self/options`). |
-| `sigenergy_evdc_soc_range_manager` | 0.44.0 | "SigEnergy DC Charger": keeps the EVDC car between limits on a weekly schedule. Limits are named **Maximum charge** and **Keep at least**; an entry can be Maximum charge / Keep at least / Both / Charge only / Discharge only (one-way entries stay within the limits); entries may overlap; start == end means 24 hours; the week view has three lanes (one-way entries in the middle). The Overview's Car SoC chart shows charge/discharge only as a coloured strip along the bottom (0.43.0; points in `soc_history.json` carry a 6th value, "charge"/"discharge", only then). Notifications (0.44.0): the notify service box suggests HA's notify services (`/api/notify_services`) with a Test button; **What to send** (`notify_level`: info = everything incl. starts/stops, warning, error, none; default info); warnings/errors in its log are sent too (`src/log_notify.py`, ported from OCPP's). about 105 tests (test_api needs pytest-asyncio; one notify test needs aiohttp). |
+| `sigenergy_evdc_soc_range_manager` | 0.45.0 | "SigEnergy DC Charger": keeps the EVDC car between limits on a weekly schedule. Limits are named **Maximum charge** and **Keep at least**; an entry can be Maximum charge / Keep at least / Both / Charge only / Discharge only (one-way entries stay within the limits); entries may overlap; start == end means 24 hours; the week view has three lanes (one-way entries in the middle). The Overview's Car SoC chart shows charge/discharge only as a coloured strip along the bottom (0.43.0; points in `soc_history.json` carry a 6th value, "charge"/"discharge", only then). Notifications (0.44.0): the notify service box suggests HA's notify services (`/api/notify_services`) with a Test button; **What to send** (`notify_level`: info = everything incl. starts/stops, warning, error, none; default info); warnings/errors in its log are sent too (`src/log_notify.py`, ported from OCPP's). Seasonal look (0.45.0): the same block as OCPP/template at the end of index.html, `valid_seasons`/`SEASON_DEFAULTS` in app_settings.py, hero #o-bnr (its className is rewritten by renderState: the block styles `[data-season-hero]`, not a class; the alarm `.err` banner keeps its red); no search button, so the chip goes at the end of the header bar. about 106 tests (test_api needs pytest-asyncio; one notify test needs aiohttp). |
 | `tigo_solar` | 0.7.0 | Tigo panel data: roof view (reclaimed in brackets), drag-to-select chart, quick-select per string, per-panel estimates every minute (system power shared by interpolated reading shares), backfill of real 15-minute per-panel readings via Tigo's `lastvalue` (`resourceId=lastValue-{date}-{pin|reclaimedPower}-{HH:MM}`, about 2 requests per slot, 3 s apart; trusted after 3 answers within 35%/30 W of system power, off after 3 misses), fixed scale, hover tooltip, reclaimed %, "By the time of day" and "Through the year" heatmap / 3D surface with Month/Year and 3D zoom. 22 tests. |
 | `neighbourhood_view` | 0.26.0 | New (26 Nov 2026): an isometric SVG drawing of the streets (150 m by default, a setting) around your home from OpenStreetMap (postcodes.io for the postcode, Overpass for buildings/roads/areas/trees and the house-number lookup), as the add-on's page and a dashboard card. See "Neighbourhood View" below. |
 | `heat_loss_calculator`, `predbat_dashboard`, `stellantis_ev_stats` | 0.7.1, 0.3.2, 0.3.2 | Not worked on recently. |
-| `addon_template` | 0.1.9 | Start new add-ons with `python scripts/new_addon.py`. |
+| `addon_template` | 0.1.10 | Start new add-ons with `python scripts/new_addon.py`. |
 
 ## OCPP Charge Proxy: how it fits together
 
@@ -139,6 +139,18 @@ anything below, and bumps the "Last updated" line.
   (needs only $, esc, showTab): the same block is in addon_template 0.1.8 (scratchpad
   search/add_search.py adds it to a page). addon_template/src/static/index.html is read-only on the
   owner's PC (Windows denies writes): 0.1.8 was written as index.search.html for the owner to move over.
+
+- 2.124.0 (owner: automated logging for the 10:00-12:00 stop): `src/stop_watch.py` StopWatch. Client hooks
+  `on_supplier_stop({"started","energy_kwh"})` (RemoteStop) / `on_supplier_start()` (RemoteStart); a
+  snapshot from __main__ (`stop_snapshot`: charger state, schedule in_plug_window/next_unplug/ready_status,
+  `ha_link.dispatch_slots()` = the dispatch sensor's planned slots unmerged via
+  `smart_charging.planned_slots`). Mid-plan = a slot runs on > 2 min after the stop and the schedule
+  stays plugged in > 2 min: WARNING with the plan, watched (tick every 30 s in `stop_watch_loop`):
+  start logged; else warnings at 5 and 15 min, outcome when the plan ends or it's unplugged. Plan
+  changes (start/end/source, not kWh) logged while plugged in. `/data/supplier_stops.json` (30 stops,
+  60 plan changes), `/api/supplier_stops`, bundle part `supplier_stops`. Seasonal block: styles by
+  `[data-season-hero]` (Sig's renderState rewrites #o-bnr's className); drift lower. Template 0.1.10 and
+  Sig 0.45.0 (seasonal look, owner asked) in the same commit.
 
 - 2.123.0 / addon_template 0.1.9 (owner: seasonal theming, a theme for each month, the month set in
   Settings, in the template too). One self-contained block at the end of index.html (the same in

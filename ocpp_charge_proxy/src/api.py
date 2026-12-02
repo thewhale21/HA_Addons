@@ -39,6 +39,7 @@ def create_api_app(
     on_cancel_charge: Callable[[], Awaitable[dict]] | None = None,
     mover=None,
     news=None,
+    stop_watch=None,
 ) -> web.Application:
     app = web.Application(client_max_size=50 * 1024 * 1024)  # (an imported settings file, with its history)
     app["shared_state"] = shared_state
@@ -59,6 +60,7 @@ def create_api_app(
     app["debug"] = debug  # src.debug_tools.DebugTools, or None
     app["app_settings"] = app_settings  # src.app_settings.AppSettings, or None
     app["news"] = news  # src.supplier_news.SupplierNews, or None
+    app["stop_watch"] = stop_watch  # src.stop_watch.StopWatch, or None
     # Open /api/events streams (web pages)
     app["event_clients"] = {"gui": 0}
     app.on_shutdown.append(_close_event_streams)
@@ -87,6 +89,7 @@ def create_api_app(
     app.router.add_get("/api/energy/daily", handle_energy_daily)
     app.router.add_get("/api/provider", handle_provider)
     app.router.add_post("/api/supplier_news/seen", handle_news_seen)
+    app.router.add_get("/api/supplier_stops", handle_supplier_stops)
     app.router.add_get("/api/health", handle_health)
     app.router.add_get("/api/version", handle_version)
     # Schedule and auto re-plug
@@ -460,6 +463,15 @@ async def handle_provider(request: web.Request) -> web.Response:
     if gui is None:
         return _gui_unavailable()
     return web.json_response(gui.provider(), dumps=_dumps)
+
+
+async def handle_supplier_stops(request: web.Request) -> web.Response:
+    """Each time your supplier stopped a session, and how its plan changed (src/stop_watch.py),
+    for the diagnostics bundle."""
+    sw = request.app["stop_watch"]
+    if sw is None:
+        return web.json_response({"stops": [], "plan_changes": [], "watching": None})
+    return web.json_response(sw.info(), dumps=_dumps)
 
 
 async def handle_news_seen(request: web.Request) -> web.Response:

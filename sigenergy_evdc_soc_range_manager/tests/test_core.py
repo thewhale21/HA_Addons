@@ -44,6 +44,22 @@ def test_app_settings_are_checked_and_saved(tmp_path):
             s.update(bad)
 
 
+def test_seasons_are_checked_and_saved(tmp_path):
+    """Settings › Seasonal look: on, each theme in its own month by default; a month 0-12 (0 off)
+    for a known theme; any not given keep their default; kept after a restart."""
+    from src.app_settings import SEASON_DEFAULTS
+    s = AppSettings(str(tmp_path))
+    assert s.data["seasons"] == {"on": True, "months": SEASON_DEFAULTS}
+    out = s.update({"seasons": {"on": False, "months": {"christmas": 11, "halloween": 0}}})
+    assert out["seasons"]["on"] is False and out["seasons"]["months"]["christmas"] == 11
+    assert out["seasons"]["months"]["halloween"] == 0 and out["seasons"]["months"]["easter"] == 4
+    assert AppSettings(str(tmp_path)).data["seasons"] == out["seasons"]
+    for bad in ({"seasons": []}, {"seasons": {"on": "yes"}}, {"seasons": {"months": {"diwali": 11}}},
+                {"seasons": {"months": {"christmas": 13}}}):
+        with pytest.raises(ValueError):
+            s.update(bad)
+
+
 def test_entity_settings_are_checked():
     out = validate_settings({"charge_signal": " binary_sensor.predbat_charging "})
     assert out["charge_signal"] == "binary_sensor.predbat_charging"

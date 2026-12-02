@@ -239,6 +239,9 @@ class ChargePoint(BaseChargePoint):
         # stay at Finishing (as a charger does, until the cable's pulled or a new session starts)
         # rather than going straight back to Preparing (which says the driver started again)
         self.stay_finishing = lambda: True
+        # Supplier stops (src/stop_watch.py, set by __main__): told of each RemoteStop and RemoteStart
+        self.on_supplier_stop = None
+        self.on_supplier_start = None
         self.auth_status = lambda: None
         self._config_keys_at_start = set(self._config_store)
         # The local authorisation list (SendLocalList) and the authorisation cache
@@ -1700,6 +1703,11 @@ class ChargePoint(BaseChargePoint):
             self._profile_scheduler.set_profile(charging_profile, kwargs.get("connector_id") or self.connector_id)
         self._tx_profile = normalise_profile(charging_profile) if charging_profile else None
 
+        if self.on_supplier_start is not None:
+            try:
+                self.on_supplier_start()
+            except Exception:
+                logger.debug("Supplier stops: start not recorded", exc_info=True)
         self.set_plugged_in(True, "supplier")
         self._pending_id_tag = id_tag
         if self.state == ChargePointStatus.finishing:
@@ -1749,6 +1757,13 @@ class ChargePoint(BaseChargePoint):
                 "accepting anyway, single active transaction",
                 transaction_id, self._transaction_id,
             )
+        if self.on_supplier_stop is not None:
+            try:
+                started = (self.sessions.current or {}).get("start")
+                energy = (self._energy_register_wh - self._transaction_start_energy_wh) / 1000
+                self.on_supplier_stop({"started": started, "energy_kwh": round(energy, 3)})
+            except Exception:
+                logger.debug("Supplier stops: not recorded", exc_info=True)
         if self.stay_finishing():
             # As a charger does: Finishing (already sent before StopTransaction) until the cable's
             # pulled (Available) or a new session starts (a RemoteStart, or plugged in again)

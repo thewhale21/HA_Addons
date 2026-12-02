@@ -183,6 +183,13 @@ def check_supplier(states: list[dict], chosen: Optional[str] = None) -> list[dic
     return out
 
 
+def planned_slots(st: dict) -> list[dict]:
+    """A dispatch sensor's planned slots one by one, as its integration lists them (not merged):
+    for the supplier stops record (src/stop_watch.py)."""
+    planned_items, _, fields = _lists(st)
+    return [{k: v for k, v in s.items() if not k.startswith("_")} for s in _slots(planned_items, fields)]
+
+
 def smart_charging(states: list[dict], now: float) -> dict:
     """The plan for the page: whether a slot is on now, the next ones, the recent ones."""
     sensors = find_dispatch_sensors(states)

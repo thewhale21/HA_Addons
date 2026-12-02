@@ -115,6 +115,14 @@ back or forward, pinch to zoom, double tap to go back; zoomed, it can go
 anywhere in the last 48 hours, whatever period is picked) and the recent starts and stops (the latest 6;
 **Show all** for the rest). Each tab has a banner like this at the top;
 Settings › **Appearance** switches them to plain cards (**Basic**).
+Settings › **Seasonal look** (on) gives the Overview's banner a theme for each
+month (New Year, Valentine's Day, Spring, Easter, Bluebells, Midsummer, Summer
+holidays, Shooting stars, Harvest, Halloween, Bonfire Night, Christmas), with
+a chip in the title bar (it opens the setting) and lights under it for some.
+Each one's month can be changed, or turned Off; **Preview** shows one now in
+this browser. Saved with the add-on, so every browser shows the same. Static
+pictures, nothing moves. A banner showing an alarm keeps its red; with Basic
+only the chip shows.
 
 The **Power** card's diagram shows where the power is going: solar,
 the grid, the home battery, the house and the car, with dots moving along

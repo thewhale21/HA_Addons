@@ -28,6 +28,7 @@ from src.ha_link import HaLink
 from src import auto_schedule, log_filters, log_notify, migrate, schedule_notify, suppliers
 from src.persistence import Persistence
 from src.shared_state import SharedState
+from src.stop_watch import StopWatch
 
 logger = logging.getLogger("ocpp_charge_proxy")
 
@@ -291,6 +292,27 @@ async def run() -> None:
     cp.set_voltage_source(ha_link.voltage)  # Settings › Voltage: a sensor, a set value, or 230 V
     # Settings › Next slot sensors: each slot dropped this long before it starts
     automation.slot_lead = lambda: int(ha_link.settings.get("slot_lead_min", SLOT_LEAD_MIN))
+
+    # Supplier stops (src/stop_watch.py): each RemoteStop, with the supplier's plan and the schedule
+    # then, watched if its plan was still charging; in the diagnostics bundle
+    def stop_snapshot() -> dict:
+        now = automation._now()
+        since = automation.in_plug_window(now)
+        unplug = automation.next_unplug(now) if since else None
+        return {"charger": {"state": str(getattr(shared_state.state, "value", shared_state.state)),
+                            "plugged_in": bool(shared_state.plugged_in)},
+                "schedule": {"plugged_in_since": since.isoformat() if since else None,
+                             "next_unplug": unplug.isoformat() if unplug else None,
+                             "ready_time": automation.ready_status},
+                "supplier": ha_link.dispatch_slots()}
+    stop_watch = StopWatch(data_dir, snapshot=stop_snapshot)
+    cp.on_supplier_stop = stop_watch.supplier_stopped
+    cp.on_supplier_start = stop_watch.supplier_started
+
+    async def stop_watch_loop() -> None:
+        while True:
+            stop_watch.tick()
+            await asyncio.sleep(30)
     # Settings › After your supplier stops a session: Finishing (as a charger), or back to Preparing
     cp.stay_finishing = lambda: bool(ha_link.settings.get("stay_finishing", True))
 
@@ -733,6 +755,7 @@ async def run() -> None:
                                             supplier_plan=ha_link.supplier_plan)),
         asyncio.create_task(ha_link.run()),
         asyncio.create_task(cp.message_log.save_loop()),
+        asyncio.create_task(stop_watch_loop()),
     ]
     notified_server = False
 
@@ -750,6 +773,7 @@ async def run() -> None:
         mover=mover,
         app_settings=app_settings,
         news=cp.news,
+        stop_watch=stop_watch,
     )
     runner = web.AppRunner(api_app)
     await runner.setup()

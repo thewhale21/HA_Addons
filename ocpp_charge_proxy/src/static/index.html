@@ -5223,7 +5223,8 @@ $('d-guards').addEventListener('change', (e) => setGuards(e.target.checked, fals
 $('d-bundle').addEventListener('click', async () => {
   const btn = $('d-bundle'); btn.disabled = true;
   const parts = {state: 'state', schedule: 'automation', supplier_plan: 'smart_charging', sessions: 'sessions',
-    health: 'health', supplier_settings: 'provider', messages: 'messages', settings: 'settings', debug: 'debug/info?lines=500'};
+    health: 'health', supplier_settings: 'provider', supplier_stops: 'supplier_stops', messages: 'messages', settings: 'settings',
+    debug: 'debug/info?lines=500'};
   const out = {generated: new Date().toISOString()};
   for (const [k, p] of Object.entries(parts)) { try { out[k] = await api(p); } catch (e) { out[k] = {error: e.message}; } }
   const mask = (v) => { const t = String(v || ''); return t.length > 4 ? '…' + t.slice(-4) : (t ? '***' : ''); };
@@ -5989,7 +5990,7 @@ document.addEventListener('keydown', (e) => {
         for (let i = 0; i < 6; i++) { const x = W * .5 + r() * (W * .5 - 60), y = 20 + r() * (H - 90), k = 8 + r() * 10;
           s += `<g transform="translate(${x} ${y})" stroke="#fff" stroke-width="1.6" opacity=".4">${[0, 60, 120].map((a) => `<line x1="${-k}" y1="0" x2="${k}" y2="0" transform="rotate(${a})"/>`).join('')}</g>`; }
         const n = Math.ceil(W / 130);
-        s += `<path d="M0 ${H}V${H - 14}` + Array.from({length: n}, (_, i) => `Q${i * 130 + 65} ${H - 24 - (i % 3) * 4} ${(i + 1) * 130} ${H - 12 - (i % 2) * 5}`).join('') + `V${H}z" fill="#fff" opacity=".92"/>`;
+        s += `<path d="M0 ${H}V${H - 8}` + Array.from({length: n}, (_, i) => `Q${i * 130 + 65} ${H - 16 - (i % 3) * 3} ${(i + 1) * 130} ${H - 7 - (i % 2) * 3}`).join('') + `V${H}z" fill="#fff" opacity=".9"/>`;
         return s;
       }},
   ];
@@ -5997,14 +5998,14 @@ document.addEventListener('keydown', (e) => {
 
   const css = document.createElement('style');
   css.textContent = `
-  :root:not(.basic) .season-hero:not(.warn):not(.err):not(.off) { background: var(--season-g) !important; }
-  .season-hero { overflow: hidden; }
-  .season-hero > :not(.season-fx) { position: relative; z-index: 1; }
-  .season-hero > svg.season-fx { position: absolute; inset: 0; width: 100% !important; height: 100% !important; pointer-events: none; z-index: 0; }
+  :root[data-season]:not(.basic) [data-season-hero]:not(.warn):not(.err):not(.off) { background: var(--season-g) !important; }
+  :root[data-season] [data-season-hero] { overflow: hidden; }
+  :root[data-season] [data-season-hero] > :not(.season-fx) { position: relative; z-index: 1; }
+  :root[data-season] [data-season-hero] > svg.season-fx { position: absolute; inset: 0; width: 100% !important; height: 100% !important; pointer-events: none; z-index: 0; }
   .basic .season-fx, .basic .season-hat, .basic .season-lights { display: none; }
   .season-sprig { display: inline-flex; margin-left: 6px; }
   .season-sprig svg { width: auto !important; height: 22px !important; }
-  .season-hero svg.season-hat { position: absolute; left: -4px; top: -19px; width: 38px !important; height: 28px !important; transform: rotate(-14deg); pointer-events: none; }
+  :root[data-season] [data-season-hero] svg.season-hat { position: absolute; left: -4px; top: -19px; width: 38px !important; height: 28px !important; transform: rotate(-14deg); pointer-events: none; }
   .season-lights { position: absolute; left: 0; right: 0; bottom: -14px; height: 22px; pointer-events: none; }
   .season-lights svg { width: 100%; height: 22px; display: block; }
   .season-lights g { filter: drop-shadow(0 0 3px currentColor); }
@@ -6044,7 +6045,6 @@ document.addEventListener('keydown', (e) => {
     if (s === shown && (!s || document.querySelector('.season-chip'))) return;
     shown = s;
     document.querySelectorAll('.season-fx, .season-sprig, .season-hat, .season-lights, .season-chip').forEach((e) => e.remove());
-    document.querySelectorAll('.season-hero').forEach((e) => e.classList.remove('season-hero'));
     const root = document.documentElement;
     if (ro) { ro.disconnect(); ro = null; }
     if (!s) { delete root.dataset.season; root.style.removeProperty('--season-g'); root.style.removeProperty('--season-slot'); return; }
@@ -6065,7 +6065,6 @@ document.addEventListener('keydown', (e) => {
     }
     const hero = document.querySelector('[data-season-hero]');
     if (hero) {
-      hero.classList.add('season-hero');
       const title = hero.querySelector('.ttl, .hero-title');
       if (title) title.insertAdjacentHTML('beforeend', `<span class="season-sprig" aria-hidden="true">${s.sprig}</span>`);
       const ring = hero.querySelector('.ring');

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10 — Seasonal look follows the banner
+
+- **Improvement:** the seasonal look is drawn on the element marked `data-season-hero` by that
+  attribute, not a class, so a page that rewrites the banner's classes (e.g. for its status)
+  keeps it; Christmas's snow drift is lower, clear of the banner's text.
+
 ## 0.1.9 — Seasonal look
 
 - **Feature:** **Settings › Seasonal look**, as in OCPP Charge Proxy: a theme for each month

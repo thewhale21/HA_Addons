@@ -33,7 +33,7 @@ from src.automation import SLOT_LEAD_MIN
 from src.autoplug import DEFAULT_AUTO_PLUG_SOC, AutoPlug, CarConnected
 from src import jsonfile, log_notify, suppliers
 from src.ready_time import ALL_DAY_TIMES, allowed_times, pick_ready_time, service_call, target_time_entity, target_time_ids
-from src.smart_charging import check_supplier, find_dispatch_sensors, provider_name, smart_charging
+from src.smart_charging import check_supplier, find_dispatch_sensors, planned_slots, provider_name, smart_charging
 from src.saving_sessions import (find_calendar, find_free_calendar, find_sensor_sources, is_free_calendar,
                                  is_saving_calendar, merge as merge_sessions, parse_events, sensor_events, supplier_of)
 from src.ha_entities import (
@@ -1131,6 +1131,19 @@ class HaLink:
                               ("supplier_entity", "ready_entity", "daily_limit_h", "limit_reset", "limit_hours",
                                "ready_from", "ready_to")}
         return info
+
+    def dispatch_slots(self) -> dict:
+        """Your supplier's planned slots one by one, as its integration lists them (for the
+        supplier stops record, src/stop_watch.py): {"entity_id", "state", "slots"}."""
+        if not self.dispatch_entities:
+            return {}
+        entity_id = self.dispatch_entities[0]
+        st = self.states.get(entity_id) or {}
+        try:
+            slots = planned_slots({"entity_id": entity_id, **st})
+        except Exception:
+            slots = []
+        return {"entity_id": entity_id, "state": st.get("state"), "slots": slots}
 
     async def set_ready_time(self, unplug) -> dict:
         """Set your supplier's ready-by time for an unplug at `unplug` (aware
