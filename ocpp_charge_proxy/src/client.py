@@ -235,6 +235,10 @@ class ChargePoint(BaseChargePoint):
         # connection password from it (set by __main__: src/auth_key.py)
         self.news = SupplierNews(persistence)
         self.on_auth_key = None
+        # Settings › Charger: after your supplier stops a session with the car still plugged in,
+        # stay at Finishing (as a charger does, until the cable's pulled or a new session starts)
+        # rather than going straight back to Preparing (which says the driver started again)
+        self.stay_finishing = lambda: True
         self.auth_status = lambda: None
         self._config_keys_at_start = set(self._config_store)
         # The local authorisation list (SendLocalList) and the authorisation cache
@@ -1683,8 +1687,10 @@ class ChargePoint(BaseChargePoint):
                            "stopping that one first", self._transaction_id)
             asyncio.create_task(self._replace_resumed_transaction(id_tag, charging_profile))
             return call_result.RemoteStartTransactionPayload(status=RemoteStartStopStatus.accepted)
-        # Only when the car is plugged in (Preparing / suspended)
-        if self.state not in (ChargePointStatus.preparing, ChargePointStatus.suspended_ev, ChargePointStatus.suspended_evse):
+        # Only when the car is plugged in (Preparing / suspended, or Finishing: still plugged in
+        # after a session your supplier stopped)
+        if self.state not in (ChargePointStatus.preparing, ChargePointStatus.suspended_ev, ChargePointStatus.suspended_evse,
+                              ChargePointStatus.finishing):
             logger.warning("RemoteStart rejected: state is %s (not plugged in)", self.state)
             return call_result.RemoteStartTransactionPayload(
                 status=RemoteStartStopStatus.rejected
@@ -1696,10 +1702,25 @@ class ChargePoint(BaseChargePoint):
 
         self.set_plugged_in(True, "supplier")
         self._pending_id_tag = id_tag
-        asyncio.create_task(self._authorize_then_start(id_tag))
+        if self.state == ChargePointStatus.finishing:
+            # (OCPP 1.6: Finishing -> Preparing for a new session, then Charging)
+            logger.info("RemoteStart while Finishing (the car still plugged in): starting a new session")
+            asyncio.create_task(self._preparing_then_start(id_tag))
+        else:
+            asyncio.create_task(self._authorize_then_start(id_tag))
         return call_result.RemoteStartTransactionPayload(
             status=RemoteStartStopStatus.accepted
         )
+
+    async def _preparing_then_start(self, id_tag: str) -> None:
+        """A start asked for while Finishing: Preparing first, then as any start."""
+        self.state = ChargePointStatus.preparing
+        self._shared_state.state = self.state
+        try:
+            await self.send_status()
+        except Exception:
+            logger.warning("Preparing status not sent", exc_info=True)
+        await self._authorize_then_start(id_tag)
 
     async def _replace_resumed_transaction(self, id_tag: str, charging_profile: Optional[dict]) -> None:
         await self._do_stop_transaction(reason=Reason.reboot)
@@ -1728,7 +1749,13 @@ class ChargePoint(BaseChargePoint):
                 "accepting anyway, single active transaction",
                 transaction_id, self._transaction_id,
             )
-        asyncio.create_task(self._do_stop_transaction(announce=True))
+        if self.stay_finishing():
+            # As a charger does: Finishing (already sent before StopTransaction) until the cable's
+            # pulled (Available) or a new session starts (a RemoteStart, or plugged in again)
+            logger.info("Supplier stopped the session: staying at Finishing, the car still plugged in")
+            asyncio.create_task(self._do_stop_transaction(final_state=ChargePointStatus.finishing))
+        else:
+            asyncio.create_task(self._do_stop_transaction(announce=True))
         return call_result.RemoteStopTransactionPayload(
             status=RemoteStartStopStatus.accepted
         )

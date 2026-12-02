@@ -380,6 +380,15 @@ def test_axle_energy_on_with_saving_sessions_from_before(tmp_path):
     assert validate_settings({})["axle_on"] is False and validate_settings({})["axle_export"] is True
 
 
+def test_stay_finishing_is_a_setting_on_by_default(tmp_path):
+    """2.122.0: Settings › Stay at Finishing after a stop: on unless turned off, and saved."""
+    assert validate_settings({})["stay_finishing"] is True
+    link, _ = _link(tmp_path)
+    assert link.settings["stay_finishing"] is True
+    _run(link.update_settings({"stay_finishing": False}))
+    assert _link(tmp_path)[0].settings["stay_finishing"] is False
+
+
 def test_read_only_keeps_the_next_slot_sensors_as_they_were(tmp_path):
     """2.95.3: Read only on, the next slot sensors keep what they were then (also after a restart),
     so Predbat plans on what was going to happen; off, they follow the schedule again."""

@@ -676,6 +676,34 @@ def test_replug_wait_is_the_set_minutes_from_plug_in():
     assert a2.replug_due(True, False, True, scheduled=None)
 
 
+def test_replug_counts_finishing_as_plugged_in_and_waiting():
+    """2.122.0: after your supplier stops a session the charger stays at Finishing (Settings › Stay at
+    Finishing after a stop): auto re-plug still sees it plugged in with no session."""
+    a, clock = _automation(start=datetime.datetime(2026, 10, 3, 22, 14, 0, tzinfo=TZ))
+    a.set_replug(enabled=True, after_min=5, attempts=2)
+    state = SharedState(state="Finishing", plugged_in=True, connected_to_server=True)
+    calls = []
+
+    async def plug(source=None):
+        calls.append("plug")
+
+    async def unplug(source=None):
+        calls.append("unplug")
+
+    async def run():
+        task = asyncio.ensure_future(automation_loop(a, state, plug, unplug, tick_s=0.01,
+                                                     scheduled=lambda: False, slot_now=lambda: False))
+        await asyncio.sleep(0.05)
+        clock.advance(minutes=6)
+        await asyncio.sleep(0.05)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
+    a.replug["off_s"] = 0
+    _run(run())
+    assert calls[:2] == ["unplug", "plug"]
+
+
 def test_planned_slot_still_holds_off_re_plug():
     a, clock = _automation()
     a.set_replug(enabled=True, after_min=10, attempts=2)

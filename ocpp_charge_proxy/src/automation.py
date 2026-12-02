@@ -4122,8 +4122,10 @@ async def automation_loop(
             automation.update_plan_check(supplier_plan() if supplier_plan is not None else None,
                                          plugged_in=bool(shared_state.plugged_in))
             if automation.replug_due(
-                # Plugged In and waiting (Preparing); not e.g. Unavailable
-                plugged_in=bool(shared_state.plugged_in) and shared_state.state == "Preparing",
+                # Plugged In and waiting (Preparing, or Finishing after your supplier stopped a
+                # session); not e.g. Unavailable
+                plugged_in=bool(shared_state.plugged_in) and str(getattr(shared_state.state, "value", shared_state.state))
+                in ("Preparing", "Finishing"),
                 in_session=shared_state.transaction_id is not None,
                 connected=bool(shared_state.connected_to_server),
                 # Your supplier has slots, planned or running: leave it to them (no re-plug)

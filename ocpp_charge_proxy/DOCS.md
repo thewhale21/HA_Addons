@@ -787,9 +787,9 @@ Turning the card off puts back anything its events changed.
   nothing has been scheduled after the set minutes, not while it waits for
   a slot later on. A slot that's running now with no session is different:
   the status shows **Waiting for supplier** (amber) instead of Scheduled,
-  and since Octopus may only start a session at the next half hour (e.g.
-  after the add-on restarted mid-slot), the wait counts from the next :00
-  or :30: with no session the set minutes after that, it re-plugs.
+  and it doesn't re-plug while the slot runs: it leaves it to your supplier.
+  After your supplier stops a session, the charger at **Finishing** (see
+  **Stay at Finishing after a stop**) counts as plugged in with no session.
   It doesn't re-plug when the schedule unplugs before the car would be
   plugged back in (the **Unplugged for** time plus a minute), and it doesn't
   plug back in if a scheduled unplug came while it was unplugged.
@@ -804,6 +804,24 @@ Turning the card off puts back anything its events changed.
 The schedule and auto re-plug are saved in `/data/automation.json` (and
 when the schedule was last checked in `/data/automation_runtime.json`), auto
 plug-in and your sensors in `/data/sensors.json`.
+
+### Stay at Finishing after a stop
+
+**Settings › Stay at Finishing after a stop** (on by default): when your
+supplier stops a session (`RemoteStopTransaction`) and the car is still plugged
+in, the charger reports `Finishing` and stays there, as a real charger does with
+the cable still in, until it's unplugged (`Available`) or your supplier starts a
+new session. A `RemoteStart` while `Finishing` is accepted: it goes to
+`Preparing`, then `Charging`. The schedule's next plug-in, **Plug in** on the
+page and auto re-plug take it to `Preparing` too (a new plug-in). The Overview
+says your supplier stopped the session and the car's still plugged in.
+
+Off, it goes straight back to `Preparing` after the stop, as before 2.122.0.
+In OCPP that says the driver started again (as plugging back in does). Seen with
+Octopus: in the middle of a 10:00-12:00 slot its plan split at 11:00, it stopped
+the session at 11:00 and didn't start the next part while the car stayed
+plugged in at `Preparing`. Try it the other way if your supplier doesn't start
+its next slot while the car stays plugged in.
 
 ### Read only
 
@@ -1092,8 +1110,10 @@ one file in `src/supplier_types/`, and a new kind is a new file there.
 6. The proxy sends `StartTransaction`, reports `Charging`, and sends meter
    values while the simulated car ramps up to full power
 7. When the supplier ends the session, it sends `RemoteStopTransaction`
-8. The proxy reports `Finishing`, sends `StopTransaction`, then returns to
-   `Preparing`
+8. The proxy reports `Finishing` and sends `StopTransaction`. With the car still
+   plugged in it stays at `Finishing`, as a charger does, until it's unplugged or
+   the supplier starts a new session (see **Stay at Finishing after a stop**
+   below; off, it goes straight back to `Preparing`)
 
 If the connection drops, the add-on reconnects automatically, retrying after 5, 10
 and 30 seconds, then every minute.

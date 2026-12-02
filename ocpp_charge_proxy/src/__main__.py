@@ -291,6 +291,8 @@ async def run() -> None:
     cp.set_voltage_source(ha_link.voltage)  # Settings › Voltage: a sensor, a set value, or 230 V
     # Settings › Next slot sensors: each slot dropped this long before it starts
     automation.slot_lead = lambda: int(ha_link.settings.get("slot_lead_min", SLOT_LEAD_MIN))
+    # Settings › After your supplier stops a session: Finishing (as a charger), or back to Preparing
+    cp.stay_finishing = lambda: bool(ha_link.settings.get("stay_finishing", True))
 
     def _health_info() -> dict:
         info = health.snapshot()

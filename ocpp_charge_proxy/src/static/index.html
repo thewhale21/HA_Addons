@@ -1166,6 +1166,12 @@
         <div class="note" style="margin:0">Nothing plugs in or unplugs by itself, and your supplier's ready time isn't changed: the schedule, the automatic schedule, saving sessions and the rest are still planned and shown, so you can see what it would do. <details class="more"><summary>More</summary><div>The schedule's plug-ins and unplugs, off-peak times, auto re-plug, auto plug-in and the car plugged in sensor are logged ("Read only: would plug in now…") instead of done. What you do by hand still works: Plug in / Unplug on this page, the Plugged In helper in Home Assistant, and Charge now. Your supplier can still start and stop a session while it's plugged in. The next slot sensors (for Predbat) keep the values they had when it was turned on, and follow the schedule again when it's turned off.</div></details></div>
       </div>
       <div class="card">
+        <h2>Stay at Finishing after a stop<span class="spacer"></span>
+          <label class="switch"><input type="checkbox" id="sf-on" aria-label="Stay at Finishing after a stop"><span></span></label>
+        </h2>
+        <div class="note" style="margin:0">When your supplier stops a session and the car's still plugged in, the charger stays at Finishing, as a real charger does, until it's unplugged or your supplier starts a new session. Off: it goes straight back to Preparing, which tells your supplier you've started again (as plugging back in does). <details class="more"><summary>More</summary><div>Your supplier can start a new session while it's at Finishing (it goes to Preparing, then Charging). The schedule's next plug-in, Plug in on this page and auto re-plug take it back to Preparing too. Try it off if your supplier doesn't start its next slot while the car stays plugged in.</div></details></div>
+      </div>
+      <div class="card">
         <h2>Next slot sensors</h2>
         <div class="row">
           <div class="grow">Move on early<div class="note" style="margin:0">Each slot drops off the next slot sensors this long before it starts, so anything using them can replan in case it doesn't go ahead. <details class="more"><summary>More</summary><div><code>sensor.ocpp_charge_proxy_next_slot_…</code> (Diagnostics › Home Assistant entities). A slot also drops off when the add-on plugs in for it. 0: when it starts.</div></details></div></div>
@@ -2317,6 +2323,11 @@ function drawStateSub() {
     if (d.current) text = `${esc(d.provider)}'s charge slot runs until ${t(d.current.end)}, but it hasn't started charging yet`;
     else if (d.planned && d.planned.length) text = `Next slot ${slotText(d.planned[0])}`;
     else text = `Waiting for ${esc(d.provider)} to schedule a charge`;
+  } else if (s.state === 'Finishing' && s.plugged_in && (s.transaction_id === null || s.transaction_id === undefined)) {
+    // Settings › Stay at Finishing after a stop: the supplier stopped it, the car's still plugged in
+    const who = d && d.found ? esc(d.provider) : 'Your supplier';
+    text = `${who} stopped the session; the car's still plugged in, until it's unplugged or ${d && d.found ? who : 'it'} starts a new one`
+      + (d && d.found && d.current ? ` (its slot runs until ${hm(d.current.end)})` : '');
   }
   $('o-state-sub').innerHTML = text;
 }
@@ -2971,6 +2982,7 @@ function drawPickers() {
   $('n-log').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.l === (sim.edit.notify_log || 'none')));
   if (document.activeElement !== $('sl-lead')) $('sl-lead').value = sim.edit.slot_lead_min ?? 5;
   $('ro-on').checked = !!sim.edit.read_only;
+  $('sf-on').checked = sim.edit.stay_finishing !== false;
   $('as-on').checked = !!sim.edit.auto_sched_on;
   $('as-rates').checked = !!sim.edit.auto_show_rates;
   $('as-highs').checked = sim.edit.auto_show_highs !== false;
@@ -5411,6 +5423,8 @@ $('sup-to').addEventListener('change', (e) => saveSupplier({ready_to: e.target.v
   e.target.value ? 'Ready times saved' : 'Ready times: automatic'));
 $('ro-on').addEventListener('change', (e) => saveSensors({read_only: e.target.checked},
   e.target.checked ? 'Read only: nothing plugs in or unplugs by itself' : 'Read only off: the schedule runs again'));
+$('sf-on').addEventListener('change', (e) => saveSensors({stay_finishing: e.target.checked},
+  e.target.checked ? 'After a stop: stays at Finishing' : 'After a stop: back to Preparing'));
 $('ro-off').addEventListener('click', () => saveSensors({read_only: false}, 'Read only off: the schedule runs again'));
 $('sl-lead').addEventListener('change', (e) => {
   const v = e.target.value.trim(), n = Number(v);

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.122.0 — Stays at Finishing after your supplier stops a session
+
+- **Change:** when your supplier stops a session and the car's still plugged in, the charger now
+  stays at Finishing, as a real charger does, until it's unplugged or your supplier starts a new
+  session. It used to go straight back to Preparing, which in OCPP says the driver started again.
+  Seen with Octopus: its plan split a 10:00–12:00 slot at 11:00, it stopped the session then and
+  didn't start the next part. **Settings › Stay at Finishing after a stop** (on) turns it off.
+- **Improvement:** a start from your supplier while Finishing is accepted (Preparing, then
+  Charging). The Overview says your supplier stopped the session and the car's still plugged in.
+- **Improvement:** auto re-plug counts Finishing as plugged in with no session.
+- **Docs:** auto re-plug doesn't re-plug while your supplier's slot is running (the docs said it
+  did after the next :00 or :30); the new setting.
+
 ## 2.121.1 — No charging at start-up over a saving session
 
 - **Fix:** after an update (or any restart), the add-on could plug in for a

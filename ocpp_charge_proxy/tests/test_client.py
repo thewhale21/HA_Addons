@@ -1432,12 +1432,48 @@ def _statuses_after(cp, coro_factory):
     ]
 
 
-def test_remote_stop_ends_in_preparing(mock_connection, mock_persistence):
-    """After RemoteStop the server is told the car is still plugged in."""
+def test_remote_stop_stays_at_finishing(mock_connection, mock_persistence):
+    """2.122.0: after RemoteStop it stays at Finishing, as a charger does with the cable still in
+    (Preparing straight away tells the server the driver started again)."""
     cp = make_cp(mock_connection, mock_persistence)
+    seq = _statuses_after(cp, lambda: cp.on_remote_stop_transaction(transaction_id=4242))
+    assert seq == [ChargePointStatus.finishing, "Stop"]
+    assert cp.state == ChargePointStatus.finishing
+
+
+def test_remote_stop_ends_in_preparing_with_stay_finishing_off(mock_connection, mock_persistence):
+    """Settings › Stay at Finishing after a stop, off: the server is told the car is plugged in and idle."""
+    cp = make_cp(mock_connection, mock_persistence)
+    cp.stay_finishing = lambda: False
     seq = _statuses_after(cp, lambda: cp.on_remote_stop_transaction(transaction_id=4242))
     assert seq == [ChargePointStatus.finishing, "Stop", ChargePointStatus.preparing]
     assert cp.state == ChargePointStatus.preparing
+
+
+def test_remote_start_while_finishing(mock_connection, mock_persistence):
+    """2.122.0: a RemoteStart while Finishing (the supplier stopped a session, the car still plugged in)
+    is accepted: Preparing, then the session starts."""
+    cp = make_cp(mock_connection, mock_persistence)
+    cp.call, sent = _call_recorder()
+    cp.state = ChargePointStatus.finishing
+    seen = []  # (the state each status is sent for, and the start, in order)
+    send_status = cp.send_status
+
+    async def recording_send_status():
+        seen.append(cp.state)
+        await send_status()
+    cp.send_status = recording_send_status
+
+    async def scenario():
+        result = await cp.on_remote_start_transaction(id_tag="TAG001", connector_id=1)
+        await _settle()
+        return result
+
+    result = _run(scenario())
+    assert result.status == RemoteStartStopStatus.accepted
+    assert seen and seen[0] == ChargePointStatus.preparing
+    assert any(isinstance(r, _call.StartTransactionPayload) for r in sent)
+    assert cp.state == ChargePointStatus.charging
 
 
 def test_unlock_ends_in_available(mock_connection, mock_persistence):
