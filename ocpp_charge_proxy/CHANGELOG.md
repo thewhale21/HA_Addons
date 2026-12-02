@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.123.0 — A seasonal look for each month
+
+- **Feature:** **Settings › Seasonal look** (on): a theme for each month on the Overview's
+  banner: New Year, Valentine's Day, Spring, Easter, Bluebells, Midsummer, Summer holidays,
+  Shooting stars, Harvest, Halloween, Bonfire Night and Christmas. Each has its colours and
+  pictures, a chip in the title bar, and some have lights under it. Pick the month each one shows
+  in, or turn it off; **Preview** shows one now. Static pictures, nothing moves.
+- **Fix:** **Stay at Finishing after a stop** (2.122.0) shows as a row in Settings with the others,
+  not as a card on its own.
+
 ## 2.122.0 — Stays at Finishing after your supplier stops a session
 
 - **Change:** when your supplier stops a session and the car's still plugged in, the charger now

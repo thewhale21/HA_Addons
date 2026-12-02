@@ -1,5 +1,5 @@
-"""Settings made on the web page rather than in the add-on's options: for
-now the log level (Diagnostics › Debug). Saved in /data/settings.json.
+"""Settings made on the web page rather than in the add-on's options: the
+log level (Diagnostics › Debug) and the seasonal look (Settings). Saved in /data/settings.json.
 Add your own: a default in DEFAULTS, a check in _valid, a property."""
 from __future__ import annotations
 
@@ -11,7 +11,32 @@ from typing import Callable, Optional
 logger = logging.getLogger(__name__)
 
 LEVELS = ("debug", "info", "warning", "error")
-DEFAULTS = {"log_level": "info"}
+# Settings › Seasonal look: a theme for each month (src/static/index.html, SEASONS), and the
+# month each shows in (0: off). Two in a month: the first here shows.
+SEASON_DEFAULTS = {"newyear": 1, "valentine": 2, "spring": 3, "easter": 4, "bluebells": 5, "midsummer": 6,
+                   "seaside": 7, "meteors": 8, "harvest": 9, "halloween": 10, "bonfire": 11, "christmas": 12}
+
+
+def valid_seasons(value) -> dict:
+    """{"on": bool, "months": {theme: 0-12}}, with any theme not given at its default month."""
+    if not isinstance(value, dict):
+        raise ValueError("seasons must be an object: {on, months}")
+    on = value.get("on", True)
+    if not isinstance(on, bool):
+        raise ValueError("seasons.on must be true or false")
+    months = value.get("months") or {}
+    if not isinstance(months, dict):
+        raise ValueError("seasons.months must be an object: {theme: month}")
+    out = dict(SEASON_DEFAULTS)
+    for theme, month in months.items():
+        if theme not in SEASON_DEFAULTS:
+            raise ValueError(f"Unknown seasonal theme: {theme}")
+        if isinstance(month, bool) or not isinstance(month, int) or not 0 <= month <= 12:
+            raise ValueError("A seasonal theme's month is 1 to 12, or 0 for off")
+        out[theme] = month
+    return {"on": on, "months": out}
+
+DEFAULTS = {"log_level": "info", "seasons": valid_seasons({})}
 
 
 class AppSettings:
@@ -40,6 +65,8 @@ class AppSettings:
             if level not in LEVELS:
                 raise ValueError("Log level must be one of: " + ", ".join(LEVELS))
             out["log_level"] = level
+        if "seasons" in body:
+            out["seasons"] = valid_seasons(body["seasons"])
         return out
 
     def update(self, body) -> dict:

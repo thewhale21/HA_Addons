@@ -11,11 +11,32 @@ def test_defaults_saved_and_reloaded(tmp_path):
     assert s.log_level == "info" and s.continue_session is True
     seen = []
     s.on_change = seen.append
-    assert s.update({"continue_session": False, "log_level": "DEBUG"}) == {"log_level": "debug", "continue_session": False}
+    out = s.update({"continue_session": False, "log_level": "DEBUG"})
+    assert {k: out[k] for k in ("log_level", "continue_session")} == {"log_level": "debug", "continue_session": False}
     assert seen == [{"log_level": "debug", "continue_session": False}]
     again = AppSettings(Persistence(data_dir=str(tmp_path)))
     assert again.log_level == "debug" and again.continue_session is False
     for bad in ({"log_level": "loud"}, {"continue_session": "yes"}, {}, []):
+        try:
+            s.update(bad)
+            raise AssertionError("should have refused %r" % (bad,))
+        except ValueError:
+            pass
+
+
+def test_seasons_checked_saved_and_defaulted(tmp_path):
+    """2.123.0: Settings › Seasonal look: on, each theme in its own month by default; a month 0-12
+    (0 off) for a known theme; any not given keep their default; kept over a restart."""
+    from src.app_settings import SEASON_DEFAULTS
+    s = AppSettings(Persistence(data_dir=str(tmp_path)))
+    assert s.data["seasons"] == {"on": True, "months": SEASON_DEFAULTS}
+    assert sorted(SEASON_DEFAULTS.values()) == list(range(1, 13))
+    out = s.update({"seasons": {"on": False, "months": {"christmas": 11, "halloween": 0}}})
+    assert out["seasons"]["on"] is False and out["seasons"]["months"]["christmas"] == 11
+    assert out["seasons"]["months"]["halloween"] == 0 and out["seasons"]["months"]["easter"] == 4
+    assert AppSettings(Persistence(data_dir=str(tmp_path))).data["seasons"] == out["seasons"]
+    for bad in ({"seasons": []}, {"seasons": {"on": "yes"}}, {"seasons": {"months": {"diwali": 11}}},
+                {"seasons": {"months": {"christmas": 13}}}, {"seasons": {"months": {"christmas": True}}}):
         try:
             s.update(bad)
             raise AssertionError("should have refused %r" % (bad,))

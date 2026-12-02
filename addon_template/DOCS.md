@@ -10,6 +10,13 @@ settings and diagnostics, so a new add-on only needs its own work adding.
 2. **Overview** shows what it's doing in a banner at the top: its status,
    the example entity's reading and the example option. Each tab has one;
    Settings › **Appearance** switches them to plain cards (**Basic**).
+   Settings › **Seasonal look** (on) gives the Overview's banner a theme for
+   each month (New Year to Christmas), with a chip in the title bar: each
+   one's month can be changed or turned off. It's one self-contained block
+   at the end of `src/static/index.html` (`SEASONS`), with
+   `SEASON_DEFAULTS` in `src/app_settings.py`; it decorates the element
+   marked `data-season-hero`, and adds `data-season` and `--season-slot`
+   to the page for anything else you want to colour.
 3. **Settings** has the example entity picker: type to search Home
    Assistant's entities, pick one, and its reading appears on the Overview
    and updates live.

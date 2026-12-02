@@ -1318,7 +1318,17 @@ follows your Home Assistant theme. Settings save as soon as you change them.
     cable), **Saving sessions** and **Auto re-plug**: one card each.
 - **Settings:** **Appearance**: **Colourful** (a coloured banner at the top
   of each tab, from blue to your supplier's colour, the default) or
-  **Basic** (plain cards), saved in each browser; controls for **Plugged In
+  **Basic** (plain cards), saved in each browser; **Seasonal look** (on): a
+  theme for each month on the Overview's banner (New Year, Valentine's Day,
+  Spring, Easter, Bluebells, Midsummer, Summer holidays, Shooting stars,
+  Harvest, Halloween, Bonfire Night, Christmas), with a chip in the title bar
+  (it opens the setting), lights under it for some, and the timeline's
+  plugged-in stretches in its colours. Each one's month can be changed, or
+  turned Off; two in one month: the first in the list shows. Saved with the
+  add-on (`seasons` in `/api/settings`), so every browser shows the same;
+  **Preview** shows one now in this browser. Static pictures, no animation.
+  A banner showing a problem keeps its colour; with Basic only the chip
+  shows; controls for **Plugged In
   (virtual)** (what your supplier sees: the add-on's charger cable, not your
   car's real one; also a **Plug in** / **Unplug** button on the Overview),
   max current and **Continue session after a restart**; the simulated car's

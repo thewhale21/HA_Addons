@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.9 — Seasonal look
+
+- **Feature:** **Settings › Seasonal look**, as in OCPP Charge Proxy: a theme for each month
+  on the Overview's banner (New Year, Valentine's Day, Spring, Easter, Bluebells, Midsummer,
+  Summer holidays, Shooting stars, Harvest, Halloween, Bonfire Night, Christmas), a chip in
+  the title bar and, for some, lights. Each one's month can be changed or turned off, saved
+  with the add-on (`seasons` in `/api/settings`). New add-ons have it as they are: mark your
+  main banner `data-season-hero`.
+
 ## 0.1.8 — Search
 
 - **Feature:** a search button at the top right of the page (or `/`, or

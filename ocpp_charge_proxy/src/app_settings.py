@@ -8,7 +8,32 @@ import logging
 from typing import Callable, Optional
 
 LEVELS = ("debug", "info", "warning", "error")
-DEFAULTS = {"log_level": "info", "continue_session": True}
+# Settings › Seasonal look: a theme for each month (src/static/index.html, SEASONS), and the
+# month each shows in (0: off). Two in a month: the first here shows.
+SEASON_DEFAULTS = {"newyear": 1, "valentine": 2, "spring": 3, "easter": 4, "bluebells": 5, "midsummer": 6,
+                   "seaside": 7, "meteors": 8, "harvest": 9, "halloween": 10, "bonfire": 11, "christmas": 12}
+
+
+def valid_seasons(value) -> dict:
+    """{"on": bool, "months": {theme: 0-12}}, with any theme not given at its default month."""
+    if not isinstance(value, dict):
+        raise ValueError("seasons must be an object: {on, months}")
+    on = value.get("on", True)
+    if not isinstance(on, bool):
+        raise ValueError("seasons.on must be true or false")
+    months = value.get("months") or {}
+    if not isinstance(months, dict):
+        raise ValueError("seasons.months must be an object: {theme: month}")
+    out = dict(SEASON_DEFAULTS)
+    for theme, month in months.items():
+        if theme not in SEASON_DEFAULTS:
+            raise ValueError(f"Unknown seasonal theme: {theme}")
+        if isinstance(month, bool) or not isinstance(month, int) or not 0 <= month <= 12:
+            raise ValueError("A seasonal theme's month is 1 to 12, or 0 for off")
+        out[theme] = month
+    return {"on": on, "months": out}
+
+DEFAULTS = {"log_level": "info", "continue_session": True, "seasons": valid_seasons({})}
 
 
 class AppSettings:
@@ -46,6 +71,8 @@ class AppSettings:
             if not isinstance(body["continue_session"], bool):
                 raise ValueError("continue_session must be true or false")
             out["continue_session"] = body["continue_session"]
+        if "seasons" in body:
+            out["seasons"] = valid_seasons(body["seasons"])
         return out
 
     def update(self, body) -> dict:
@@ -53,7 +80,7 @@ class AppSettings:
             raise ValueError("Send a JSON object")
         changes = self._valid(body)
         if not changes:
-            raise ValueError("Nothing to change: log_level or continue_session")
+            raise ValueError("Nothing to change: log_level, continue_session or seasons")
         self.data.update(changes)
         if self._persistence is not None:
             self._persistence.save_app_settings(self.data)
