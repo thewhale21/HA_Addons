@@ -193,8 +193,8 @@ def test_the_code_has_no_supplier_built_in():
     pattern = re.compile(r"octopus_energy|edf_energy|eon_next|planned_dispatches|completed_dispatches|"
                          r"target_time|intelligent_|smart_charging_schedule|charge_in_kwh")
     found = []
-    for path in sorted(glob.glob("src/*.py")):
-        if path.endswith("suppliers.py"):
+    for path in sorted(glob.glob("src/**/*.py", recursive=True)):  # (src/automation/ too)
+        if path.endswith("suppliers.py") or "supplier_types" in path:
             continue
         prev = tokenize.NEWLINE
         for tok in tokenize.generate_tokens(io.StringIO(open(path, encoding="utf-8").read()).readline):

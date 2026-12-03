@@ -7,7 +7,7 @@ charge and the ready time then do with them.
 
 Each scenario runs through what the add-on actually uses: HaLink finds the
 supplier from Home Assistant's states (src/ha_link.py) and gives
-smart_charging(); the schedule (src/automation.py) gets its limit, reset and
+smart_charging(); the schedule (src/automation) gets its limit, reset and
 ready times from that, as __main__ and the API pass them."""
 import asyncio
 import datetime

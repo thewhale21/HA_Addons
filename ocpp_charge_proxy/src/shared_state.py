@@ -42,7 +42,7 @@ class SharedState:
     # Simulated car start-up (Settings tab)
     start_delay_s: float = 3.0
     ramp_up_s: float = 5.0
-    # Plug-in schedule and auto re-plug (src/automation.py)
+    # Plug-in schedule and auto re-plug (src/automation)
     schedule_enabled: bool = False
     schedule_next: Optional[dict] = None  # {time, action, entry_id}
     replug: Optional[dict] = None  # {enabled, after_min, attempts, status, ...}

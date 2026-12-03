@@ -568,12 +568,12 @@ def test_graceful_unplug_waits_for_the_supplier():
             await asyncio.gather(task, return_exceptions=True)
             return waiting
 
-        old = auto_mod.PENDING_TICK_S
-        auto_mod.PENDING_TICK_S = 0.01
+        old = auto_mod.loop.PENDING_TICK_S  # (the loop's: src/automation/loop.py)
+        auto_mod.loop.PENDING_TICK_S = 0.01
         try:
             waiting = _run(scenario())
         finally:
-            auto_mod.PENDING_TICK_S = old
+            auto_mod.loop.PENDING_TICK_S = old
         return calls, waiting
 
     assert run(False, True, False) == ([("unplug", 0)], False)  # ready time off: straight away
@@ -1849,7 +1849,9 @@ def _timed_loop(a, clock, state, plug, unplug, run_s, monkeypatch):
     async def sleep(s):
         clock.advance(seconds=s)
         await real_sleep(0)
-    monkeypatch.setattr(auto_mod, "asyncio", types.SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError))
+    fake = types.SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)
+    for part in (auto_mod.loop, auto_mod.status):  # (the loop, and auto re-plug's wait)
+        monkeypatch.setattr(part, "asyncio", fake)
 
     async def go():
         end = clock.epoch() + run_s
@@ -1905,7 +1907,9 @@ def test_a_replug_running_past_the_unplug_doesnt_plug_back_in(monkeypatch):
     async def sleep(s):
         clock.advance(seconds=s)
         await real_sleep(0)
-    monkeypatch.setattr(auto_mod, "asyncio", types.SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError))
+    fake = types.SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)
+    for part in (auto_mod.loop, auto_mod.status):  # (the loop, and auto re-plug's wait)
+        monkeypatch.setattr(part, "asyncio", fake)
     _run(a.run_replug(unplug_and_reschedule, plug))
     assert calls == [("06:56:00", "unplug", "auto re-plug")]  # 07:01: past the unplug, so not plugged back in
     assert not state.plugged_in

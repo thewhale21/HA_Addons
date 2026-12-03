@@ -72,8 +72,8 @@ LIMIT_ATTRS = {
 }
 ALL_SENSORS = [e for e, _, _ in SENSORS.values()] + [STATUS_SENSOR, LIMIT_SENSOR]
 
-# The next slots, for Predbat's rates_import_override (src/automation.py next_slots)
-SLOT_COUNT = 12  # (as src/automation.py NEXT_SLOTS)
+# The next slots, for Predbat's rates_import_override (src/automation next_slots)
+SLOT_COUNT = 12  # (as src/automation NEXT_SLOTS)
 SLOT_NONE = {"date": "1999-01-01", "start": "00:00:00", "end": "00:00:00"}  # (as Octopus Charge Pack's)
 
 

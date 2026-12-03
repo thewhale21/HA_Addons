@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.126.0 — The schedule's code in parts
+
+- **Change:** the schedule's code (`src/automation.py`, about 4,200 lines) is now a folder of
+  smaller parts, `src/automation/`: setting up and saving (`base.py`), the schedule's times
+  (`schedule.py`), what's due and coming up (`timing.py`), saving sessions (`sessions.py`), the
+  automatic schedule (`auto_plan.py`), plan check, re-plug and status (`status.py`), the loop that
+  runs it (`loop.py`) and the helpers they share (`common.py`). Every method is exactly as it
+  was (checked line for line), so nothing it does has changed: it's easier to find your way
+  around and to change one part without touching the rest.
+- **Improvement:** the check that no supplier is built into the code now looks in every folder
+  under `src/`, not just the top one.
+
 ## 2.125.0 — Faster and lighter
 
 - **Improvement:** the schedule's checks are about 7 times quicker (about 12 ms of processor time

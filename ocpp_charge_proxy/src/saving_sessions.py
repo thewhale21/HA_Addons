@@ -2,7 +2,7 @@
 Sessions, EDF's sessions...), read from a Home Assistant calendar.
 
 Pure functions, no I/O: src/ha_link.py reads the calendar (calendar.get_events)
-and src/automation.py adjusts the schedule around the sessions.
+and src/automation adjusts the schedule around the sessions.
 
 The calendar is the one picked on the Automations tab, or found by its name:
 - Octopus Energy (BottlecapDave's integration):

@@ -40,7 +40,7 @@ recent decisions, known limitations and open ideas.
 - **Writing style** for pages, DOCS.md, changelogs and log lines: plain
   British English, short sentences, "you/your", examples with real times.
   Match what's there.
-- **OCPP Charge Proxy:** bump `AUTO_PLAN_VERSION` in `src/automation.py`
+- **OCPP Charge Proxy:** bump `AUTO_PLAN_VERSION` in `src/automation/common.py`
   whenever the automatic schedule's planning rules change. Add a test for
   each fix that fails on the old code. The page (`src/static/index.html`)
   has no tests: check its scripts parse and look at it in a browser.

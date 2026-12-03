@@ -1153,7 +1153,7 @@ class HaLink:
         if self._call is None:
             return {**out, "error": "Not connected to Home Assistant"}
         dispatch = self.dispatch_entities[0] if self.dispatch_entities else None
-        # "permanent": trying again in a few minutes won't help (src/automation.py: apply_ready_time)
+        # "permanent": trying again in a few minutes won't help (src/automation: apply_ready_time)
         if not dispatch:
             return {**out, "error": "Your supplier's smart charging integration wasn't found",
                     "permanent": self._states_read}  # (not looked for yet: it may be found)

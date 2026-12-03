@@ -5,7 +5,7 @@ subscription. `CLAUDE.md` has the working rules; this file has the
 background: what each add-on does, how the owner uses them, what was
 decided and why, and what's still open.
 
-**Last updated:** 3 Dec 2026 (ocpp_charge_proxy 2.125.0).
+**Last updated:** 3 Dec 2026 (ocpp_charge_proxy 2.126.0).
 
 **Keep this file current.** Whoever changes the repository (any AI agent
 or person) updates this file in the same commit when the change affects
@@ -60,7 +60,7 @@ anything below, and bumps the "Last updated" line.
 
 | Folder | Version | Notes |
 |---|---|---|
-| `ocpp_charge_proxy` | 2.125.0 | The main one: below. |
+| `ocpp_charge_proxy` | 2.126.0 | The main one: below. |
 | `octopus_charge_pack` | 0.10.8 | Octopus API helpers; 0.10.8 drops old `device_id`/`poll_seconds` options via the Supervisor API (`POST http://supervisor/addons/self/options`). |
 | `sigenergy_evdc_soc_range_manager` | 0.45.0 | "SigEnergy DC Charger": keeps the EVDC car between limits on a weekly schedule. Limits are named **Maximum charge** and **Keep at least**; an entry can be Maximum charge / Keep at least / Both / Charge only / Discharge only (one-way entries stay within the limits); entries may overlap; start == end means 24 hours; the week view has three lanes (one-way entries in the middle). The Overview's Car SoC chart shows charge/discharge only as a coloured strip along the bottom (0.43.0; points in `soc_history.json` carry a 6th value, "charge"/"discharge", only then). Notifications (0.44.0): the notify service box suggests HA's notify services (`/api/notify_services`) with a Test button; **What to send** (`notify_level`: info = everything incl. starts/stops, warning, error, none; default info); warnings/errors in its log are sent too (`src/log_notify.py`, ported from OCPP's). Seasonal look (0.45.0): the same block as OCPP/template at the end of index.html, `valid_seasons`/`SEASON_DEFAULTS` in app_settings.py, hero #o-bnr (its className is rewritten by renderState: the block styles `[data-season-hero]`, not a class; the alarm `.err` banner keeps its red); no search button, so the chip goes at the end of the header bar. about 106 tests (test_api needs pytest-asyncio; one notify test needs aiohttp). |
 | `tigo_solar` | 0.7.0 | Tigo panel data: roof view (reclaimed in brackets), drag-to-select chart, quick-select per string, per-panel estimates every minute (system power shared by interpolated reading shares), backfill of real 15-minute per-panel readings via Tigo's `lastvalue` (`resourceId=lastValue-{date}-{pin|reclaimedPower}-{HH:MM}`, about 2 requests per slot, 3 s apart; trusted after 3 answers within 35%/30 W of system power, off after 3 misses), fixed scale, hover tooltip, reclaimed %, "By the time of day" and "Through the year" heatmap / 3D surface with Month/Year and 3D zoom. 22 tests. |
@@ -74,11 +74,21 @@ anything below, and bumps the "Last updated" line.
 
 - `client.py` (OCPP 1.6 charge point talking to Octopus), `charger_sim.py`
   (simulated power; `VALID_CURRENT_SETTINGS` 6–32 A), `charging_profile.py`.
-- `automation.py` (about 3,800 lines): the plug-in **schedule** (weekly and
-  one-off times, skips), auto re-plug, auto plug-in / Charge now / car
-  plugged in charges, **off-peak times**, **saving and free sessions**
-  (`sync_saving_sessions`, `_apply_sessions`, `_move_for_session`), the
-  **automatic schedule** (`sync_auto_schedule`, `set_export_rates`).
+- `automation/` (2.126.0: was one 4,200-line `automation.py`): the plug-in **schedule**
+  (weekly and one-off times, skips), auto re-plug, auto plug-in / Charge now / car plugged in
+  charges, **off-peak times**, **saving and free sessions**, the **automatic schedule**. One
+  `Automation` class made of parts (mixins): `base.py` (__init__, load/save, `set_schedule` and
+  the other settings), `schedule.py` (`timeline`, `windows`, `_stretches`, blocks, auto plug-in),
+  `timing.py` (`due`, `last_event`, `in_plug_window`, `next_unplug`, `next_slots`, `set_skips`,
+  `cancel_charge`), `sessions.py` (`sync_saving_sessions`, `_apply_sessions`,
+  `_move_for_session`, `saving_snapshot`), `auto_plan.py` (`sync_auto_schedule`,
+  `set_export_rates`, `_apply_auto`), `status.py` (plan check, re-plug, `snapshot`, `publish`);
+  `common.py` (constants and helpers; `__all__` = every name, private too, and each part does
+  `from src.automation.common import *`); `loop.py` (`automation_loop`, `apply_ready_time`,
+  `auto_plug_charge`). `src/automation/__init__.py` re-exports everything, so
+  `from src.automation import X` works as before. Logger is still "src.automation". To patch a
+  module-level name in a test, patch it where it's used (e.g. `src.automation.loop.asyncio`,
+  `src.automation.loop.PENDING_TICK_S`), not on the package.
 - `auto_schedule.py`: the planner itself, pure (no I/O). Modes:
   `cheapest` (where exporting pays least), `before` (before the high
   exports), `value` ("Where it earns the most", `best_value` dynamic
@@ -91,7 +101,7 @@ anything below, and bumps the "Last updated" line.
   sources every 5 minutes; `auto_schedule_loop`; log notifications).
 - `log_notify.py`: Settings › Notifications › "Problems in the log".
 - `static/index.html`: the whole web page (one big file, about 5,500 lines).
-- **Bump `AUTO_PLAN_VERSION` in `automation.py` (now 17) whenever the
+- **Bump `AUTO_PLAN_VERSION` in `automation/common.py` (now 17) whenever the
   planner's rules change**, so existing plans are planned again.
 
 ### Recent behaviour worth knowing (2.98–2.107)
@@ -139,6 +149,16 @@ anything below, and bumps the "Last updated" line.
   (needs only $, esc, showTab): the same block is in addon_template 0.1.8 (scratchpad
   search/add_search.py adds it to a page). addon_template/src/static/index.html is read-only on the
   owner's PC (Windows denies writes): 0.1.8 was written as index.search.html for the owner to move over.
+
+- 2.126.0 (owner asked for the larger refactor): src/automation.py split into the package above by
+  scratchpad perf/split.py (by its section comments) plus a move of the "when" methods out of the
+  auto section into timing.py and saving_snapshot/_pre_window into sessions.py. Checked: all 118
+  methods, 36 functions and the class attributes are AST-identical to before; no method name is in
+  two parts (so MRO order can't matter); no `global` statements; timeline fuzz (300 schedules) and
+  the bundle checks identical. Tests that patched src.automation.asyncio / PENDING_TICK_S now patch
+  the loop/status modules; test_suppliers' "no supplier in the code" scan now covers src/**.
+  Not split (no way to run their tests here): client.py (needs the ocpp library), __main__.py
+  (closures over everything in main()), static/index.html.
 
 - 2.125.0 (owner: clean up and make efficient; chose safe/measured). Profiled with scratchpad
   perf/harness.py on the 3 Dec bundle (274 entries, 179 skips): `timeline()` was ~85% of every

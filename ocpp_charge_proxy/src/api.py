@@ -182,7 +182,7 @@ async def handle_unplug(request: web.Request) -> web.Response:
 async def handle_charge_now(request: web.Request) -> web.Response:
     """{"hours": 0.5..12 in half hours, "confirm": bool}: plug in now and add
     the charge to the schedule as a one-off, as auto plug-in does (see
-    src/automation.py). If it would go over Octopus's 6 hours a day, the
+    src/automation). If it would go over Octopus's 6 hours a day, the
     answer is {"needs_confirm": true, "plan": ...} and nothing is done until
     it's sent again with "confirm": true (with "expect": the plan it showed, {over, moved}:
     changed since, it asks again, {"needs_confirm": true, "changed": true, ...})."""

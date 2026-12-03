@@ -7,7 +7,7 @@ With a supplier's daily limit that resets at a set time (Octopus: 6 hours from 1
 "day" is a limit day (Monday is Monday 12:00 to Tuesday 12:00, from the previous Mondays'
 and Tuesdays' history at those times), and it never plans more than the limit in one. With
 none (no supplier set), a day is midnight to midnight. plan_entries() turns the plan into
-weekly schedule times (Add to schedule: src/automation.py populate_schedule).
+weekly schedule times (Add to schedule: src/automation populate_schedule).
 """
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The automatic schedule (src/auto_schedule.py, and in the schedule: src/automation.py)."""
+"""The automatic schedule (src/auto_schedule.py, and in the schedule: src/automation)."""
 
 import copy
 import datetime
