@@ -1402,7 +1402,8 @@ follows your Home Assistant theme. Settings save as soon as you change them.
       6 hours a day while Force schedule on supplier is on.
     - **Logs:** the log level (Debug, Info, Warning), kept across
       restarts, and the last 300 OCPP messages both ways, kept across
-      restarts (with a marker where the add-on restarted), with a filter,
+      restarts (with a marker where the add-on restarted; saved every 5
+      minutes and as the add-on stops), with a filter,
       full JSON on click and a Copy button for sharing.
     - **Diagnostics bundle:** one JSON file with the state, schedule,
       sessions, supplier's plan and settings, supplier stops (below), health,

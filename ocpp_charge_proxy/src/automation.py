@@ -75,6 +75,7 @@ from __future__ import annotations
 import asyncio
 import copy
 import datetime
+import functools
 import hashlib
 import logging
 import math
@@ -163,6 +164,18 @@ def _iso_from_epoch(t: Optional[float]) -> Optional[str]:
 
 
 def _parse_hhmm(value) -> tuple[int, int]:
+    if isinstance(value, str):
+        return _parse_hhmm_str(value)
+    return _parse_hhmm_any(value)
+
+
+@functools.lru_cache(maxsize=4096)
+def _parse_hhmm_str(value: str) -> tuple[int, int]:
+    """(The same few times come up on every tick: remembered.)"""
+    return _parse_hhmm_any(value)
+
+
+def _parse_hhmm_any(value) -> tuple[int, int]:
     try:
         hh, mm = str(value).strip().split(":")
         h, m = int(hh), int(mm)
@@ -1033,10 +1046,22 @@ class Automation:
 
     # --- schedule ------------------------------------------------------------
 
+    _local_fn = None
+    _local_cache: dict = {}
+
     def _local(self, naive: datetime.datetime) -> datetime.datetime:
         """A local wall time as an aware time. One that doesn't exist (the hour the clocks
         go forward, e.g. 01:30 in the UK in spring) is the first time after it that does
-        (02:00), rather than an hour on (02:30)."""
+        (02:00), rather than an hour on (02:30). Remembered (the same wall times come up on
+        every tick), for as long as the time zone rules (`_localize`) stay the same."""
+        if self._local_fn is not self._localize or len(self._local_cache) > 20000:
+            self._local_fn, self._local_cache = self._localize, {}
+        hit = self._local_cache.get(naive)
+        if hit is None:
+            hit = self._local_cache[naive] = self._local_uncached(naive)
+        return hit
+
+    def _local_uncached(self, naive: datetime.datetime) -> datetime.datetime:
         def real(n):  # (an aware time for a wall time that exists, else None)
             aware = self._localize(n)
             back = aware.astimezone(datetime.timezone.utc).astimezone(aware.tzinfo)  # (normalised)
@@ -1054,15 +1079,25 @@ class Automation:
     def _occurrences(self, entry: dict, start: datetime.date, days: int):
         h, m = _parse_hhmm(entry["time"])
         once = entry.get("date")
+        if once:  # (a one-off: its own day, if it's in range)
+            try:
+                day = datetime.date.fromisoformat(once)
+            except (TypeError, ValueError):
+                return
+            if 0 <= (day - start).days < days:
+                yield self._local(datetime.datetime(day.year, day.month, day.day, h, m))
+            return
+        on = entry["days"]
         for i in range(days):
             day = start + datetime.timedelta(days=i)
-            if (day.isoformat() == once) if once else (day.weekday() in entry["days"]):
+            if day.weekday() in on:
                 yield self._local(datetime.datetime(day.year, day.month, day.day, h, m))
 
     def timeline(self, start: datetime.date, days: int, entries: Optional[list] = None,
                  skips: Optional[list] = None) -> list:
         """Every enabled time from `start` for `days` days: (when, entry, skipped), in order."""
         skips = self.skips if skips is None else skips
+        skipped = {(k.get("entry_id"), k.get("date")) for k in skips if isinstance(k, dict) and len(k) == 2}  # (as {..} in skips)
         out = []
         for entry in self._active_entries() if entries is None else entries:
             if not entry["enabled"]:
@@ -1071,7 +1106,7 @@ class Automation:
             for occ in self._occurrences(entry, start, days):
                 day = occ.date() if entry.get("date") is None else _parse_date(entry["date"])
                 wall = datetime.datetime(day.year, day.month, day.day, h, m)
-                out.append((occ, entry, {"entry_id": entry["id"], "date": day.isoformat()} in skips, wall))
+                out.append((occ, entry, (entry["id"], day.isoformat()) in skipped, wall))
         # an unplug at the same minute as a plug comes before it: back-to-back
         # slots (06:00-12:00 and 12:00-18:00) unplug and plug straight back in,
         # so the supplier sees two charges, each with its own ready time. But where
@@ -1079,11 +1114,15 @@ class Automation:
         # (01:00-02:00 in the UK), the slot is empty: neither runs.
         out.sort(key=lambda x: (x[0], x[1]["action"] == "plug"))
         drop = set()
+        unplugs: dict = {}  # (each time's unplugs, in order)
+        for j, (occ, e, _, _) in enumerate(out):
+            if e["action"] == "unplug":
+                unplugs.setdefault(occ, []).append(j)
         for i, (occ, e, _, wall) in enumerate(out):
-            if e["action"] != "plug":
+            if e["action"] != "plug" or occ not in unplugs:
                 continue
-            for j, (occ2, e2, _, wall2) in enumerate(out):
-                if occ2 == occ and e2["action"] == "unplug" and wall2 > wall and j not in drop:
+            for j in unplugs[occ]:
+                if out[j][3] > wall and j not in drop:
                     drop.update((i, j))
                     break
         return [(occ, e, skipped) for i, (occ, e, skipped, _) in enumerate(out) if i not in drop]

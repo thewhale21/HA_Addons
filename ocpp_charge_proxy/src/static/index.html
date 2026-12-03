@@ -5478,10 +5478,12 @@ function refreshTab(full) {
   else if (activeTab === 'settings') { refreshAutomation(false); refreshSimulation(false); refreshSmart(false); if (full) refreshAppSettings(); }
   else if (activeTab === 'health') { refreshHealth(); refreshSimulation(false); refreshProvider(); }
 }
+let simTick = 0;
 setInterval(() => {
   if (document.hidden) return;
   if (activeTab === 'debug') refreshMessages();
-  if (activeTab === 'settings' || activeTab === 'automation') refreshSimulation(false);
+  // (your sensors' readings: every 6 s is plenty, and a lot less redrawing)
+  if ((activeTab === 'settings' || activeTab === 'automation') && ++simTick % 3 === 0) refreshSimulation(false);
 }, 2000);
 setInterval(() => { if (!document.hidden) refreshTab(false); }, 10000);
 // keep the chart's history filling in while on other tabs
@@ -5720,7 +5722,8 @@ function setupRows() {
     {t: 'Clear data', id: 'clear', icon: 'trash', sum: () => 'Session history, message log'},
   ]);
   drawRowSums();
-  setInterval(() => { if (!document.hidden) drawRowSums(); }, 1000);
+  // (only on the tabs with lists, and every 2 s: they also update as soon as anything changes)
+  setInterval(() => { if (!document.hidden && ['automation', 'settings', 'health', 'debug'].includes(activeTab)) drawRowSums(); }, 2000);
   document.querySelector('main').addEventListener('change', () => setTimeout(drawRowSums, 50));
 }
 setupRows();

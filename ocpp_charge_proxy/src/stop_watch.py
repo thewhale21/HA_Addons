@@ -21,6 +21,7 @@ import time
 from typing import Callable, Optional
 
 from src import jsonfile
+from src.timeutil import iso_utc as _iso
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +45,6 @@ def _hm(t: Optional[float], seconds: bool = False) -> str:
     if t is None:
         return "?"
     return datetime.datetime.fromtimestamp(t).astimezone().strftime("%H:%M:%S" if seconds else "%H:%M")
-
-
-def _iso(t: Optional[float]) -> Optional[str]:
-    return None if t is None else datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def slots_text(slots: list) -> str:

@@ -22,6 +22,8 @@ import time
 from collections import deque
 from typing import Callable, Optional
 
+from src.timeutil import now_iso as _now_iso
+
 logger = logging.getLogger(__name__)
 
 # Routine traffic left out of the last command sent
@@ -30,10 +32,6 @@ UNTRACKED_SENT_ACTIONS = {"Heartbeat", "MeterValues"}
 SUMMARISED_FIELDS = {"transactionData", "meterValue", "configurationKey", "localAuthorizationList"}
 RECENT_COMMANDS = 10
 _MAX_PENDING = 200
-
-
-def _now_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def summarise_payload(payload) -> dict:

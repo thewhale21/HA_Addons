@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.125.0 — Faster and lighter
+
+- **Improvement:** the schedule's checks are about 7 times quicker (about 12 ms of processor time
+  every 15 seconds down to under 2 ms, on a schedule of 274 times and 179 skips): the times the
+  schedule runs at are worked out once and remembered, skips are looked up rather than searched,
+  and a one-off is only looked at on its own day. The page's Automations tab and the automatic
+  schedule's planning are quicker with it. Nothing it does has changed.
+- **Improvement:** the page asks for your sensors' readings every 6 seconds on the Settings and
+  Automations tabs (was 2), and updates the lists' one-line summaries only on the tabs that have
+  them, every 2 seconds (was every second on every tab): about half the work while those tabs
+  are open.
+- **Improvement:** the message log (Diagnostics › Debug) is saved every 5 minutes (was every
+  minute), and as the add-on stops: fewer writes to the SD card.
+- **Change:** tidied up: the times written in UTC come from one place (`src/timeutil.py`), and an
+  unused import is gone.
+
 ## 2.124.0 — A record of each supplier stop
 
 - **Feature:** each time your supplier stops a session it's recorded with its plan (slot by slot),

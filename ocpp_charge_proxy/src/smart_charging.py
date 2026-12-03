@@ -41,6 +41,7 @@ from typing import Optional
 
 from src import supplier_types, suppliers
 from src.supplier_types import kraken
+from src.timeutil import iso_utc as _iso
 
 
 def _kinds() -> list:
@@ -66,12 +67,6 @@ def _ts(value) -> Optional[float]:
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=datetime.timezone.utc)
     return dt.timestamp()
-
-
-def _iso(t: Optional[float]) -> Optional[str]:
-    if t is None:
-        return None
-    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _slots(items, fields: Optional[dict] = None) -> list[dict]:

@@ -41,6 +41,7 @@ from src.shared_state import SharedState
 from src.supplier_news import SupplierNews
 from src.log_filters import redact_secrets
 from src.traffic import TrafficRecorder
+from src.timeutil import now_iso as _now_iso
 
 logger = logging.getLogger(__name__)
 
@@ -104,10 +105,6 @@ def _age_s(iso) -> Optional[float]:
     if t.tzinfo is None:
         t = t.replace(tzinfo=datetime.timezone.utc)
     return (datetime.datetime.now(datetime.timezone.utc) - t).total_seconds()
-
-
-def _now_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _next_aligned(

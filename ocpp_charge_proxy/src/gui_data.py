@@ -23,6 +23,7 @@ from typing import Callable, Optional
 from src import jsonfile
 from src.shared_state import display_status
 from src.traffic import summarise_command
+from src.timeutil import now_iso as _now_iso
 
 logger = logging.getLogger(__name__)
 
@@ -31,10 +32,6 @@ SESSION_HISTORY_SIZE = 500  # at most this many of each kind (the last week's ar
 SESSION_KEEP_DAYS = 7  # sessions are kept for the Sessions tab's 7 days (today and the 6 before)
 HISTORY_SAMPLE_S = 10
 RECENT_MINUTES = 60  # kept in memory; older chart data comes from HA (src/ha_history.py)
-
-
-def _now_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _parse_iso(value) -> Optional[datetime.datetime]:
@@ -56,10 +53,10 @@ class MessageLog:
     With a data_dir the log is kept in messages.json across restarts: saved
     every SAVE_INTERVAL_S seconds when something changed (not on every frame,
     to spare the SD card) and at shutdown. A "restart" marker is added when
-    the add-on starts. A power cut loses at most the last minute.
+    the add-on starts. A power cut loses at most the last 5 minutes.
     """
 
-    SAVE_INTERVAL_S = 60
+    SAVE_INTERVAL_S = 300
 
     def __init__(self, size: int = MESSAGE_LOG_SIZE, data_dir: Optional[str] = None) -> None:
         self._entries: deque[dict] = deque(maxlen=size)

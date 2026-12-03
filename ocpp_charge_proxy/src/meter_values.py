@@ -1,12 +1,7 @@
 from __future__ import annotations
 
-import datetime
-
 from src.charger_sim import ChargerReading
-
-
-def _now_iso() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+from src.timeutil import now_iso as _now_iso
 
 
 def _sv(
