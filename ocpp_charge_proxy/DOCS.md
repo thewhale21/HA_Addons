@@ -1350,7 +1350,8 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   Harvest, Halloween, Bonfire Night, Christmas), with a chip in the title bar
   (it opens the setting), lights under it for some, and the timeline's
   plugged-in stretches in its colours. Three extras, each with its own
-  switch: a picture on each card's top edge (snow on them at Christmas), one
+  switch: a picture on each card's top edge (at Christmas, a garland of
+  coloured lights with a wreath in the middle), one
   by Now on the Overview timeline, and a scene at the bottom of the page.
   Each one's month can be changed, or
   turned Off; two in one month: the first in the list shows. Saved with the

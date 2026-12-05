@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.134.0 — A garland and a wreath for Christmas
+
+- **Change:** at Christmas the cards have a fir garland with coloured lights along the top edge
+  instead of snow, and a wreath in the middle of the edge instead of holly in the corner. A card
+  with its own themed banner (Automations › Schedule) has neither.
+
 ## 2.133.0 — Snow you can see on a white card
 
 - **Improvement:** the Christmas snow on the cards is deeper and, in light mode, has a soft
