@@ -1344,7 +1344,7 @@ follows your Home Assistant theme. Settings save as soon as you change them.
     cable), **Saving sessions** and **Auto re-plug**: one card each.
 - **Settings:** **Appearance**: **Colourful** (a coloured banner at the top
   of each tab, from blue to your supplier's colour, the default) or
-  **Basic** (plain cards), saved in each browser; **Seasonal look** (on): a
+  **Basic** (plain cards), saved in each browser; **Light or dark**: **Auto** (Home Assistant's theme, or the device's when opened on its own, the default), **Light**, **Dark** or **Sunset** (light by day, dark after sunset, from Home Assistant's sun; opened on its own, as Auto), saved in each browser, with **Day and night touches** (on): a sun on the banner by day, a moon and stars at night, and the seasonal scene's sky to match. **Seasonal look** (on): a
   theme for each month on the Overview's banner (New Year, Valentine's Day,
   Spring, Easter, Bluebells, Midsummer, Summer holidays, Shooting stars,
   Harvest, Halloween, Bonfire Night, Christmas), with a chip in the title bar

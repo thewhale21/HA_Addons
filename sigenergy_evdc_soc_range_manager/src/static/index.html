@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <script>try { if (localStorage.getItem('evdc-theme') === 'basic') document.documentElement.classList.add('basic'); } catch (e) {}</script>
+<script>window.LOOK_KEY = 'evdc'; try { const m = localStorage.getItem('evdc-mode'); let t = m === 'light' || m === 'dark' ? m : null; if (m === 'sunset') { const c = JSON.parse(localStorage.getItem('evdc-sun') || 'null'); if (c && c.until > Date.now()) t = c.theme; } window.LOOK_MODE = m || 'auto'; if (t) { document.documentElement.dataset.theme = t; document.documentElement.dataset.lookFixed = '1'; } } catch (e) {}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SigEnergy DC Charger</title>
@@ -696,6 +697,10 @@
         <h2>Appearance</h2>
         <div class="row" style="margin-top:0"><div class="grow">Theme<div class="note" style="margin:0">Colourful puts a coloured banner at the top of each tab; Basic keeps them as plain cards. Saved in this browser.</div></div></div>
         <div class="row" style="margin-top:8px"><div class="seg" id="c-theme" role="group" aria-label="Theme"><button data-theme="colour">Colourful</button><button data-theme="basic">Basic</button></div></div>
+        <div class="row" style="margin-top:14px"><div class="grow"><div>Light or dark</div><div class="note" style="margin:0">Auto follows Home Assistant's theme (or this device's when the page is opened on its own); Sunset is light by day and dark after sunset, from Home Assistant's sun. Saved in this browser.</div></div></div>
+        <div class="row" style="margin-top:6px"><div class="seg" id="c-mode" role="group" aria-label="Light or dark"><button data-mode="auto">Auto</button><button data-mode="light">Light</button><button data-mode="dark">Dark</button><button data-mode="sunset">Sunset</button></div></div>
+        <div class="note" id="c-mode-sun" hidden>Home Assistant's sun isn't available here (the page isn't open in Home Assistant), so it follows this device's setting.</div>
+        <div class="row" style="margin-top:12px"><div class="grow"><div>Day and night touches</div><div class="note" style="margin:0">A sun on the banner by day, a moon and stars at night, and the seasonal scene's sky to match.</div></div><span class="ctl"><label class="switch"><input type="checkbox" id="c-daynight" aria-label="Day and night touches"><span></span></label></span></div>
       </div>
       <div class="card" id="season-card">
         <h2>Seasonal look<span class="spacer"></span><label class="switch"><input type="checkbox" id="season-on" aria-label="Seasonal look"><span></span></label></h2>
@@ -894,6 +899,7 @@ function toast(text) {
 // In the HA sidebar the page is an iframe on HA's own origin, so the theme's
 // CSS variables can be read from the parent page.
 function applyHaTheme() {
+  if (document.documentElement.dataset.lookFixed) return;  // Settings › Appearance › Light or dark
   try {
     const p = window.parent;
     if (!p || p === window) return;
@@ -2689,7 +2695,7 @@ const pkSum = (d) => {
 function setupRows() {
   const setbar = document.querySelector('#tab-settings .setbar');
   rowList('tab-settings', 'How it runs', [
-    {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme')},
+    {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
     {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},
     {t: 'Timing and levels', id: 'timing', icon: 'clock', sum: () => fieldsLine('s-tuning', 3)},
     {t: 'Watch only and notifications', id: 'watch', icon: 'bell', sum: () => (chk('s-observe') ? '<span class="chip warn">Watch only</span>' : '')
@@ -2725,6 +2731,7 @@ setupRows();
 
 applyHaTheme();
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyHaTheme);
+document.addEventListener('lookchange', () => drawSocChart());  // Settings › Appearance › Light or dark
 showTab((location.hash || '#overview').slice(1));
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t && t !== activeTab) showTab(t); });
 startPush();
@@ -3116,6 +3123,119 @@ pollStatus();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', load); else load();
   setInterval(apply, 3600 * 1000);  // (a new month)
+})();
+</script>
+<script>
+// ---------- light or dark (Settings › Appearance) ----------
+// The same block in OCPP Charge Proxy, SigEnergy DC Charger and the add-on template (put in by
+// scratchpad dn/integrate.py). Saved in this browser (localStorage, the key from window.LOOK_KEY,
+// set by the line at the top of <head>, which also sets data-theme before the page is drawn):
+//   <key>-mode: auto (Home Assistant's theme, or this device's), light, dark, or sunset (light while
+//   Home Assistant's sun.sun is above the horizon, dark while it's below; read from the HA page this
+//   one is open in, as applyHaTheme reads its colours; opened on its own, as auto);
+//   <key>-sun: {theme, until} for sunset, so the next load starts right;
+//   <key>-daynight: "off" turns off the day and night touches (a sun on the banner by day, a moon
+//   and stars at night, the seasonal scene's sky). No sunrise or sunset times are shown.
+(() => {
+  const root = document.documentElement, KEY = window.LOOK_KEY || 'addon';
+  const get = (k, d) => { try { return localStorage.getItem(KEY + k) || d; } catch (e) { return d; } };
+  const put = (k, v) => { try { localStorage.setItem(KEY + k, v); } catch (e) { /* not saved */ } };
+  const HA_VARS = ['--bg', '--card', '--text', '--text2', '--divider', '--primary', '--on-primary', '--code',
+    '--ok', '--warn', '--err', '--info', '--hover'];
+  const MODES = {auto: 'Auto', light: 'Light', dark: 'Dark', sunset: 'Sunset'};
+  const mode = () => (get('-mode', 'auto') in MODES ? get('-mode', 'auto') : 'auto');
+  const touches = () => get('-daynight', 'on') !== 'off';
+  function sun() {
+    try {
+      const h = window.parent !== window && window.parent.document.querySelector('home-assistant');
+      const s = h && h.hass && h.hass.states && h.hass.states['sun.sun'];
+      if (!s) return null;
+      const up = s.state === 'above_horizon';
+      const next = Date.parse((s.attributes || {})[up ? 'next_setting' : 'next_rising']);
+      return {up, next: Number.isNaN(next) ? Date.now() + 3600e3 : next};
+    } catch (e) { return null; }
+  }
+  function wanted() {
+    const m = mode();
+    if (m === 'light' || m === 'dark') return m;
+    if (m !== 'sunset') return null;
+    const s = sun();
+    if (s) { const t = s.up ? 'light' : 'dark'; put('-sun', JSON.stringify({theme: t, until: s.next})); return t; }
+    try { const c = JSON.parse(get('-sun', 'null')); if (c && c.until > Date.now()) return c.theme; } catch (e) { /* none */ }
+    return null;
+  }
+  const ICON = {
+    sun: '<svg viewBox="0 0 120 120"><defs><radialGradient id="dn-g"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#ffb300"/></radialGradient></defs>'
+      + '<g stroke="rgba(255,236,170,.75)" stroke-width="3" stroke-linecap="round">'
+      + Array.from({length: 12}, (_, i) => { const a = i * Math.PI / 6, c = Math.cos(a), s = Math.sin(a); return `<line x1="${(60 + c * 34).toFixed(1)}" y1="${(60 + s * 34).toFixed(1)}" x2="${(60 + c * 48).toFixed(1)}" y2="${(60 + s * 48).toFixed(1)}"/>`; }).join('')
+      + '</g><circle cx="60" cy="60" r="24" fill="#ffe082"/><circle cx="60" cy="60" r="24" fill="url(#dn-g)" opacity=".5"/></svg>',
+    moon: '<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="40" fill="rgba(255,255,255,.07)"/><path d="M74 30a32 32 0 1 0 18 46A26 26 0 1 1 74 30z" fill="#f4f1de"/>'
+      + '<circle cx="58" cy="70" r="4" fill="rgba(0,0,0,.08)"/><circle cx="50" cy="52" r="3" fill="rgba(0,0,0,.07)"/></svg>',
+  };
+  const STARS = Array.from({length: 26}, (_, i) => `<circle cx="${(i * 137) % 100}%" cy="${(i * 61) % 90}%" r="${i % 5 ? 1 : 1.8}" fill="#fff" opacity="${(0.35 + (i % 4) * 0.15).toFixed(2)}"/>`).join('');
+  const SKY = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="90">'
+    + Array.from({length: 26}, (_, i) => `<circle cx="${(i * 137) % 300}" cy="${((i * 61) % 90) * 0.55}" r="${i % 5 ? 0.9 : 1.5}" fill="#fff" opacity="${(0.35 + (i % 4) * 0.15).toFixed(2)}"/>`).join('') + '</svg>') + '")';
+  document.head.insertAdjacentHTML('beforeend', `<style id="dn-style">
+  .dn-sky { position: absolute !important; inset: 0 !important; height: auto !important; margin: 0 !important; z-index: -1 !important;
+    pointer-events: none; overflow: hidden; border-radius: inherit; }
+  .dn-sky .dn-orb { position: absolute; right: 300px; top: -26px; width: 120px; height: 120px; }
+  .dn-sky svg { display: block; width: 100% !important; height: 100% !important; }
+  .dn-sky .dn-stars { position: absolute; inset: 0; }
+  [data-daynight=night] .dn-sky { background: linear-gradient(160deg, rgba(8,12,40,.55), rgba(8,12,40,.30)); }
+  [data-daynight=day] .dn-sky { background: radial-gradient(circle at 82% 0%, rgba(255,240,190,.35), transparent 45%); }
+  @media (max-width: 700px) { .dn-sky .dn-orb { right: 16px; top: -40px; width: 96px; height: 96px; opacity: .8; } }
+  :root[data-daynight]:not(.basic) .season-scene { position: relative; border-radius: 10px 10px 0 0; }
+  :root[data-daynight=day]:not(.basic) .season-scene { background-color: #dff1fb; }
+  :root[data-daynight=night]:not(.basic) .season-scene { background-color: #121a3a; }
+  :root[data-daynight=night]:not(.basic) .season-scene::before { content: ''; position: absolute; inset: 0; background: ${SKY}; }
+  .basic .dn-sky { display: none; }
+</style>`);
+  let drawn = null;
+  function apply() {
+    const t = wanted(), m = mode();
+    window.LOOK_MODE = m;
+    if (t) {
+      // Light, Dark, or Sunset with the sun known: not Home Assistant's colours (applyHaTheme
+      // leaves the page alone while data-look-fixed is set)
+      HA_VARS.forEach((v) => root.style.removeProperty(v));
+      root.dataset.lookFixed = '1';
+      root.dataset.theme = t;
+    } else if (root.dataset.lookFixed) {
+      delete root.dataset.lookFixed;
+      delete root.dataset.theme;
+      if (typeof window.applyHaTheme === 'function') window.applyHaTheme();
+    }
+    const night = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const dn = touches() ? (night ? 'night' : 'day') : null;
+    if (dn) root.dataset.daynight = dn; else delete root.dataset.daynight;
+    const hero = document.querySelector('[data-season-hero]');
+    const key = (dn || '') + (hero ? '1' : '0');
+    if (key !== drawn || (dn && hero && !hero.querySelector('.dn-sky'))) {
+      document.querySelectorAll('.dn-sky').forEach((e) => e.remove());
+      if (dn && hero) hero.insertAdjacentHTML('afterbegin', `<div class="dn-sky" aria-hidden="true">${dn === 'night' ? `<svg class="dn-stars">${STARS}</svg>` : ''}<div class="dn-orb">${ICON[dn === 'night' ? 'moon' : 'sun']}</div></div>`);
+      drawn = key;
+      document.dispatchEvent(new Event('lookchange'));
+    }
+    drawSettings();
+  }
+  function drawSettings() {
+    const m = mode();
+    document.querySelectorAll('#c-mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+    const sw = document.getElementById('c-daynight'); if (sw) sw.checked = touches();
+    const note = document.getElementById('c-mode-sun');
+    if (note) note.hidden = !(m === 'sunset' && !sun());
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('#c-mode button'); if (!b) return;
+    put('-mode', b.dataset.mode); apply();
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'c-daynight') { put('-daynight', e.target.checked ? 'on' : 'off'); drawn = null; apply(); }
+  });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', apply);
+  window.LOOK = {apply, mode, touches};
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
+  setInterval(apply, 60 * 1000);
 })();
 </script>
 </body>

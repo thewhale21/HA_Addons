@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.47.0 — Light or dark
+
+- **Feature:** Settings › Appearance › **Light or dark**: Auto (Home Assistant's theme, or this
+  device's when the page is opened on its own; as before), Light, Dark, or Sunset: light while
+  Home Assistant's sun is up, dark after sunset (read from the Home Assistant page it's open in;
+  opened on its own, as Auto). Saved in each browser, and set before the page is drawn, so it
+  doesn't flash the wrong colours.
+- **Feature:** **Day and night touches** (on): a sun on the banner by day, a moon and stars at
+  night, and the seasonal scene's sky to match. No sunrise or sunset times are shown.
+
 ## 0.46.0 — Seasonal extras
 
 - **Feature:** Settings › Seasonal look has two extras, as in OCPP Charge Proxy 2.128.0, each

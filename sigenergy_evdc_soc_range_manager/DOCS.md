@@ -114,7 +114,7 @@ to go back; on a phone, tap for the reading, move a finger across it to go
 back or forward, pinch to zoom, double tap to go back; zoomed, it can go
 anywhere in the last 48 hours, whatever period is picked) and the recent starts and stops (the latest 6;
 **Show all** for the rest). Each tab has a banner like this at the top;
-Settings › **Appearance** switches them to plain cards (**Basic**).
+Settings › **Appearance** switches them to plain cards (**Basic**), and has **Light or dark**: **Auto** (Home Assistant's theme, or the device's when opened on its own, the default), **Light**, **Dark** or **Sunset** (light by day, dark after sunset, from Home Assistant's sun; opened on its own, as Auto), saved in each browser, with **Day and night touches** (on): a sun on the banner by day, a moon and stars at night, and the seasonal scene's sky to match.
 Settings › **Seasonal look** (on) gives the Overview's banner a theme for each
 month (New Year, Valentine's Day, Spring, Easter, Bluebells, Midsummer, Summer
 holidays, Shooting stars, Harvest, Halloween, Bonfire Night, Christmas), with

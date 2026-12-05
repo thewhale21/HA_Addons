@@ -9,7 +9,10 @@ settings and diagnostics, so a new add-on only needs its own work adding.
 1. Install the add-on and start it. Open it from the sidebar.
 2. **Overview** shows what it's doing in a banner at the top: its status,
    the example entity's reading and the example option. Each tab has one;
-   Settings › **Appearance** switches them to plain cards (**Basic**).
+   Settings › **Appearance** switches them to plain cards (**Basic**), and has
+   light or dark (Auto, Light, Dark or Sunset) with day and night touches: one
+   self-contained block (`// ---------- light or dark`) at the end of
+   `src/static/index.html`, plus a line at the top of `<head>`.
    Settings › **Seasonal look** (on) gives the Overview's banner a theme for
    each month (New Year to Christmas), with a chip in the title bar: each
    one's month can be changed or turned off, and two extras (a picture on
