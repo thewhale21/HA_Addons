@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.133.0 — Snow you can see on a white card
+
+- **Improvement:** the Christmas snow on the cards is deeper and, in light mode, has a soft
+  blue-grey edge and shadow under it, so it shows up on a white card. Dark mode is unchanged.
+
 ## 2.132.0 — Seasonal pictures on every card
 
 - **Fix:** on cards that trim anything outside their edges (the Settings and Diagnostics lists),

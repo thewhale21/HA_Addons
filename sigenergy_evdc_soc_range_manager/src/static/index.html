@@ -2968,9 +2968,15 @@ pollStatus();
   :root:not(.basic) main .card.season-in::after { top: 6px; }
   :root:not(.basic) main .card.season-in:has(> .bnr:first-child)::after { display: none; }  /* its banner is themed already */`;
       if (x.cap) out += `
-  :root:not(.basic) main .card::before { content: ''; position: absolute; left: -1px; right: -1px; top: -6px; height: 13px;
+  :root:not(.basic) main .card::before { content: ''; position: absolute; left: -1px; right: -1px; top: -8px; height: 20px;
     background: ${uri(x.cap)} no-repeat; background-size: 100% 100%; pointer-events: none; border-radius: 12px 12px 0 0; z-index: 1; }
-  :root:not(.basic) main .card.season-in::before { top: 0; left: 0; right: 0; }`;
+  :root:not(.basic) main .card.season-in::before { top: 0; left: 0; right: 0; height: 19px; }
+  :root:not(.basic) main .card.season-in > h2:first-child { padding-top: 22px; }
+  /* On a light card the white snow needs an edge: a soft blue-grey line and shadow under it */
+  :root[data-theme="light"]:not(.basic) main .card::before { filter: drop-shadow(0 1px 0 #a9bccf) drop-shadow(0 2px 2px rgba(50,80,110,.28)); }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme]):not(.basic) main .card::before { filter: drop-shadow(0 1px 0 #a9bccf) drop-shadow(0 2px 2px rgba(50,80,110,.28)); }
+  }`;
     }
     if (want('now') && x.mark) out += `
   :root:not(.basic) .un-step.now > .t::before { content: ''; display: inline-block; width: 30px; height: 22px; margin-right: 6px;
