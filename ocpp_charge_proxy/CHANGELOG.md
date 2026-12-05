@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.131.0 — Settings strip the same colour as its card
+
+- **Fix:** the strip at the top of the Settings tab's sensors card ("The sensors it reads...")
+  is the card's own colour, not a lighter shade of it (most noticeable in the grey dark mode).
+
 ## 2.130.0 — A grey dark mode, and sun and moon with Sunset only
 
 - **Change:** the day and night touches (the sun or moon on the banner, the stars, the seasonal
