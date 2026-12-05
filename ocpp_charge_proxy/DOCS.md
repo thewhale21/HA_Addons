@@ -1269,8 +1269,8 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   chip when something's wrong with your supplier's integration or the
   supplier defaults: hover for what, click for Diagnostics › Health);
   **What happens next**: now, then each thing coming in the next 16 hours
-  (the schedule plugging in, with the ready time, and unplugging; your
-  supplier's slots; saving sessions; your off-peak times) at its time on a
+  (the schedule plugging in, with when it unplugs and the ready time; an
+  unplug only on its own when nothing before it says so; your supplier's slots; saving sessions; your off-peak times) at its time on a
   strip of those hours (plugged in by the schedule, your supplier's slots,
   saving sessions, off-peak times hatched grey);
   things go above the strip, or below it where they'd overlap the one

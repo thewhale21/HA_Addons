@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.127.0 — A tidier timeline, and one warning less
+
+- **Improvement:** Overview › What happens next no longer shows a box for each unplug: the
+  plug-in's box already says "until 16:30" (and Now's, while it's plugged in). An unplug still
+  gets its own box when nothing before it says when it ends. With fewer boxes, more of the next
+  16 hours fits, e.g. the off-peak time at 23:30.
+- **Change:** when Octopus stops a session using a different ID from the one it gave it at the
+  start (on 3 Dec: 1796313615, its own clock time for 16:00:15, instead of 1), that's logged
+  as information, not a warning, so it isn't sent to your phone. The add-on handled it as before:
+  it has one session at a time, so it stops that one.
+
 ## 2.126.0 — The schedule's code in parts
 
 - **Change:** the schedule's code (`src/automation.py`, about 4,200 lines) is now a folder of

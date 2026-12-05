@@ -1727,12 +1727,16 @@ function drawNext() {
   const steps = [{t: now, cls: 'now' + (idle ? ' idle' : ''), head: 'Now', w: nowW, s: nowS}];
   const ready = sch.ready_time;
   if (sch.plug_pending) steps.push({t: ms(sch.plug_pending), cls: 'plug', head: hm(sch.plug_pending), w: 'Plugs in', s: 'after the random start delay', c: 'Plug in (random delay)'});
+  // An unplug isn't a box of its own when a plug-in's box (or Now's) already says it's plugged in
+  // "until" then: only one on its own (e.g. the end of a charge started by hand) is shown
+  const covered = new Set(s && s.plugged_in && unplugAfter(now) ? [unplugAfter(now)] : []);
   for (const u of times.filter((u) => u.t > now && u.t <= end)) {
     if (u.action === 'plug') {
       const until = unplugAfter(u.t);
+      if (until) covered.add(until);
       steps.push({t: u.t, cls: 'plug', head: when(u.t), w: 'Plugs in', s: until ? `until ${when(until)}${ready ? ' · ready time then' : ''}` : 'no unplug planned',
         c: until ? `Plug in → ${hm(until)}` : 'Plug in'});
-    } else steps.push({t: u.t, cls: '', head: when(u.t), w: 'Unplugs', s: ready ? `ready by ${hm(u.t)}` : 'end of the slot', c: 'Unplug'});
+    } else if (!covered.has(u.t)) steps.push({t: u.t, cls: '', head: when(u.t), w: 'Unplugs', s: ready ? `ready by ${hm(u.t)}` : 'end of the slot', c: 'Unplug'});
   }
   for (const x of slots.filter((x) => !x.now && x.a <= end))
     steps.push({t: x.a, cls: 'sup', head: when(x.a), small: '–' + hm(x.b), w: `${esc(provider)} slot${x.charge_kwh != null ? ` · ${num(Math.abs(x.charge_kwh), 1)} kWh` : ''}`, s: 'planned', colour: pColour,

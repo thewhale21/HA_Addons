@@ -1749,7 +1749,8 @@ class ChargePoint(BaseChargePoint):
             # We only have one connector and one active transaction, so the
             # server can only mean that one — accept and stop it, otherwise
             # the car never stops charging.
-            logger.warning(
+            # (seen often enough to be expected: logged, not a warning, so it isn't sent to your phone)
+            logger.info(
                 "RemoteStop transaction_id mismatch (%s != current %s) — "
                 "accepting anyway, single active transaction",
                 transaction_id, self._transaction_id,

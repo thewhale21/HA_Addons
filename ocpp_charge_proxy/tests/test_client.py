@@ -86,8 +86,9 @@ def test_remote_start_when_already_charging(mock_connection, mock_persistence):
     assert result.status == RemoteStartStopStatus.rejected
 
 
-def test_remote_stop_mismatched_transaction_id_accepted(mock_connection, mock_persistence):
-    """Octopus workaround: RemoteStop with a different tx id still stops the only active tx."""
+def test_remote_stop_mismatched_transaction_id_accepted(mock_connection, mock_persistence, caplog):
+    """Octopus workaround: RemoteStop with a different tx id still stops the only active tx.
+    2.127.0: logged at info, not as a warning (warnings can be sent to your phone)."""
     cp = make_cp(mock_connection, mock_persistence)
     cp.call, sent = _call_recorder()
     cp._transaction_id = 1790607644
@@ -98,10 +99,14 @@ def test_remote_stop_mismatched_transaction_id_accepted(mock_connection, mock_pe
         await _settle()  # let the background StopTransaction finish
         return result
 
-    result = _run(scenario())
+    import logging
+    with caplog.at_level(logging.INFO, logger="src.client"):
+        result = _run(scenario())
     assert result.status == RemoteStartStopStatus.accepted
     stop = [r for r in sent if isinstance(r, _call.StopTransactionPayload)][0]
     assert stop.transaction_id == 1790607644  # the active one, not the server's 1
+    said = [r for r in caplog.records if "mismatch" in r.getMessage()]
+    assert said and all(r.levelno == logging.INFO for r in said)
 
 
 def test_remote_stop_no_transaction_rejected(mock_connection, mock_persistence):
