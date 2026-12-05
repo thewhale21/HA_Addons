@@ -10,7 +10,8 @@ settings and diagnostics, so a new add-on only needs its own work adding.
 2. **Overview** shows what it's doing in a banner at the top: its status,
    the example entity's reading and the example option. Each tab has one;
    Settings › **Appearance** switches them to plain cards (**Basic**), and has
-   light or dark (Auto, Light, Dark or Sunset) with day and night touches: one
+   light or dark (Auto, Light, Dark or Sunset; with Sunset, day and night
+   touches: a sun or moon on the banner): one
    self-contained block (`// ---------- light or dark`) at the end of
    `src/static/index.html`, plus a line at the top of `<head>`.
    Settings › **Seasonal look** (on) gives the Overview's banner a theme for

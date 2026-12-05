@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.130.0 — A grey dark mode, and sun and moon with Sunset only
+
+- **Change:** the day and night touches (the sun or moon on the banner, the stars, the seasonal
+  scene's sky) show only with Light or dark set to **Sunset**; their switch shows only then too.
+- **Change:** dark is grey rather than near-black: a grey page with the cards a shade darker
+  (Home Assistant's own colours are still used with Auto inside Home Assistant).
+
 ## 2.129.0 — Light or dark
 
 - **Feature:** Settings › Appearance › **Light or dark**: Auto (Home Assistant's theme, or this

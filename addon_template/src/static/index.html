@@ -19,15 +19,15 @@
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #111111; --card: #1c1c1c; --text: #e1e1e1; --text2: #9b9b9b;
-      --divider: rgba(225,225,225,0.12); --hover: rgba(255,255,255,0.05); --code: #262626;
+      --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #9b9b9b;
+      --divider: rgba(225,225,225,0.14); --hover: rgba(255,255,255,0.06); --code: #222428;
       --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5; --violet: #ba68c8;
       color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #111111; --card: #1c1c1c; --text: #e1e1e1; --text2: #9b9b9b;
-    --divider: rgba(225,225,225,0.12); --hover: rgba(255,255,255,0.05); --code: #262626;
+    --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #9b9b9b;
+    --divider: rgba(225,225,225,0.14); --hover: rgba(255,255,255,0.06); --code: #222428;
     --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5; --violet: #ba68c8;
     color-scheme: dark;
   }
@@ -374,7 +374,7 @@
         <div class="row" style="margin-top:14px"><div class="grow"><div>Light or dark</div><div class="note" style="margin:0">Auto follows Home Assistant's theme (or this device's when the page is opened on its own); Sunset is light by day and dark after sunset, from Home Assistant's sun. Saved in this browser.</div></div></div>
         <div class="row" style="margin-top:6px"><div class="seg" id="c-mode" role="group" aria-label="Light or dark"><button data-mode="auto">Auto</button><button data-mode="light">Light</button><button data-mode="dark">Dark</button><button data-mode="sunset">Sunset</button></div></div>
         <div class="note" id="c-mode-sun" hidden>Home Assistant's sun isn't available here (the page isn't open in Home Assistant), so it follows this device's setting.</div>
-        <div class="row" style="margin-top:12px"><div class="grow"><div>Day and night touches</div><div class="note" style="margin:0">A sun on the banner by day, a moon and stars at night, and the seasonal scene's sky to match.</div></div><span class="ctl"><label class="switch"><input type="checkbox" id="c-daynight" aria-label="Day and night touches"><span></span></label></span></div>
+        <div class="row" id="c-daynight-row" style="margin-top:12px" hidden><div class="grow"><div>Day and night touches</div><div class="note" style="margin:0">With Sunset: a sun on the banner by day, a moon and stars at night, and the seasonal scene's sky to match.</div></div><span class="ctl"><label class="switch"><input type="checkbox" id="c-daynight" aria-label="Day and night touches"><span></span></label></span></div>
       </div>
       <div class="card" id="season-card">
         <h2>Seasonal look<span class="spacer"></span><label class="switch"><input type="checkbox" id="season-on" aria-label="Seasonal look"><span></span></label></h2>
@@ -1517,7 +1517,8 @@ document.addEventListener('keydown', (e) => {
 //   one is open in, as applyHaTheme reads its colours; opened on its own, as auto);
 //   <key>-sun: {theme, until} for sunset, so the next load starts right;
 //   <key>-daynight: "off" turns off the day and night touches (a sun on the banner by day, a moon
-//   and stars at night, the seasonal scene's sky). No sunrise or sunset times are shown.
+//   and stars at night, the seasonal scene's sky), shown only with Sunset (and HA's sun known).
+//   No sunrise or sunset times are shown.
 (() => {
   const root = document.documentElement, KEY = window.LOOK_KEY || 'addon';
   const get = (k, d) => { try { return localStorage.getItem(KEY + k) || d; } catch (e) { return d; } };
@@ -1587,8 +1588,8 @@ document.addEventListener('keydown', (e) => {
       delete root.dataset.theme;
       if (typeof window.applyHaTheme === 'function') window.applyHaTheme();
     }
-    const night = root.dataset.theme ? root.dataset.theme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const dn = touches() ? (night ? 'night' : 'day') : null;
+    // The touches: only with Sunset, once it knows whether the sun's up
+    const dn = touches() && m === 'sunset' && t ? (t === 'dark' ? 'night' : 'day') : null;
     if (dn) root.dataset.daynight = dn; else delete root.dataset.daynight;
     const hero = document.querySelector('[data-season-hero]');
     const key = (dn || '') + (hero ? '1' : '0');
@@ -1604,6 +1605,7 @@ document.addEventListener('keydown', (e) => {
     const m = mode();
     document.querySelectorAll('#c-mode button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
     const sw = document.getElementById('c-daynight'); if (sw) sw.checked = touches();
+    const row = document.getElementById('c-daynight-row'); if (row) row.hidden = m !== 'sunset';
     const note = document.getElementById('c-mode-sun');
     if (note) note.hidden = !(m === 'sunset' && !sun());
   }
