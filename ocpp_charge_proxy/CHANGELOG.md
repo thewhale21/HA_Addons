@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.128.0 — More seasonal touches, and the daily limit used
+
+- **Feature:** Overview › Smart charging shows your supplier's daily limit used so far, e.g. "51m
+  used · 1h 39m more planned · of 6h", with a bar: its completed and planned slots since the
+  limit last reset (12:00 for Octopus), or in the last so many hours with a rolling limit.
+- **Feature:** Settings › Seasonal look has three extras, each with its own switch: a picture on
+  each card's top edge (and snow on them at Christmas), a picture by Now on the Overview
+  timeline, and a scene at the bottom of the page, for all 12 themes. None with Basic.
+- **Improvement:** your supplier's slots on Overview › What happens next are a box around the
+  edge (as on the Automations tab's week), dashed while still planned, not a filled bar over the
+  plugged-in stretch, so the seasonal colours show through.
+
 ## 2.127.0 — A tidier timeline, and one warning less
 
 - **Improvement:** Overview › What happens next no longer shows a box for each unplug: the

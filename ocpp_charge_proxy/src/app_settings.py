@@ -14,8 +14,13 @@ SEASON_DEFAULTS = {"newyear": 1, "valentine": 2, "spring": 3, "easter": 4, "blue
                    "seaside": 7, "meteors": 8, "harvest": 9, "halloween": 10, "bonfire": 11, "christmas": 12}
 
 
+SEASON_PARTS = ("cards", "now", "scene")
+
+
 def valid_seasons(value) -> dict:
-    """{"on": bool, "months": {theme: 0-12}}, with any theme not given at its default month."""
+    """{"on": bool, "months": {theme: 0-12}, "cards": bool, "now": bool, "scene": bool}, with any theme
+    not given at its default month. cards / now / scene: the seasonal extras (a picture on each card,
+    one by Now on the Overview timeline, a scene at the bottom of the page), each on unless false."""
     if not isinstance(value, dict):
         raise ValueError("seasons must be an object: {on, months}")
     on = value.get("on", True)
@@ -31,7 +36,13 @@ def valid_seasons(value) -> dict:
         if isinstance(month, bool) or not isinstance(month, int) or not 0 <= month <= 12:
             raise ValueError("A seasonal theme's month is 1 to 12, or 0 for off")
         out[theme] = month
-    return {"on": on, "months": out}
+    parts = {}
+    for k in SEASON_PARTS:
+        v = value.get(k, True)
+        if not isinstance(v, bool):
+            raise ValueError(f"seasons.{k} must be true or false")
+        parts[k] = v
+    return {"on": on, "months": out, **parts}
 
 DEFAULTS = {"log_level": "info", "continue_session": True, "seasons": valid_seasons({})}
 

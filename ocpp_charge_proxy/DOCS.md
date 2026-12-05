@@ -87,6 +87,9 @@ keeps to your supplier's limit while **Force schedule on supplier** is on
   add-on asks first, and if you go ahead it starts that night's slot 3 hours
   later (02:30–05:30) to stay within 6.
 - **Other suppliers** (EDF Energy, E.ON Next...) and **no supplier:** no limit.
+- **Overview › Smart charging** shows how much of it your supplier's slots
+  have used so far today (its completed and planned slots, as its
+  integration lists them), and how much more it plans.
 - **Settings › Your supplier** can change it (a number of hours, 0 for none,
   or empty for automatic) and when it resets (a time of day, or rolling: any
   24 hours). If Octopus changes its hours, set them there, or in your own
@@ -1271,14 +1274,18 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   **What happens next**: now, then each thing coming in the next 16 hours
   (the schedule plugging in, with when it unplugs and the ready time; an
   unplug only on its own when nothing before it says so; your supplier's slots; saving sessions; your off-peak times) at its time on a
-  strip of those hours (plugged in by the schedule, your supplier's slots,
-  saving sessions, off-peak times hatched grey);
+  strip of those hours (plugged in by the schedule, your supplier's slots as a
+  box around the edge, dashed while still planned, saving sessions, off-peak
+  times hatched grey);
   things go above the strip, or below it where they'd overlap the one
   before, and on a phone it scrolls sideways;
   the current session;
   **smart charging** (the charge slots your supplier plans, found
   automatically from the Octopus Energy, EDF Energy or E.ON Next integration, also
-  shown along the top of the chart);
+  shown along the top of the chart), and, with a daily limit, how much of it
+  your supplier's slots have used so far in this limit day, how much more is
+  planned, and a bar of both (from 12:00 for Octopus; with a rolling limit,
+  the last so many hours);
   and a chart of power, current (with your max and the supplier limit) or
   SoC over the last 30 minutes to 24 hours, or 14 days. Drag across the
   chart or scroll over it to zoom (double-click or **Reset zoom** to go
@@ -1342,7 +1349,10 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   Spring, Easter, Bluebells, Midsummer, Summer holidays, Shooting stars,
   Harvest, Halloween, Bonfire Night, Christmas), with a chip in the title bar
   (it opens the setting), lights under it for some, and the timeline's
-  plugged-in stretches in its colours. Each one's month can be changed, or
+  plugged-in stretches in its colours. Three extras, each with its own
+  switch: a picture on each card's top edge (snow on them at Christmas), one
+  by Now on the Overview timeline, and a scene at the bottom of the page.
+  Each one's month can be changed, or
   turned Off; two in one month: the first in the list shows. Saved with the
   add-on (`seasons` in `/api/settings`), so every browser shows the same;
   **Preview** shows one now in this browser. Static pictures, no animation.

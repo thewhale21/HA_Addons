@@ -5,7 +5,7 @@ subscription. `CLAUDE.md` has the working rules; this file has the
 background: what each add-on does, how the owner uses them, what was
 decided and why, and what's still open.
 
-**Last updated:** 5 Dec 2026 (ocpp_charge_proxy 2.127.0).
+**Last updated:** 5 Dec 2026 (ocpp_charge_proxy 2.128.0).
 
 **Keep this file current.** Whoever changes the repository (any AI agent
 or person) updates this file in the same commit when the change affects
@@ -60,7 +60,7 @@ anything below, and bumps the "Last updated" line.
 
 | Folder | Version | Notes |
 |---|---|---|
-| `ocpp_charge_proxy` | 2.127.0 | The main one: below. |
+| `ocpp_charge_proxy` | 2.128.0 | The main one: below. |
 | `octopus_charge_pack` | 0.10.8 | Octopus API helpers; 0.10.8 drops old `device_id`/`poll_seconds` options via the Supervisor API (`POST http://supervisor/addons/self/options`). |
 | `sigenergy_evdc_soc_range_manager` | 0.45.0 | "SigEnergy DC Charger": keeps the EVDC car between limits on a weekly schedule. Limits are named **Maximum charge** and **Keep at least**; an entry can be Maximum charge / Keep at least / Both / Charge only / Discharge only (one-way entries stay within the limits); entries may overlap; start == end means 24 hours; the week view has three lanes (one-way entries in the middle). The Overview's Car SoC chart shows charge/discharge only as a coloured strip along the bottom (0.43.0; points in `soc_history.json` carry a 6th value, "charge"/"discharge", only then). Notifications (0.44.0): the notify service box suggests HA's notify services (`/api/notify_services`) with a Test button; **What to send** (`notify_level`: info = everything incl. starts/stops, warning, error, none; default info); warnings/errors in its log are sent too (`src/log_notify.py`, ported from OCPP's). Seasonal look (0.45.0): the same block as OCPP/template at the end of index.html, `valid_seasons`/`SEASON_DEFAULTS` in app_settings.py, hero #o-bnr (its className is rewritten by renderState: the block styles `[data-season-hero]`, not a class; the alarm `.err` banner keeps its red); no search button, so the chip goes at the end of the header bar. about 106 tests (test_api needs pytest-asyncio; one notify test needs aiohttp). |
 | `tigo_solar` | 0.7.0 | Tigo panel data: roof view (reclaimed in brackets), drag-to-select chart, quick-select per string, per-panel estimates every minute (system power shared by interpolated reading shares), backfill of real 15-minute per-panel readings via Tigo's `lastvalue` (`resourceId=lastValue-{date}-{pin|reclaimedPower}-{HH:MM}`, about 2 requests per slot, 3 s apart; trusted after 3 answers within 35%/30 W of system power, off after 3 misses), fixed scale, hover tooltip, reclaimed %, "By the time of day" and "Through the year" heatmap / 3D surface with Month/Year and 3D zoom. 22 tests. |
@@ -149,6 +149,18 @@ anything below, and bumps the "Last updated" line.
   (needs only $, esc, showTab): the same block is in addon_template 0.1.8 (scratchpad
   search/add_search.py adds it to a page). addon_template/src/static/index.html is read-only on the
   owner's PC (Windows denies writes): 0.1.8 was written as index.search.html for the owner to move over.
+
+- 2.128.0 (owner): seasonal extras 2, 3, 5 from a rendered mockup (card pictures with a Christmas
+  snow cap, a mark by Now on the timeline, a scene at the bottom of main), all 12 themes, each with
+  its own switch: `seasons.cards/now/scene` (bool, default true; `SEASON_PARTS` in app_settings.py,
+  older saved settings load with all on). In block.js: `X` (assets per theme), `extrasCss()`, a
+  `<style id="season-extras">` and `.season-scene`; all under `:root:not(.basic)`. OCPP only: the
+  template and Sig copies of the block are now behind (no extras; their valid_seasons drops the
+  switches). Overview › Smart charging: `capUse()` / `capUseHtml()` in index.html, minutes of
+  `smart.data.periods` (completed + planned, merged) since the last fixed reset (or the last N h
+  rolling) used / still planned, against `limit_min`; client-side only. What happens next: supplier
+  slots are an outline box (`.un-bar .sup`, border in the provider colour, dashed when planned),
+  no fill, so the seasonal plugged-in stripes show (owner's screenshot).
 
 - 2.127.0 (owner): the RemoteStop transactionId mismatch (Octopus sent 1796313615 = its clock time
   16:00:15 UTC, having given 1 at StartTransaction; the earlier 1790607644 was the same kind) is
