@@ -49,7 +49,7 @@ def test_seasons_are_checked_and_saved(tmp_path):
     for a known theme; any not given keep their default; kept after a restart."""
     from src.app_settings import SEASON_DEFAULTS
     s = AppSettings(str(tmp_path))
-    assert s.data["seasons"] == {"on": True, "months": SEASON_DEFAULTS}
+    assert s.data["seasons"] == {"on": True, "months": SEASON_DEFAULTS, "cards": True, "now": True, "scene": True}
     out = s.update({"seasons": {"on": False, "months": {"christmas": 11, "halloween": 0}}})
     assert out["seasons"]["on"] is False and out["seasons"]["months"]["christmas"] == 11
     assert out["seasons"]["months"]["halloween"] == 0 and out["seasons"]["months"]["easter"] == 4
@@ -192,3 +192,15 @@ def test_the_capacity_helper_is_made_or_found_and_picked(tmp_path):
     found = Link(["input_number.sigen_dc_charger_vehicle_battery_capacity"])
     assert asyncio.run(make_capacity_helper(found, 42.5)) == "input_number.sigen_dc_charger_vehicle_battery_capacity"
     assert found.queries == [] and found.settings["capacity"] == "input_number.sigen_dc_charger_vehicle_battery_capacity"
+
+
+def test_seasonal_extras_each_switch_off(tmp_path):
+    """The seasonal extras (card pictures, the scene) each have their own switch, on unless false."""
+    from src.app_settings import valid_seasons
+    out = valid_seasons({"on": True, "months": {}, "scene": False})
+    assert (out["cards"], out["now"], out["scene"]) == (True, True, False)
+    try:
+        valid_seasons({"cards": "no"})
+        raise AssertionError("should have refused")
+    except ValueError:
+        pass

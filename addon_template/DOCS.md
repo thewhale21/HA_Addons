@@ -12,7 +12,8 @@ settings and diagnostics, so a new add-on only needs its own work adding.
    Settings › **Appearance** switches them to plain cards (**Basic**).
    Settings › **Seasonal look** (on) gives the Overview's banner a theme for
    each month (New Year to Christmas), with a chip in the title bar: each
-   one's month can be changed or turned off. It's one self-contained block
+   one's month can be changed or turned off, and two extras (a picture on
+   each card, a scene at the bottom of the page) each have a switch. It's one self-contained block
    at the end of `src/static/index.html` (`SEASONS`), with
    `SEASON_DEFAULTS` in `src/app_settings.py`; it decorates the element
    marked `data-season-hero`, and adds `data-season` and `--season-slot`

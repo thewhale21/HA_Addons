@@ -376,6 +376,7 @@
         <div class="note" style="margin:0">A theme for each month on the Overview's banner, with a chip in the title bar (some have lights too). Pick the month each one shows in, or Off. <details class="more"><summary>More</summary><div>Saved with the add-on, so every browser shows the same. Two in the same month: the first in the list shows. Nothing moves, so it's light on older devices. With the Basic theme (Appearance) only the chip shows. A banner showing a problem keeps its own colour.</div></details></div>
         <div class="season-grid" id="season-grid"></div>
         <div class="row" style="margin-top:12px"><div class="grow">Preview<div class="note" style="margin:0">Shows one now in this browser, until the page is reloaded</div></div><span class="ctl"><select id="season-try" aria-label="Preview a seasonal theme"></select></span></div>
+        <div class="season-parts"><span class="grow">Extras</span><label><input type="checkbox" id="season-cards"> On the cards</label><label><input type="checkbox" id="season-scene"> A scene at the bottom of the page</label></div>
       </div>
     </div>
     <div class="section-title">Your Home Assistant entities</div>
@@ -1116,8 +1117,10 @@ document.addEventListener('keydown', (e) => {
 <script>
 // ---------- seasonal look (Settings › Seasonal look) ----------
 // A theme for each month, shown on the banner marked data-season-hero, as a chip in the title
-// bar and (for some) lights under it. Which month each shows in is saved with the add-on's
-// settings (/api/settings "seasons": {on, months: {id: 1-12, or 0 for off}}). Static SVG only, no
+// bar and (for some) lights under it; and, each with its own switch, on the cards, by Now on the
+// timeline (OCPP Charge Proxy's Overview) and as a scene at the bottom of the page. Which month
+// each shows in is saved with the add-on's settings (/api/settings "seasons": {on, months: {id:
+// 1-12, or 0 for off}, cards, now, scene}). Static SVG only, no
 // animation, redrawn when the banner changes size. Self-contained: the same block is in
 // addon_template (src/static/index.html), with SEASON_DEFAULTS in src/app_settings.py.
 (function () {
@@ -1261,6 +1264,95 @@ document.addEventListener('keydown', (e) => {
         return s;
       }},
   ];
+
+  // The extras (Settings › Seasonal look: on the cards, by Now on the timeline, a scene at the bottom):
+  // a picture on each card's top edge (and Christmas's snow along it), an icon by Now on Overview ›
+  // What happens next, and a scene below the last card. Coloured to show on a light or dark page.
+  const X = {
+    newyear: {
+      deco: '<svg viewBox="0 0 36 26"><path d="M4 22c6-4 6-12 12-14" stroke="#7e57c2" stroke-width="2" fill="none"/><path d="M32 22c-6-4-8-10-12-12" stroke="#ec407a" stroke-width="2" fill="none"/><path d="M18 2l2 4.5 5 .5-3.8 3.3 1.1 4.9L18 12.6l-4.3 2.6 1.1-4.9L11 7l5-.5z" fill="#ffb300"/></svg>',
+      mark: '<svg viewBox="0 0 26 22"><g transform="translate(13 11)" stroke="#ffb300" stroke-width="2" stroke-linecap="round">' + rays(10, 3, 9, '#ffb300', 2) + '</g><circle cx="13" cy="11" r="2.5" fill="#ec407a"/></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 90V62h30V48h20v14h18V40h26v22h22V52h18v10h24V34h30v28h20V56h26v6h22V44h24v18h18V50h28v12h20V38h26v24h22V54h20v8h28V46h22v16h30v28z" fill="#5c6b8a" opacity=".55"/>' +
+        '<g transform="translate(110 22)">' + rays(12, 4, 14, '#ffb300', 2) + '</g><g transform="translate(330 14)">' + rays(12, 4, 12, '#ec407a', 2) + '</g><g transform="translate(500 26)">' + rays(12, 3, 10, '#7e57c2', 2) + '</g></svg>'},
+    valentine: {
+      deco: '<svg viewBox="0 0 36 26">' + heart(13, 4, .7, '#e91e63', 1) + heart(24, 8, .5, '#f48fb1', 1) + '</svg>',
+      mark: '<svg viewBox="0 0 26 22">' + heart(13, 2, .8, '#e91e63', 1) + '</svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 72Q150 58 300 72T600 70V90H0z" fill="#f8bbd0" opacity=".6"/>' + heart(90, 30, 1.1, '#e91e63', .55) + heart(260, 44, .7, '#f06292', .5) + heart(430, 24, 1.3, '#ec407a', .5) + heart(540, 48, .6, '#f48fb1', .6) + '</svg>'},
+    spring: {
+      deco: '<svg viewBox="0 0 36 26"><path d="M18 26V12" stroke="#43a047" stroke-width="2"/><g transform="translate(18 9)">' + rays(6, 0, 7, '#fdd835', 5) + '<circle r="3.5" fill="#fb8c00"/></g></svg>',
+      mark: '<svg viewBox="0 0 26 22"><g transform="translate(13 11)">' + rays(6, 0, 8, '#fdd835', 6) + '<circle r="4" fill="#fb8c00"/></g></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 74Q150 64 300 74T600 72V90H0z" fill="#a5d6a7" opacity=".7"/>' +
+        [30, 85, 140, 210, 270, 330, 395, 450, 515, 570].map((x, i) => `<path d="M${x} 76V${50 + (i % 3) * 6}" stroke="#43a047" stroke-width="2"/><g transform="translate(${x} ${48 + (i % 3) * 6})">${rays(6, 0, 6, '#fdd835', 5)}<circle r="3" fill="#fb8c00"/></g>`).join('') + '</svg>'},
+    easter: {
+      deco: '<svg viewBox="0 0 36 26"><ellipse cx="12" cy="14" rx="7" ry="9" fill="#81d4fa"/><path d="M5 13q3.5-3 7 0t7 0" stroke="#fff" stroke-width="2" fill="none"/><ellipse cx="25" cy="15" rx="6" ry="8" fill="#f8bbd0"/><path d="M19 17l3-3 3 3 3-3 3 3" stroke="#66bb6a" stroke-width="1.6" fill="none"/></svg>',
+      mark: '<svg viewBox="0 0 26 22"><ellipse cx="9" cy="5" rx="2.2" ry="5" fill="#bdbdbd"/><ellipse cx="15" cy="5" rx="2.2" ry="5" fill="#bdbdbd"/><circle cx="12" cy="14" r="6.5" fill="#e0e0e0"/><circle cx="10" cy="13" r="1" fill="#424242"/><circle cx="14" cy="13" r="1" fill="#424242"/><circle cx="12" cy="15.5" r="1" fill="#f48fb1"/></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 74Q150 64 300 74T600 72V90H0z" fill="#c5e1a5" opacity=".75"/>' +
+        [[70, '#81d4fa', '#7986cb'], [190, '#f8bbd0', '#66bb6a'], [330, '#fff59d', '#f06292'], [470, '#ce93d8', '#ffb74d'], [560, '#80cbc4', '#e57373']].map(([x, c, b]) => egg(x, 60, c, b).replace('<g transform', '<g opacity=".85" transform')).join('') + '</svg>'},
+    bluebells: {
+      deco: '<svg viewBox="0 0 36 26"><path d="M14 26Q16 14 24 6" stroke="#66bb6a" stroke-width="2" fill="none"/>' + [[17, 12], [20, 8], [23, 4]].map(([x, y]) => `<path transform="translate(${x} ${y})" d="M0 0q-5 1-4 7q2-2 4-2q2 0 4 2q1-6-4-7z" fill="#5c6bc0"/>`).join('') + '</svg>',
+      mark: '<svg viewBox="0 0 26 22"><ellipse cx="13" cy="12" rx="7" ry="5" fill="#fdd835"/><path d="M10 7v10M14 7v10" stroke="#212121" stroke-width="2"/><ellipse cx="10" cy="5" rx="4.5" ry="3" fill="#b3e5fc" opacity=".9"/><ellipse cx="16" cy="5" rx="4.5" ry="3" fill="#b3e5fc" opacity=".9"/></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 76Q150 68 300 76T600 74V90H0z" fill="#7986cb" opacity=".55"/>' +
+        [60, 250, 470].map((x) => `<rect x="${x - 4}" y="22" width="8" height="54" fill="#6d4c41" opacity=".6"/><circle cx="${x}" cy="22" r="22" fill="#66bb6a" opacity=".55"/>`).join('') +
+        Array.from({length: 24}, (_, i) => `<path transform="translate(${12 + i * 25} ${70 - (i % 3) * 3})" d="M0 0q-4 1-3 6q1.5-1.5 3-1.5q1.5 0 3 1.5q1-5-3-6z" fill="#3f51b5" opacity=".7"/>`).join('') + '</svg>'},
+    midsummer: {
+      deco: '<svg viewBox="0 0 36 26"><g transform="translate(18 13)">' + rays(10, 7, 11, '#ffa000', 2) + '<circle r="5.5" fill="#ffca28"/></g></svg>',
+      mark: '<svg viewBox="0 0 26 22"><g transform="translate(13 11)">' + rays(10, 6, 10, '#ffa000', 2) + '<circle r="4.5" fill="#ffca28"/></g></svg>',
+      scene: '<svg viewBox="0 0 600 90"><circle cx="470" cy="40" r="22" fill="#ffca28" opacity=".7"/><path d="M0 70Q120 40 240 64T480 58 600 66V90H0z" fill="#9ccc65" opacity=".6"/><path d="M0 80Q150 66 300 80T600 78V90H0z" fill="#7cb342" opacity=".55"/></svg>'},
+    seaside: {
+      deco: '<svg viewBox="0 0 36 26"><path d="M18 3l3 7.5 8 .5-6 5 2 8-7-4.5-7 4.5 2-8-6-5 8-.5z" fill="#ff8a65"/></svg>',
+      mark: '<svg viewBox="0 0 26 22"><path d="M12 2v14M12 3l8 12h-8z" stroke="#455a64" stroke-width="1.2" fill="#eceff1"/><path d="M11 4L5 14h6z" fill="#ef5350"/><path d="M3 17h20l-3 4H6z" fill="#8d6e63"/></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 60Q75 52 150 60T300 60 450 60 600 60V74H0z" fill="#4fc3f7" opacity=".55"/><path d="M0 72Q150 66 300 72T600 70V90H0z" fill="#ffe082" opacity=".75"/>' +
+        [[150, '#ef5350'], [180, '#42a5f5'], [210, '#fdd835'], [400, '#66bb6a'], [430, '#ef5350']].map(([x, c]) => `<path d="M${x} 72V56l12-8 12 8v16z" fill="${c}" opacity=".75"/><path d="M${x + 6} 72V62h12v10" fill="#fff" opacity=".6"/>`).join('') + '</svg>'},
+    meteors: {
+      deco: '<svg viewBox="0 0 36 26"><path d="M4 4l16 10" stroke="#7986cb" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M24 10l2 5 5 1-4 3.5 1 5-4-2.5-4 2.5 1-5-4-3.5 5-1z" fill="#ffca28"/></svg>',
+      mark: '<svg viewBox="0 0 26 22"><path d="M15 3c4 0 7 3 7 3s-3 3-3 7l-5 3-4-4 3-5z" fill="#90a4ae"/><circle cx="17.5" cy="7.5" r="1.8" fill="#4fc3f7"/><path d="M9 13l-5 6M11 15l-3 5M7 11l-4 3" stroke="#ff7043" stroke-width="2" stroke-linecap="round"/></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 74Q100 54 200 70T400 62 600 70V90H0z" fill="#283593" opacity=".5"/>' +
+        Array.from({length: 18}, (_, i) => `<circle cx="${(i * 97) % 600}" cy="${8 + (i * 37) % 44}" r="${1 + (i % 3) * .6}" fill="#7986cb" opacity=".8"/>`).join('') +
+        '<path d="M120 10l40 18M380 6l46 20" stroke="#9fa8da" stroke-width="2" stroke-linecap="round" opacity=".8"/></svg>'},
+    harvest: {
+      deco: '<svg viewBox="0 0 36 26"><path d="M14 26V6" stroke="#c49a2c" stroke-width="1.6"/>' + [6, 11, 16].map((y) => `<ellipse cx="11.5" cy="${y}" rx="3" ry="1.5" fill="#d4a62a" transform="rotate(-35 11.5 ${y})"/><ellipse cx="16.5" cy="${y}" rx="3" ry="1.5" fill="#d4a62a" transform="rotate(35 16.5 ${y})"/>`).join('') + '<path transform="translate(26 12) rotate(30)" d="M0 0q6-8 12 0q-6 8-12 0z" fill="#e65100"/></svg>',
+      mark: '<svg viewBox="0 0 26 22"><path d="M13 5c-1-3 1-4 2-4" stroke="#6d4c41" stroke-width="1.5" fill="none"/><path d="M15 3c2-1 4 0 4 0s-2 2-4 1z" fill="#43a047"/><circle cx="10" cy="13" r="7" fill="#e53935"/><circle cx="16" cy="13" r="7" fill="#e53935"/></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 72Q150 62 300 72T600 70V90H0z" fill="#d7b46a" opacity=".65"/>' +
+        [90, 300, 510].map((x) => `<rect x="${x - 22}" y="52" width="44" height="22" rx="10" fill="#e0a83c" opacity=".8"/><path d="M${x - 22} 60h44M${x - 22} 66h44" stroke="#b07a1f" opacity=".6"/>`).join('') + '</svg>'},
+    halloween: {
+      deco: '<svg viewBox="0 0 36 26"><rect x="16.5" y="1" width="3" height="5" rx="1" fill="#33691e"/><ellipse cx="18" cy="15" rx="12" ry="9" fill="#fb8c00"/><path d="M13 13l2 2 2-2M19 13l2 2 2-2M13 18q5 4 10 0" stroke="#3e2723" stroke-width="1.6" fill="none"/></svg>',
+      mark: '<svg viewBox="0 0 26 22"><path d="M13 11c-4-6-10-6-13-3 3 0 4 2 4 4 2-2 4-2 5 0 1-1 2-2 4-2s3 1 4 2c1-2 3-2 5 0 0-2 1-4 4-4-3-3-9-3-13 3z" fill="#4a148c"/></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 74Q150 66 300 76T600 72V90H0z" fill="#4a4060" opacity=".6"/><g fill="#6d6480" opacity=".75"><path d="M60 76V56a10 10 0 0 1 20 0v20z"/><path d="M140 76V60a8 8 0 0 1 16 0v16z"/><rect x="230" y="52" width="4" height="24"/><rect x="222" y="58" width="20" height="4"/><path d="M330 76V54a12 12 0 0 1 24 0v22z"/><path d="M450 76V60a8 8 0 0 1 16 0v16z"/></g>' +
+        '<g fill="#fb8c00" opacity=".85"><ellipse cx="110" cy="71" rx="9" ry="7"/><ellipse cx="400" cy="71" rx="10" ry="8"/><ellipse cx="540" cy="72" rx="8" ry="6"/></g></svg>'},
+    bonfire: {
+      deco: '<svg viewBox="0 0 36 26"><path d="M18 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z" fill="#f4511e"/><path d="M18 12c1 2 3 3 3 5a3 3 0 0 1-6 0c0-1 1-2 1-3 1 1 2 0 2-2z" fill="#ffca28"/></svg>',
+      mark: '<svg viewBox="0 0 26 22"><path d="M4 20L16 8" stroke="#8d6e63" stroke-width="1.6"/>' + '<g transform="translate(18 6)">' + rays(8, 2, 6, '#ffca28', 1.5) + '</g></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 76Q150 70 300 78T600 74V90H0z" fill="#5d4037" opacity=".55"/><g transform="translate(300 78)" opacity=".85"><path d="M-34 0c-3-14 7-22 6-34 7 7 10 13 10 18 3-7 1-15-3-24 11 7 18 18 17 29 4-4 6-10 4-15 7 8 7 18 6 26z" fill="#f4511e"/><path d="M-20 0c-1-8 4-12 4-19 4 5 7 9 5 15 3-3 3-7 1-11 7 5 8 11 7 15z" fill="#ffca28"/></g>' +
+        '<g transform="translate(130 24)">' + rays(12, 3, 12, '#ec407a', 2) + '</g><g transform="translate(470 18)">' + rays(12, 3, 12, '#4fc3f7', 2) + '</g></svg>'},
+    christmas: {
+      cap: '<svg viewBox="0 0 400 18" preserveAspectRatio="none"><path d="M0 0H400V6C380 14 361 8 340 12S300 18 280 10 240 6 220 12 180 16 160 9 120 7 100 13 60 16 40 9 10 8 0 12Z" fill="#fff" stroke="#c9d6e3" stroke-width="1.2"/></svg>',
+      deco: '<svg viewBox="0 0 44 30"><path d="M4 18c6-10 14-12 20-9-3 3-3 8 0 11-6 3-14 3-20-2z" fill="#2fa65a"/><path d="M42 16c-6-10-14-12-20-9 3 3 3 8 0 11 6 3 14 3 20-2z" fill="#258a49"/><circle cx="20" cy="9" r="4" fill="#e0202f"/><circle cx="26" cy="8" r="4" fill="#ff3344"/><circle cx="23" cy="14" r="4" fill="#c8192a"/></svg>',
+      mark: '<svg viewBox="0 0 40 24"><path d="M2 18h30l6-6" stroke="#8a5a2b" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M6 6h18l4 8H8z" fill="#d9202f"/><rect x="10" y="2" width="8" height="6" rx="1" fill="#2fa65a"/><path d="M14 2v6M10 5h8" stroke="#ffd23f" stroke-width="1.5"/></svg>',
+      scene: '<svg viewBox="0 0 600 90"><path d="M0 72Q150 62 300 74T600 70V90H0z" fill="#dfe8f1"/><g fill="#7b8a9c"><path d="M40 72V46l18-14 18 14v26z"/><path d="M90 72V52l14-10 14 10v20z"/><path d="M160 72V42l22-18 22 18v30z"/><rect x="176" y="12" width="8" height="16"/><path d="M260 72V50l16-12 16 12v22z"/><path d="M330 72V38l24-18 24 18v34z"/><path d="M420 72V52l14-10 14 10v20z"/><path d="M490 72V46l18-14 18 14v26z"/></g>' +
+        '<g fill="#ffd56b"><rect x="50" y="54" width="6" height="7"/><rect x="62" y="54" width="6" height="7"/><rect x="172" y="48" width="7" height="8"/><rect x="186" y="48" width="7" height="8"/><rect x="345" y="46" width="7" height="8"/><rect x="358" y="46" width="7" height="8"/><rect x="500" y="54" width="6" height="7"/><rect x="270" y="56" width="6" height="7"/></g>' +
+        '<g fill="#3d7a5a"><path d="M128 74l10-30 10 30z"/><path d="M226 74l9-26 9 26z"/><path d="M398 74l10-30 10 30z"/><path d="M560 74l9-26 9 26z"/></g>' +
+        '<g fill="#fff"><path d="M36 47l22-16 22 16-22-10z"/><path d="M156 43l26-20 26 20-26-13z"/><path d="M326 39l28-20 28 20-28-13z"/><path d="M486 47l22-16 22 16-22-10z"/></g></svg>'},
+  };
+  const uri = (svg) => 'url("data:image/svg+xml,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ')) + '")';
+  function extrasCss(s) {
+    const x = X[s.id] || {}, want = (k) => cfg[k] !== false;
+    let out = '';
+    if (want('cards') && x.deco) {
+      out += `:root:not(.basic) main .card { position: relative; }
+  :root:not(.basic) main .card::after { content: ''; position: absolute; right: 12px; top: -12px; width: 34px; height: 24px;
+    background: ${uri(x.deco)} no-repeat center/contain; pointer-events: none; z-index: 1; }`;
+      if (x.cap) out += `
+  :root:not(.basic) main .card::before { content: ''; position: absolute; left: -1px; right: -1px; top: -6px; height: 13px;
+    background: ${uri(x.cap)} no-repeat; background-size: 100% 100%; pointer-events: none; border-radius: 12px 12px 0 0; z-index: 1; }`;
+    }
+    if (want('now') && x.mark) out += `
+  :root:not(.basic) .un-step.now > .t::before { content: ''; display: inline-block; width: 30px; height: 22px; margin-right: 6px;
+    vertical-align: -3px; background: ${uri(x.mark)} no-repeat center/contain; }`;
+    if (want('scene') && x.scene) out += `
+  :root:not(.basic) .season-scene { display: block; height: 90px; margin: 8px auto 0; max-width: 1100px;
+    background: ${uri(x.scene)} repeat-x bottom/auto 90px; pointer-events: none; }`;
+    return out;
+  }
   window.SEASONS = SEASONS;
 
   const css = document.createElement('style');
@@ -1283,6 +1375,9 @@ document.addEventListener('keydown', (e) => {
   .season-grid .sw { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center; font-size: 13px; }
   .season-grid .nm { flex: 1; min-width: 0; }
   .season-grid select { width: 76px; }
+  .season-scene { display: none; }
+  .season-parts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 12px; font-size: 14px; }
+  .season-parts label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   .season-grid .now { font-size: 11px; color: var(--primary, #03a9f4); margin-left: 4px; }`;
   document.head.appendChild(css);
 
@@ -1311,9 +1406,17 @@ document.addEventListener('keydown', (e) => {
     const s = current();
     if (s === shown && (!s || document.querySelector('.season-chip'))) return;
     shown = s;
-    document.querySelectorAll('.season-fx, .season-sprig, .season-hat, .season-lights, .season-chip').forEach((e) => e.remove());
+    document.querySelectorAll('.season-fx, .season-sprig, .season-hat, .season-lights, .season-chip, .season-scene, #season-extras').forEach((e) => e.remove());
     const root = document.documentElement;
     if (ro) { ro.disconnect(); ro = null; }
+    if (s) {
+      const extra = document.createElement('style');
+      extra.id = 'season-extras';
+      extra.textContent = extrasCss(s);
+      document.head.appendChild(extra);
+      const main = document.querySelector('main');
+      if (main && cfg.scene !== false && (X[s.id] || {}).scene) main.insertAdjacentHTML('beforeend', '<div class="season-scene" aria-hidden="true"></div>');
+    }
     if (!s) { delete root.dataset.season; root.style.removeProperty('--season-g'); root.style.removeProperty('--season-slot'); return; }
     root.dataset.season = s.id;
     root.style.setProperty('--season-g', s.g);
@@ -1353,6 +1456,7 @@ document.addEventListener('keydown', (e) => {
     if (!grid) return;
     const on = document.getElementById('season-on');
     if (on) on.checked = !!cfg.on;
+    for (const k of ['cards', 'now', 'scene']) { const c = document.getElementById('season-' + k); if (c) c.checked = cfg[k] !== false; }
     const now = new Date().getMonth() + 1, live = cfg.on ? current() : null;
     if (!grid.children.length) {
       grid.innerHTML = SEASONS.map((s) => `<label><span class="sw" style="background:${s.g}">${s.icon}</span><span class="nm">${s.name}<span class="now" data-now="${s.id}"></span></span>`
@@ -1377,6 +1481,7 @@ document.addEventListener('keydown', (e) => {
   document.addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'season-on') { cfg = {...cfg, on: t.checked}; save(); }
+    else if (['season-cards', 'season-now', 'season-scene'].includes(t.id)) { cfg = {...cfg, [t.id.slice(7)]: t.checked}; save(); }
     else if (t.matches && t.matches('select[data-season]')) { cfg = {...cfg, months: {...cfg.months, [t.dataset.season]: Number(t.value)}}; save(); }
     else if (t.id === 'season-try') { preview = t.value || null; shown = undefined; apply(); drawCard(); }
   });

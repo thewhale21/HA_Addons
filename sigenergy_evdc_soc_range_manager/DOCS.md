@@ -119,7 +119,9 @@ Settings › **Seasonal look** (on) gives the Overview's banner a theme for each
 month (New Year, Valentine's Day, Spring, Easter, Bluebells, Midsummer, Summer
 holidays, Shooting stars, Harvest, Halloween, Bonfire Night, Christmas), with
 a chip in the title bar (it opens the setting) and lights under it for some.
-Each one's month can be changed, or turned Off; **Preview** shows one now in
+Two extras, each with its own switch: a picture on each card's top edge (snow
+on them at Christmas) and a scene at the bottom of the page. Each one's month
+can be changed, or turned Off; **Preview** shows one now in
 this browser. Saved with the add-on, so every browser shows the same. Static
 pictures, nothing moves. A banner showing an alarm keeps its red; with Basic
 only the chip shows.

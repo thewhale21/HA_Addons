@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.11 — Seasonal extras
+
+- **Feature:** Settings › Seasonal look has two extras, as in OCPP Charge Proxy 2.128.0, each
+  with its own switch: a picture on each card's top edge (and snow on them at Christmas), and a
+  scene at the bottom of the page, for all 12 themes. None with Basic.
+
 ## 0.1.10 — Seasonal look follows the banner
 
 - **Improvement:** the seasonal look is drawn on the element marked `data-season-hero` by that
