@@ -1346,10 +1346,13 @@ document.addEventListener('keydown', (e) => {
     if (want('cards') && x.deco) {
       out += `:root:not(.basic) main .card { position: relative; }
   :root:not(.basic) main .card::after { content: ''; position: absolute; right: 12px; top: -12px; width: 34px; height: 24px;
-    background: ${uri(x.deco)} no-repeat center/contain; pointer-events: none; z-index: 1; }`;
+    background: ${uri(x.deco)} no-repeat center/contain; pointer-events: none; z-index: 1; }
+  :root:not(.basic) main .card.season-in::after { top: 6px; }
+  :root:not(.basic) main .card.season-in:has(> .bnr:first-child)::after { display: none; }  /* its banner is themed already */`;
       if (x.cap) out += `
   :root:not(.basic) main .card::before { content: ''; position: absolute; left: -1px; right: -1px; top: -6px; height: 13px;
-    background: ${uri(x.cap)} no-repeat; background-size: 100% 100%; pointer-events: none; border-radius: 12px 12px 0 0; z-index: 1; }`;
+    background: ${uri(x.cap)} no-repeat; background-size: 100% 100%; pointer-events: none; border-radius: 12px 12px 0 0; z-index: 1; }
+  :root:not(.basic) main .card.season-in::before { top: 0; left: 0; right: 0; }`;
     }
     if (want('now') && x.mark) out += `
   :root:not(.basic) .un-step.now > .t::before { content: ''; display: inline-block; width: 30px; height: 22px; margin-right: 6px;
@@ -1422,6 +1425,12 @@ document.addEventListener('keydown', (e) => {
       document.head.appendChild(extra);
       const main = document.querySelector('main');
       if (main && cfg.scene !== false && (X[s.id] || {}).scene) main.insertAdjacentHTML('beforeend', '<div class="season-scene" aria-hidden="true"></div>');
+      // Cards that clip what's outside their edge (lists like Settings' rows): the pictures go
+      // just inside the top edge instead of on it
+      document.querySelectorAll('main .card').forEach((c) => {
+        const cs = getComputedStyle(c);
+        c.classList.toggle('season-in', cs.overflowY !== 'visible' || cs.overflowX !== 'visible');
+      });
     }
     if (!s) { delete root.dataset.season; root.style.removeProperty('--season-g'); root.style.removeProperty('--season-slot'); return; }
     root.dataset.season = s.id;

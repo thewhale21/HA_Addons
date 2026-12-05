@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.132.0 — Seasonal pictures on every card
+
+- **Fix:** on cards that trim anything outside their edges (the Settings and Diagnostics lists),
+  the seasonal picture and the Christmas snow were cut off at the top; they now sit just inside
+  the card's top edge. A card with its own themed banner (Automations › Schedule) has none.
+
 ## 2.131.0 — Settings strip the same colour as its card
 
 - **Fix:** the strip at the top of the Settings tab's sensors card ("The sensors it reads...")

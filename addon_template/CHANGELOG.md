@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.14 — Seasonal pictures on every card
+
+- **Fix:** on cards that trim anything outside their edges (the Settings and Diagnostics lists),
+  the seasonal picture and the Christmas snow were cut off at the top; they now sit just inside
+  the card's top edge. A card with its own themed banner (Automations › Schedule) has none.
+
 ## 0.1.13 — A grey dark mode, and sun and moon with Sunset only
 
 - **Change:** the day and night touches (the sun or moon on the banner, the stars, the seasonal
