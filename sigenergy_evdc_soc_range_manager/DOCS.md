@@ -65,7 +65,9 @@ the limits go back at once and the restart wait applies as before; they also
 go back when the add-on stops. If the car keeps charging or discharging (over
 0.3 kW) for the **pause check** time (60 s) with its limits at 0, it presses
 Stop instead, tells you, and uses Stop until the add-on restarts. Watch only
-doesn't touch the limits.
+doesn't touch the limits. A pause also ends, with the limits put back, if the
+charger's V2X mode is turned off (left to you); turning the setting off or
+clearing a limit entity while paused presses Stop, then puts the limits back.
 
 It looks whenever one of your entities changes, and every few seconds anyway.
 

@@ -344,7 +344,8 @@ class Manager:
             plugged_in=plugged, mode_on=mode_on, running_state=running, active=active, discharging=discharging,
             alarm=alarm,
             # (paused: as if stopped long ago, so it resumes as soon as it's wanted)
-            inactive_for=None if active else 1e9 if paused
+            inactive_for=None if active
+            else max(float(settings.get("restart_wait_s", 180)), now - self.paused_at) if paused
             else max(0.0, now - (now if self.active_since is None else self.active_since)),
             soc=self.soc, high=high, low=low,
             battery_kw=power_kw(get("battery_power")), grid_kw=power_kw(get("grid_power")),
@@ -487,6 +488,17 @@ class Manager:
         now = time.time() if now is None else now
         self._new_day(now)
         inputs = self.observe(states, entities, settings, now)
+        if self.paused_at is not None:
+            why, stop = None, False
+            if not (entities.get("charge_limit") and entities.get("discharge_limit")):
+                why, stop = "the power limit entities aren't set any more", True
+            elif not settings.get("pause_with_limits"):
+                why, stop = "Pause with the power limits was turned off", True
+            elif inputs.mode_on is False:
+                why = "the charger isn't in V2X mode any more, so it's left to you"
+            if why:
+                await self._end_pause(why, stop, entities, settings, now)
+                inputs = self.observe(states, entities, settings, now)
         if self._restore:
             await self._put_limits_back(entities, settings, now)
         if self.paused_at is not None and await self._pause_not_working(entities, settings, now):
@@ -557,9 +569,13 @@ class Manager:
             for entity in limits:
                 await self.set_value(entity, rate)
             self._restore = False
+            self._restore_warned = False
             logger.info("Power limits back to %g kW", rate)
         except Exception as err:
-            logger.warning("Couldn't put the power limits back to %g kW (tried again shortly): %s", rate, err)
+            if not getattr(self, "_restore_warned", False):
+                logger.warning("Couldn't put the power limits back to %g kW (trying again until it works): %s",
+                               rate, err)
+            self._restore_warned = True
 
     async def release(self, entities: dict, settings: dict) -> None:
         """The add-on is stopping: a paused charger gets its power limits back, so it isn't left
@@ -569,6 +585,18 @@ class Manager:
             self._save()
         if self._restore:
             await self._put_limits_back(entities, settings, time.time())
+
+    async def _end_pause(self, why: str, stop: bool, entities: dict, settings: dict, now: float) -> None:
+        """A pause that can't or shouldn't go on: Stop pressed first if it should stay stopped,
+        then the power limits back."""
+        logger.info("Pause over: %s; the power limits go back%s", why, " after pressing Stop" if stop else "")
+        self.paused_at, self.pause_power_since = None, None
+        self._save()
+        if stop:
+            await self.act("stop", "pause_ended", f"The charger was paused, but {why}: stopped with the Stop "
+                           "button instead.", entities, settings, now)
+        self._restore = True
+        await self._put_limits_back(entities, settings, now)
 
     async def _pause_not_working(self, entities: dict, settings: dict, now: float) -> bool:
         """Paused, but the charger still charges or discharges (more than 0.3 kW for the check
@@ -634,12 +662,21 @@ class Manager:
                                 "0 kW" if pause else f"back to {value:g} kW", reason, context)
                 except Exception as err:
                     entry["error"] = str(err) or type(err).__name__
-            if entry["error"]:
-                logger.warning("Couldn't %s the charger: %s", "pause" if pause else "resume", entry["error"])
-            self.log.append(entry)
-            self.last_press = entry
-            self._save()
-            return entry
+            if entry["error"] and pause:
+                # (one limit may have gone to 0 already: both go back, and it's stopped with Stop instead)
+                logger.warning("Couldn't pause the charger with its power limits (%s): pressing Stop instead",
+                               entry["error"])
+                self._restore = True
+                entry.pop("paused", None)
+                entry["reason"] = f"{reason} (Pausing with the power limits failed: {entry['error']}.)"
+                entry["error"] = None
+            else:
+                if entry["error"]:
+                    logger.warning("Couldn't resume the charger: %s", entry["error"])
+                self.log.append(entry)
+                self.last_press = entry
+                self._save()
+                return entry
         if action == "stop" and self.paused_at is not None:
             self.paused_at, self._restore = None, True  # (Stop pressed on the page while paused: limits go back)
         if not button:
@@ -855,7 +892,7 @@ class Manager:
             "soc_before_plug_in": self.soc_before_plug_in,
             "active_since": _iso(self.active_since),
             "presses_today": self.presses_today,
-            "paused": self.paused_at is not None, "pause_failed": self.pause_failed,
+            "paused": self.paused_at is not None, "paused_at": _iso(self.paused_at), "pause_failed": self.pause_failed,
             "last_action": next((x for x in reversed(self.log) if x.get("action") in ("start", "stop")), None),
             "log": [x for x in self.log if x.get("action") != "limits"][-30:][::-1],
             "energy": self.energy(),

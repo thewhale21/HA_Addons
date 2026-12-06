@@ -134,6 +134,7 @@ RULES = {
     "no_car_to_battery": "Stop: the car was charging the home battery",
     "no_battery_to_car": "Stop: the home battery was charging the car",
     "pause_failed": "Stop: pausing with the power limits didn't stop it",
+    "pause_ended": "Stop: the pause couldn't go on",
 }
 # (stopping for these holds off starting for the house or for being between the limits for the
 # house retry wait, while that setting stays off)

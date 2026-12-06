@@ -1019,3 +1019,54 @@ def test_watching_only_doesnt_touch_the_limits(tmp_path):
     m = Manager(str(tmp_path), press=p.press, set_value=p.set_value)
     _run(m.step(_charging(car_kw="3"), _entities(), _settings(pause_with_limits=True, observe_only=True), now=1000.0))
     assert p.values == [] and p.pressed == [] and m.log[-1]["paused"] and m.log[-1]["observe_only"]
+
+
+def test_a_pause_ends_when_v2x_mode_goes_off_or_the_setting_or_entities_go(tmp_path):
+    p = Limits()
+    ent, st = _entities(), _settings(pause_with_limits=True)
+    # V2X mode off: it's left to you, so the limits go back and nothing's pressed
+    m = Manager(str(tmp_path / "a"), press=p.press, set_value=p.set_value)
+    _run(m.step(_charging(car_kw="3"), ent, st, now=1000.0))
+    off = _charging()
+    off["input_select.sigenergy_evdc_charging_mode"]["state"] = "Off"
+    assert _run(m.step(off, ent, st, now=1100.0)).rule == "not_v2x"
+    assert m.paused_at is None and p.values[-2:] == [(CL, 8.0), (DL, 8.0)] and p.pressed == []
+    # The setting turned off while paused: Stop pressed first (it should stay stopped), then the limits back
+    m = Manager(str(tmp_path / "b"), press=p.press, set_value=p.set_value)
+    _run(m.step(_charging(car_kw="3"), ent, st, now=1000.0))
+    _run(m.step(_charging(), ent, _settings(pause_with_limits=False), now=1100.0))
+    assert m.paused_at is None and p.pressed == ["button.sigen_inverter_dc_charger_stop_charging"]
+    assert m.log[-1]["rule"] == "pause_ended" and p.values[-2:] == [(CL, 8.0), (DL, 8.0)]
+    # A limit entity cleared while paused: Stop, and the other limit goes back
+    m = Manager(str(tmp_path / "c"), press=p.press, set_value=p.set_value)
+    _run(m.step(_charging(car_kw="3"), ent, st, now=1000.0))
+    _run(m.step(_charging(), _entities(discharge_limit=""), st, now=1100.0))
+    assert m.paused_at is None and len(p.pressed) == 2 and p.values[-1] == (CL, 8.0)
+
+
+def test_a_pause_that_half_fails_puts_the_limits_back_and_presses_stop(tmp_path):
+    p = Limits()
+
+    async def flaky(entity, value):
+        if entity == DL and value == 0.0:
+            raise RuntimeError("HA said no")
+        p.values.append((entity, value))
+    m = Manager(str(tmp_path), press=p.press, set_value=flaky)
+    ent, st = _entities(), _settings(pause_with_limits=True)
+    _run(m.step(_charging(car_kw="3"), ent, st, now=1000.0))
+    assert m.paused_at is None and p.pressed == ["button.sigen_inverter_dc_charger_stop_charging"]
+    assert "Pausing with the power limits failed" in m.log[-1]["reason"] and not m.log[-1].get("paused")
+    _run(m.step(_states(lc=1005.0), ent, st, now=1010.0))  # (stopped now) the charging limit goes back
+    assert p.values == [(CL, 0.0), (CL, 8.0), (DL, 8.0)]
+
+
+def test_the_timer_while_paused_is_the_pause_not_forever(tmp_path):
+    p = Limits()
+    m = Manager(str(tmp_path), press=p.press, set_value=p.set_value)
+    ent, st = _entities(), _settings(pause_with_limits=True)
+    _run(m.step(_charging(car_kw="3"), ent, st, now=1000.0))
+    _run(m.step(_charging(), ent, st, now=1100.0))
+    assert m.inputs.inactive_for == 180  # (the restart wait: so it can resume straight away)
+    _run(m.step(_charging(), ent, st, now=1400.0))
+    snap = m.snapshot(1400.0)
+    assert m.inputs.inactive_for == 400 and snap["paused"] and snap["paused_at"]

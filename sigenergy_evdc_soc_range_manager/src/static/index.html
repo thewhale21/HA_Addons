@@ -1071,7 +1071,7 @@ const RULES = {
   charging_above_high: 'Charging above the maximum charge',
   charge_only: 'Discharging while charge only', discharge_only: 'Charging while discharge only',
   discharge_only_idle: 'Not discharging while discharge only',
-  pause_failed: 'Pausing with the power limits didn\'t stop it',
+  pause_failed: 'Pausing with the power limits didn\'t stop it', pause_ended: 'The pause couldn\'t go on',
   no_car_to_battery: 'The car was charging the home battery', no_battery_to_car: 'The home battery was charging the car',
   dropout: 'Stopped discharging by itself', schedule: 'Schedule', alarm: 'Charger',
   elsewhere_start: 'Started by something else', elsewhere_stop: 'Stopped by something else',
@@ -1149,7 +1149,7 @@ function renderState(s) {
     }
   } else if (i.active) flow = esc(i.running_state || 'Running');
   $('o-energy').innerHTML = kv([
-    ['Now', flow + (eta ? `<div class="sub">${eta}</div>` : '') + (!i.active && off != null && i.running_state ? `<div class="sub">Charger ${esc(i.running_state.toLowerCase())}, stopped ${dur(off)} ago</div>` : '')],
+    ['Now', flow + (eta ? `<div class="sub">${eta}</div>` : '') + (s.paused ? `<div class="sub">Paused ${s.paused_at ? dur((Date.now() - new Date(s.paused_at)) / 1000) + ' ago' : ''}: its power limits are at 0</div>` : !i.active && off != null && i.running_state ? `<div class="sub">Charger ${esc(i.running_state.toLowerCase())}, stopped ${dur(off)} ago</div>` : '')],
     ['Max rate', rt.car_kw != null && inUse ? `${num(rt.car_kw, 2)} kW <span class="muted">· home battery ${num(rt.house_kw, 2)} · plant ${num(rt.rate_kw, 2)}</span>` : '—'],
     ['Today', st.today_in_kwh != null ? `${num(st.today_in_kwh, 1)} kWh in · ${num(st.today_out_kwh, 1)} kWh out` : '—'],
     ['Car battery', cap ? `${num(cap, 1)} kWh` + (st.health_pct ? ` <span class="muted">· ${num(st.health_pct, 0)}% health</span>` : '') : '<span class="muted">Not set</span>'],

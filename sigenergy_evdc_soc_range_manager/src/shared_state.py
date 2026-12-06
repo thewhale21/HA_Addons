@@ -20,6 +20,7 @@ class SharedState:
     active_since: Optional[str] = None
     presses_today: int = 0
     paused: bool = False  # paused with the power limits (Settings › Timing and levels)
+    paused_at: Optional[str] = None  # ...since then
     pause_failed: Optional[str] = None  # ...and why that didn't work, if it didn't (Stop is pressed instead)
     last_action: Optional[dict] = None
     log: list = field(default_factory=list)  # recent starts and stops, newest first
@@ -38,7 +39,7 @@ class SharedState:
         self.timers = {k: inputs.pop(k, None) for k in ("inactive_for", "export_held_s")}
         self.inputs = inputs
         for key in ("status", "reason", "rule", "soc_at", "soc_before_plug_in", "active_since", "presses_today",
-                    "paused", "pause_failed", "last_action", "log", "energy", "rates", "flow", "readings"):
+                    "paused", "paused_at", "pause_failed", "last_action", "log", "energy", "rates", "flow", "readings"):
             setattr(self, key, snap.get(key))
         self.observe_only = observe_only
 

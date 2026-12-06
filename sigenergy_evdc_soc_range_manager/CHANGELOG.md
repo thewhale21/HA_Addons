@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.55.0 — Pause fixes
+
+- **Fix:** a pause now ends, with the power limits put back, when the charger's V2X mode is
+  turned off (it's left to you, nothing pressed). Before, the car stayed at 0 kW with nothing
+  managing it.
+- **Fix:** turning Pause with the power limits off while paused, or clearing a power limit
+  entity, presses Stop and then puts the limits back. Before, it stayed paused.
+- **Fix:** if setting the second power limit to 0 failed, the first was left at 0 with nothing
+  to put it back; now both go back and Stop is pressed instead.
+- **Fix:** while paused, the Overview said the charger had stopped about 31 years ago; it now
+  says how long it's been paused.
+- **Improvement:** if the power limits can't be put back (e.g. Home Assistant isn't
+  reachable), the warning is logged once, not every few seconds, while it keeps trying.
+
 ## 0.54.0 — Pause with the power limits
 
 - **Feature:** Settings › Timing and levels › **Pause with the power limits** (off by default):
