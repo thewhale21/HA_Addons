@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.54.0 — Pause with the power limits
+
+- **Feature:** Settings › Timing and levels › **Pause with the power limits** (off by default):
+  instead of pressing Stop, the charger's charging and discharging power limits are set to
+  0 kW, and put back to the car's top rate to resume, so there's no restart wait or
+  reconnecting. The limits go back at once if the car's unplugged or the charger stops while
+  paused, and when the add-on stops. If the car keeps going (over 0.3 kW) for the pause check
+  time with its limits at 0, Stop is pressed instead and you're told. Two new entity pickers
+  (Settings › The charger): the charging and discharging power limits.
+
 ## 0.53.0 — Car and home battery
 
 - **Feature:** Settings › **Car and home battery**: "The car can charge the home battery" and

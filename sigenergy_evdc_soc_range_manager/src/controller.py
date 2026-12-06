@@ -78,6 +78,8 @@ TUNING_DEFAULTS = {
     "battery_to_car": True,  # the home battery may charge the car
     "transfer_kw": 0.3,  # one charging the other faster than this...
     "transfer_s": 60,  # ...for this long (when turned off): stopped
+    "pause_with_limits": False,  # "stop" by setting the charger's power limits to 0, "start" by putting them back
+    "pause_check_s": 60,  # ...and if it still moves power this long after, press Stop instead
 }
 
 
@@ -131,6 +133,7 @@ RULES = {
     "discharge_only_idle": "Stop: not discharging while it's discharge only",
     "no_car_to_battery": "Stop: the car was charging the home battery",
     "no_battery_to_car": "Stop: the home battery was charging the car",
+    "pause_failed": "Stop: pausing with the power limits didn't stop it",
 }
 # (stopping for these holds off starting for the house or for being between the limits for the
 # house retry wait, while that setting stays off)

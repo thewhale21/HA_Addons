@@ -168,10 +168,18 @@ def _iso(ts: Optional[float]) -> Optional[str]:
 class Manager:
     def __init__(self, data_dir: Optional[str] = None, *,
                  press: Optional[Callable[[str], Awaitable[None]]] = None,
-                 notify: Optional[Callable[[str, str], Awaitable[None]]] = None) -> None:
+                 notify: Optional[Callable[[str, str], Awaitable[None]]] = None,
+                 set_value: Optional[Callable[[str, float], Awaitable[None]]] = None) -> None:
         self._path = os.path.join(data_dir, "state.json") if data_dir else None
         self.press = press  # (entity_id) -> presses that button
         self.notify = notify  # (title, message) -> sends a notification
+        self.set_value = set_value  # (entity_id, value) -> sets a number entity
+        # Pause with the power limits (Settings): stopped by setting the charger's charging and
+        # discharging limits to 0 instead of pressing Stop; resumed by putting them back
+        self.paused_at: Optional[float] = None
+        self.pause_power_since: Optional[float] = None  # still moving power while paused, since then
+        self.pause_failed: Optional[str] = None  # why pausing didn't work (it presses Stop until a restart)
+        self._restore = False  # the limits need putting back (paused, then unplugged or stopped)
         self.schedule = None  # src.schedule.Schedule: limits changed for a while
         self.was_discharging = False  # what the charger was doing while it last ran
         self.dropouts: list[float] = []  # times the car stopped discharging by itself, not yet collected
@@ -216,6 +224,7 @@ class Manager:
             self.soc_before_plug_in = bool(data.get("soc_before_plug_in"))
             self.log.extend(data.get("log") or [])
             self.presses_today, self.day = int(data.get("presses_today") or 0), data.get("day")
+            self.paused_at = data.get("paused_at")  # (still paused over a restart: the limits are still 0)
         except FileNotFoundError:
             pass
         except Exception:
@@ -228,7 +237,8 @@ class Manager:
             tmp = self._path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"soc": self.soc, "soc_at": self.soc_at, "soc_before_plug_in": self.soc_before_plug_in,
-                           "presses_today": self.presses_today, "day": self.day, "log": list(self.log)}, f)
+                           "presses_today": self.presses_today, "day": self.day, "log": list(self.log),
+                           "paused_at": self.paused_at}, f)
             os.replace(tmp, self._path)
         except Exception:
             logger.warning("Could not save the state", exc_info=True)
@@ -268,7 +278,15 @@ class Manager:
                     self._dropout(now)
                 else:
                     self._elsewhere("stop", now)
+        # Paused with the power limits: the charger still reads Charging or Discharging at 0 W
+        if self.paused_at is not None and (not plugged or not active or alarm):
+            logger.info("Pause over: %s; the power limits go back", "the car was unplugged" if not plugged
+                        else "the charger reports an alarm" if alarm else "the charger stopped")
+            self.paused_at, self.pause_power_since, self._restore = None, None, True
+            self._save()
         self.active = active
+        if self.paused_at is not None:
+            active, discharging, self.was_discharging = False, False, False  # (not a dropout if it ends)
         if active:
             self.was_discharging = discharging
         if active and not discharging and (running or "").strip().lower() == "charging":
@@ -321,15 +339,18 @@ class Manager:
         signal = None if not entities.get("charge_signal") else _in(_text(signal_st), ("on", "true", "charging"))
         ems = _text(get("ems_mode"))
 
+        paused = self.paused_at is not None
         self.inputs = Inputs(
             plugged_in=plugged, mode_on=mode_on, running_state=running, active=active, discharging=discharging,
             alarm=alarm,
-            inactive_for=None if active else max(0.0, now - (now if self.active_since is None else self.active_since)),
+            # (paused: as if stopped long ago, so it resumes as soon as it's wanted)
+            inactive_for=None if active else 1e9 if paused
+            else max(0.0, now - (now if self.active_since is None else self.active_since)),
             soc=self.soc, high=high, low=low,
             battery_kw=power_kw(get("battery_power")), grid_kw=power_kw(get("grid_power")),
             export_kw=export, export_held_s=0.0 if self.export_since is None else now - self.export_since,
             ems_mode=ems, charge_signal=signal, ems_blocked=_in(ems, lists["blocked_ems_modes"]),
-            charging_for=None if self.charging_since is None else now - self.charging_since,
+            charging_for=None if self.charging_since is None or paused else now - self.charging_since,
             charge_stopped_ago=None if self.charge_stopped_at is None else now - self.charge_stopped_at,
             only=only_of(scheduled),
         )
@@ -466,7 +487,22 @@ class Manager:
         now = time.time() if now is None else now
         self._new_day(now)
         inputs = self.observe(states, entities, settings, now)
+        if self._restore:
+            await self._put_limits_back(entities, settings, now)
+        if self.paused_at is not None and await self._pause_not_working(entities, settings, now):
+            inputs = self.observe(states, entities, settings, now)
         decision = decide(inputs, settings)
+        if self.paused_at is not None:
+            gap = float(settings.get("press_gap_s", 60))
+            if decision.action == "start" and now - self.paused_at < gap:
+                left = round(gap - (now - self.paused_at))
+                decision = Decision(None, "press_gap", "Paused",
+                                    f"{RULES.get(decision.rule, decision.rule)}: resumed in {left} s (paused "
+                                    f"{round(now - self.paused_at)} s ago).")
+            elif not decision.action:
+                decision = replace(decision, status=f"Paused · {decision.status}",
+                                   reason=decision.reason + " The charger's paused (its power limits are at 0), so "
+                                   "it resumes straight away when it's wanted.")
         # Log each new decision (not the presses: act() logs those), with what it was based on
         if decision.rule != self._logged_rule and not decision.action and decision.rule not in QUIET_RULES:
             logger.info("Decision: %s - %s [%s]", decision.status, decision.reason, self.context(now))
@@ -500,6 +536,63 @@ class Manager:
         self.decision = decision
         return decision
 
+    @staticmethod
+    def _top_rate(settings: dict) -> float:
+        """What the power limits go back to: the car's top rate (Settings › Battery rates)."""
+        try:
+            rate = float(settings.get("car_rate_kw") or 0)
+        except (TypeError, ValueError):
+            rate = 0.0
+        return rate if rate > 0 else 8.0
+
+    async def _put_limits_back(self, entities: dict, settings: dict, now: float) -> None:
+        """After a pause ends without a resume (unplugged, stopped, or Stop pressed): the power
+        limits back to the car's top rate, so the next session isn't stuck at 0."""
+        limits = [e for e in (entities.get("charge_limit"), entities.get("discharge_limit")) if e]
+        if not limits or self.set_value is None or bool(settings.get("observe_only")):
+            self._restore = False
+            return
+        rate = self._top_rate(settings)
+        try:
+            for entity in limits:
+                await self.set_value(entity, rate)
+            self._restore = False
+            logger.info("Power limits back to %g kW", rate)
+        except Exception as err:
+            logger.warning("Couldn't put the power limits back to %g kW (tried again shortly): %s", rate, err)
+
+    async def release(self, entities: dict, settings: dict) -> None:
+        """The add-on is stopping: a paused charger gets its power limits back, so it isn't left
+        at 0 while nothing's managing it."""
+        if self.paused_at is not None:
+            self.paused_at, self._restore = None, True
+            self._save()
+        if self._restore:
+            await self._put_limits_back(entities, settings, time.time())
+
+    async def _pause_not_working(self, entities: dict, settings: dict, now: float) -> bool:
+        """Paused, but the charger still charges or discharges (more than 0.3 kW for the check
+        time): press Stop instead, and use Stop from now on (until the add-on restarts)."""
+        car = self.readings.get("car_kw")
+        if car is None or abs(car) <= 0.3:
+            self.pause_power_since = None
+            return False
+        self.pause_power_since = self.pause_power_since or now
+        if now - self.pause_power_since < float(settings.get("pause_check_s", 60)):
+            return False
+        self.pause_failed = (f"The charger kept going at {abs(car):.1f} kW with its power limits at 0, so it's "
+                             "stopped with the Stop button instead (until the add-on restarts).")
+        logger.warning("Pause with the power limits: %s", self.pause_failed)
+        if self.notify is not None:
+            try:
+                await self.notify("SigEnergy DC Charger", self.pause_failed)
+            except Exception:
+                logger.debug("Couldn't send the notification", exc_info=True)
+        self.paused_at, self.pause_power_since, self._restore = None, None, True
+        await self._put_limits_back(entities, settings, now)
+        await self.act("stop", "pause_failed", self.pause_failed, entities, settings, now)
+        return True
+
     async def act(self, action: str, rule: str, reason: str, entities: dict, settings: dict,
                   now: Optional[float] = None) -> dict:
         """Press Start or Stop (rule "manual" from the web page). Returns the log entry."""
@@ -511,6 +604,44 @@ class Manager:
                  "soc": self.soc, "pressed": False, "observe_only": watching, "error": None, **self._limits_now(),
                  **({"soc_from_before_plug_in": True} if self.soc_before_plug_in else {})}
         self.last_press_at = now
+        limits = [entities.get("charge_limit") or "", entities.get("discharge_limit") or ""]
+        resume = action == "start" and self.paused_at is not None
+        pause = (action == "stop" and rule != "manual" and bool(settings.get("pause_with_limits")) and all(limits)
+                 and not self.pause_failed and bool(self.active) and bool(self.plugged) and self.paused_at is None)
+        if pause or resume:
+            entry["paused" if pause else "resumed"] = True
+            value = 0.0 if pause else self._top_rate(settings)
+            if watching:
+                logger.info("Would %s the charger (watching only): %s [%s]", "pause" if pause else "resume", reason,
+                            context)
+            elif self.set_value is None:
+                entry["error"] = "Not connected to Home Assistant"
+            else:
+                try:
+                    for entity in limits:
+                        await self.set_value(entity, value)
+                    entry["pressed"] = True
+                    self.unanswered = 0
+                    if pause:
+                        self.paused_at, self.pause_power_since, self.was_discharging = now, None, False
+                        if rule in CHARGE_STOP_RULES:
+                            self.charge_stopped_at = now
+                        if rule in TRANSFER_STOP_RULES:
+                            self.transfer_stop = (rule, now)
+                    else:
+                        self.paused_at = None
+                    logger.info("%s the charger (power limits %s): %s [%s]", "Paused" if pause else "Resumed",
+                                "0 kW" if pause else f"back to {value:g} kW", reason, context)
+                except Exception as err:
+                    entry["error"] = str(err) or type(err).__name__
+            if entry["error"]:
+                logger.warning("Couldn't %s the charger: %s", "pause" if pause else "resume", entry["error"])
+            self.log.append(entry)
+            self.last_press = entry
+            self._save()
+            return entry
+        if action == "stop" and self.paused_at is not None:
+            self.paused_at, self._restore = None, True  # (Stop pressed on the page while paused: limits go back)
         if not button:
             entry["error"] = f"No {action} button set on the Settings tab"
         elif watching:
@@ -724,6 +855,7 @@ class Manager:
             "soc_before_plug_in": self.soc_before_plug_in,
             "active_since": _iso(self.active_since),
             "presses_today": self.presses_today,
+            "paused": self.paused_at is not None, "pause_failed": self.pause_failed,
             "last_action": next((x for x in reversed(self.log) if x.get("action") in ("start", "stop")), None),
             "log": [x for x in self.log if x.get("action") != "limits"][-30:][::-1],
             "energy": self.energy(),

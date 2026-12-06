@@ -56,10 +56,15 @@ class Runner:
         self.lock = asyncio.Lock()
         manager.press = self.press
         manager.notify = self.notify
+        manager.set_value = self.set_value
 
     async def press(self, entity_id: str) -> None:
         domain = entity_id.split(".", 1)[0]
         await self.link.call_service(domain, "press", target={"entity_id": entity_id})
+
+    async def set_value(self, entity_id: str, value: float) -> None:
+        domain = entity_id.split(".", 1)[0]
+        await self.link.call_service(domain, "set_value", data={"value": value}, target={"entity_id": entity_id})
 
     async def notify(self, title: str, message: str, level: str = "info", force: bool = False) -> None:
         """Send a notification, if the notify level asks for one of `level` ("info": a start or stop,
@@ -353,6 +358,10 @@ async def run() -> None:
         logger.info("Stopping")
     finally:
         state.status = "Stopped"
+        try:  # (paused with the power limits: put them back, so the car isn't left at 0)
+            await asyncio.wait_for(manager.release(dict(link.settings), settings.data), 5)
+        except Exception:
+            logger.warning("Couldn't put the charger's power limits back while stopping", exc_info=True)
         stats.save()
         soc_history.save()
         try:

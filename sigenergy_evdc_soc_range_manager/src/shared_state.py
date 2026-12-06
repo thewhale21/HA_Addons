@@ -19,6 +19,8 @@ class SharedState:
     soc_before_plug_in: bool = False  # the SoC shown is from before the car was plugged in
     active_since: Optional[str] = None
     presses_today: int = 0
+    paused: bool = False  # paused with the power limits (Settings › Timing and levels)
+    pause_failed: Optional[str] = None  # ...and why that didn't work, if it didn't (Stop is pressed instead)
     last_action: Optional[dict] = None
     log: list = field(default_factory=list)  # recent starts and stops, newest first
     energy: dict = field(default_factory=dict)  # kWh above the low limit, kWh between the limits, %
@@ -36,7 +38,7 @@ class SharedState:
         self.timers = {k: inputs.pop(k, None) for k in ("inactive_for", "export_held_s")}
         self.inputs = inputs
         for key in ("status", "reason", "rule", "soc_at", "soc_before_plug_in", "active_since", "presses_today",
-                    "last_action", "log", "energy", "rates", "flow", "readings"):
+                    "paused", "pause_failed", "last_action", "log", "energy", "rates", "flow", "readings"):
             setattr(self, key, snap.get(key))
         self.observe_only = observe_only
 

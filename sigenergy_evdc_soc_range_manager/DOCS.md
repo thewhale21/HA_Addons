@@ -53,6 +53,20 @@ status shows "Reconnecting car in … s" if it will start again once the wait
 is over. It also never presses the same button again within a minute (the other
 button goes straight away, e.g. Stop at the low limit just after a Start).
 
+**Pause with the power limits** (Settings › Timing and levels, off by
+default): instead of pressing Stop, it sets the charger's charging and
+discharging power limits (`number.sigen_inverter_dc_charger_max_charging_power_limit`
+and `..._max_discharging_power_limit`, picked on the Settings tab) to 0 kW,
+and to resume it puts them back to the car's top rate (Battery rates), so
+there's no restart wait and no reconnecting: it resumes as soon as it's
+wanted (after the minute between presses). The history shows "Paused" and
+"Resumed". If the car's unplugged or the charger stops while it's paused,
+the limits go back at once and the restart wait applies as before; they also
+go back when the add-on stops. If the car keeps charging or discharging (over
+0.3 kW) for the **pause check** time (60 s) with its limits at 0, it presses
+Stop instead, tells you, and uses Stop until the add-on restarts. Watch only
+doesn't touch the limits.
+
 It looks whenever one of your entities changes, and every few seconds anyway.
 
 ### Compared with the "V2X SOC Range Manager" automation
@@ -198,6 +212,8 @@ maximum rate, today's kWh in and out, and the car's capacity and health. **Start
 | Charging above the high limit | 60 s | Charging at or above the high limit this long: stopped |
 | House retry wait | 1800 s | After that, the longest before it's started for the house above the high limit again (sooner once the house stops needing power and needs it again) |
 | Between button presses | 60 s | At least this long before pressing the same button again |
+| Pause with the power limits | off | Stop by setting the charger's power limits to 0, resume by putting them back to the car's top rate (see above) |
+| Pause check | 60 s | Paused but still charging or discharging this long: Stop is pressed instead |
 | The car can charge the home battery | on | Off: the charger is stopped when the car's power goes into the home battery (see above) |
 | The home battery can charge the car | on | Off: the charger is stopped when the home battery's power goes into the car |
 | Counts from / For | 0.3 kW, 60 s | One charging the other faster than this, for this long, when that's turned off |

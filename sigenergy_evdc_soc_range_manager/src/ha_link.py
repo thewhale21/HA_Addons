@@ -45,6 +45,8 @@ ENTITY_KEYS = {
     "vehicle_soc": ("sensor", "input_number", "number"),
     "start_button": ("button", "input_button"),
     "stop_button": ("button", "input_button"),
+    "charge_limit": ("number", "input_number"),  # (Pause with the power limits)
+    "discharge_limit": ("number", "input_number"),
     "battery_power": ("sensor",),
     "grid_power": ("sensor",),
     "export_power": ("sensor",),
@@ -121,6 +123,8 @@ DEFAULT_ENTITIES = {
     "vehicle_soc": "sensor.sigen_inverter_dc_charger_vehicle_soc",
     "start_button": "button.sigen_inverter_dc_charger_start_charging",
     "stop_button": "button.sigen_inverter_dc_charger_stop_charging",
+    "charge_limit": "number.sigen_inverter_dc_charger_max_charging_power_limit",
+    "discharge_limit": "number.sigen_inverter_dc_charger_max_discharging_power_limit",
     "battery_power": "sensor.sigen_plant_battery_power",
     "grid_power": "sensor.sigen_plant_grid_active_power",
     "export_power": "sensor.sigen_plant_grid_export_power",
