@@ -851,40 +851,7 @@ def test_the_house_can_show_its_whole_use_with_devices(tmp_path):
     assert f["house_kw"] == 10 and f["home_kw"] is None and f["devices"][0]["kw"] == 7
 
 
-# --- car and home battery (Settings) ------------------------------------------------------
-
-
-def test_car_charging_the_home_battery_is_stopped_only_when_turned_off():
-    running = dict(active=True, discharging=True, running_state="Discharging", inactive_for=None,
-                   car_to_battery_kw=3.0, car_to_battery_for=90)
-    assert decide(replace(BASE, **running)).action is None  # on by default: left alone
-    off = {"car_to_battery": False}
-    stop = decide(replace(BASE, **running), off)
-    assert stop.action == "stop" and stop.rule == "no_car_to_battery" and "3.0 kW" in stop.reason
-    assert decide(replace(BASE, **{**running, "car_to_battery_for": 30}), off).action is None  # under a minute
-    # Afterwards: not started for the house or for being in range during the house retry wait...
-    after = dict(transfer_stopped="no_car_to_battery", transfer_stopped_ago=300)
-    held = decide(replace(BASE, **after), off)
-    assert held.action is None and held.rule == "transfer_wait" and "25 min" in held.reason
-    assert decide(replace(BASE, grid_kw=0.5, **after), off).rule == "transfer_wait"
-    # ...but spare power still starts it; and turning the setting back on ends the wait
-    assert decide(replace(BASE, export_kw=2.0, **after), off).rule == "charge_opportunity"
-    assert decide(replace(BASE, **after)).rule == "in_range"
-    assert decide(replace(BASE, transfer_stopped="no_car_to_battery", transfer_stopped_ago=1800), off).rule == "in_range"
-
-
-def test_home_battery_charging_the_car_is_stopped_only_when_turned_off():
-    running = dict(active=True, discharging=False, running_state="Charging", inactive_for=None,
-                   battery_kw=-4.0, battery_to_car_kw=3.5, battery_to_car_for=61)
-    assert decide(replace(BASE, **running)).rule == "running"
-    stop = decide(replace(BASE, **running), {"battery_to_car": False})
-    assert stop.action == "stop" and stop.rule == "no_battery_to_car"
-    # The other switch doesn't stop it
-    assert decide(replace(BASE, **running), {"car_to_battery": False}).action is None
-    # Held off from starting for the house (the home battery discharging) afterwards
-    held = decide(replace(BASE, battery_kw=-4.0, transfer_stopped="no_battery_to_car", transfer_stopped_ago=60),
-                  {"battery_to_car": False})
-    assert held.action is None and held.rule == "transfer_wait" and "home battery was charging the car" in held.reason
+# --- helpers for the pause tests below ----------------------------------------------------
 
 
 def _flow_states(running, car_kw, battery, grid="0", pv="0", home="1", soc="60"):
@@ -893,42 +860,6 @@ def _flow_states(running, car_kw, battery, grid="0", pv="0", home="1", soc="60")
     st["sensor.sigen_plant_pv_power"] = {"state": pv, "attributes": {"unit_of_measurement": "kW"}}
     st["sensor.sigen_plant_consumed_power"] = {"state": home, "attributes": {"unit_of_measurement": "kW"}}
     return st
-
-
-def test_manager_measures_the_transfers_and_stops_then_holds_off(tmp_path):
-    p = Presses()
-    m = Manager(str(tmp_path), press=p.press)
-    ent = _entities()
-    # The car discharging 4 kW, the house using 1 kW, the home battery charging 3 kW: car -> battery
-    c2b = _flow_states("Discharging", "4", battery="3")
-    st = _settings(car_to_battery=False)
-    _run(m.step(c2b, ent, st, now=1000.0))
-    assert m.inputs.car_to_battery_kw == 3.0 and m.inputs.battery_to_car_kw == 0.0
-    early = _run(m.step(c2b, ent, st, now=1030.0))
-    assert early.action is None and p.pressed == []
-    stopped = _run(m.step(c2b, ent, st, now=1070.0))
-    assert stopped.rule == "no_car_to_battery" and p.pressed == ["button.sigen_inverter_dc_charger_stop_charging"]
-    # Stopped and rested, house quiet: it's not started again in range during the hold
-    idle = _states(lc=1070.0)
-    later = _run(m.step(idle, ent, st, now=1500.0))
-    assert later.rule == "transfer_wait" and len(p.pressed) == 1
-    # The home battery charging the car: measured too (the house's 1 kW comes off first)
-    m2 = Manager(str(tmp_path / "b"), press=p.press)
-    _run(m2.step(_flow_states("Charging", "3", battery="-4"), ent, _settings(), now=1000.0))
-    assert m2.inputs.battery_to_car_kw == 3.0 and m2.inputs.car_to_battery_kw == 0.0
-    # Solar covering it: nothing from the battery
-    _run(m2.step(_flow_states("Charging", "3", battery="0", pv="4"), ent, _settings(), now=1010.0))
-    assert m2.inputs.battery_to_car_kw == 0.0
-
-
-def test_car_and_home_battery_settings_are_checked():
-    s = AppSettings()
-    assert s.data["car_to_battery"] is True and s.data["battery_to_car"] is True
-    assert s.update({"battery_to_car": False})["battery_to_car"] is False
-    with pytest.raises(ValueError):
-        s.update({"car_to_battery": "no"})
-    with pytest.raises(ValueError):
-        s.update({"transfer_kw": 50})
 
 
 # --- pause with the power limits (Settings) -----------------------------------------------

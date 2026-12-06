@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.57.0 — Car and home battery switches removed
+
+- **Change:** Settings › Car and home battery is gone, with its two switches ("The car can
+  charge the home battery", "The home battery can charge the car") and their levels. The add-on
+  can only stop the charger, so stopping the car filling the home battery also stopped it
+  supplying the house. Sigenergy decides again, as before 0.53.0. Saved values for them are
+  ignored; older history entries still read as before.
+
 ## 0.56.0 — Changing a schedule entry's kind
 
 - **Fix:** changing a schedule entry from charge only (or discharge only) to a limit, e.g. keep

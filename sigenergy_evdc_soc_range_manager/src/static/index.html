@@ -718,19 +718,6 @@
         <div id="s-tuning"></div>
       </div>
       <div class="card">
-        <h2>Car and home battery</h2>
-        <div class="note" style="margin:0">Sigenergy fills whichever battery has the higher priority from the other one, so the car can end up charging the home battery, or the home battery the car. Turn either off to stop it: once it's happened for a minute the charger is stopped, and it isn't started again for the house, or for being between the limits, for the house retry wait (Timing and levels). Spare power can still start it.</div>
-        <div class="row">
-          <div class="grow">The car can charge the home battery<div class="note" style="margin:0">Off: the charger is stopped when the car's power goes into the home battery.</div></div>
-          <label class="switch"><input type="checkbox" id="s-c2b" aria-label="The car can charge the home battery"><span></span></label>
-        </div>
-        <div class="row">
-          <div class="grow">The home battery can charge the car<div class="note" style="margin:0">Off: the charger is stopped when the home battery's power goes into the car.</div></div>
-          <label class="switch"><input type="checkbox" id="s-b2c" aria-label="The home battery can charge the car"><span></span></label>
-        </div>
-        <div id="s-transfer"></div>
-      </div>
-      <div class="card">
         <h2>Watch only and notifications</h2>
         <div class="row" style="margin-top:0">
           <div class="grow">Watch only<div class="note" style="margin:0">Decides and logs what it would do, but doesn't press the charger's buttons. Handy while you check it against your automation (turn that off first when this is live).</div></div>
@@ -1072,6 +1059,7 @@ const RULES = {
   charge_only: 'Discharging while charge only', discharge_only: 'Charging while discharge only',
   discharge_only_idle: 'Not discharging while discharge only',
   pause_failed: 'Pausing with the power limits didn\'t stop it', pause_ended: 'The pause couldn\'t go on',
+  // (from 0.53.0 to 0.56.0, when the car and home battery switches could stop it: in older history)
   no_car_to_battery: 'The car was charging the home battery', no_battery_to_car: 'The home battery was charging the car',
   dropout: 'Stopped discharging by itself', schedule: 'Schedule', alarm: 'Charger',
   elsewhere_start: 'Started by something else', elsewhere_stop: 'Stopped by something else',
@@ -2297,10 +2285,6 @@ const TUNING = [
   ['pause_check_s', 'Pause check', 's', 'Paused with the power limits, but still charging or discharging this long: Stop is pressed instead.'],
   ['press_gap_s', 'Between button presses', 's', 'At least this long before pressing the same button again, so the charger has time to respond. The other button isn\'t held up.'],
 ];
-const TRANSFER = [
-  ['transfer_kw', 'Counts from', 'kW', 'One charging the other faster than this…'],
-  ['transfer_s', 'For', 's', '…for this long: the charger is stopped (when that\'s turned off).'],
-];
 const RATES = [
   ['rate_kw', 'Rate', 'kW', 'The plant\'s rate with the car in V2X or Solar Surplus mode.'],
   ['rate_full_kw', 'Top rate', 'kW', 'When the home battery is nearly full, and in Fast Charging.'],
@@ -2336,10 +2320,7 @@ async function refreshAppSettings() {
   $('s-lists').innerHTML = LISTS.map(([key, label, note]) => `<div class="row"><div class="grow">${esc(label)}<div class="note" style="margin:0">${esc(note)}</div></div></div>
     <div class="row" style="margin-top:6px"><input type="text" data-setting="${key}" value="${esc((appSettings[key] || []).join(', '))}" aria-label="${esc(label)}"></div>`).join('');
   $('s-observe').checked = !!appSettings.observe_only;
-  $('s-c2b').checked = appSettings.car_to_battery !== false;
   $('s-pause').checked = !!appSettings.pause_with_limits;
-  $('s-b2c').checked = appSettings.battery_to_car !== false;
-  $('s-transfer').innerHTML = numberRows(TRANSFER);
   if (document.activeElement !== $('s-dropout')) $('s-dropout').value = appSettings.dropout_alert ?? 0;
   if (document.activeElement !== $('s-notify')) $('s-notify').value = appSettings.notify_service || '';
   $('s-notify-level').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.l === (appSettings.notify_level || 'info')));
@@ -2367,10 +2348,6 @@ $('s-observe').addEventListener('change', (ev) => saveSetting({observe_only: ev.
 $('s-flip').addEventListener('change', (ev) => saveSetting({flip_inverter_power: ev.target.checked}));
 $('s-pause').addEventListener('change', (ev) => saveSetting({pause_with_limits: ev.target.checked},
   ev.target.checked ? 'Pauses with the power limits instead of pressing Stop' : 'Presses Stop again'));
-$('s-c2b').addEventListener('change', (ev) => saveSetting({car_to_battery: ev.target.checked},
-  ev.target.checked ? 'The car can charge the home battery' : 'The car won\'t charge the home battery'));
-$('s-b2c').addEventListener('change', (ev) => saveSetting({battery_to_car: ev.target.checked},
-  ev.target.checked ? 'The home battery can charge the car' : 'The home battery won\'t charge the car'));
 $('s-notify').addEventListener('change', (ev) => saveSetting({notify_service: ev.target.value.trim()}));
 $('s-notify-level').addEventListener('click', (ev) => {
   const l = ev.target.dataset.l; if (!l || l === (appSettings.notify_level || 'info')) return;
@@ -2740,7 +2717,6 @@ function setupRows() {
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
     {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},
     {t: 'Timing and levels', id: 'timing', icon: 'clock', sum: () => (chk('s-pause') ? 'Pauses with the power limits · ' : '') + fieldsLine('s-tuning', 3)},
-    {t: 'Car and home battery', id: 'transfer', icon: 'battery', sum: () => esc(`Car → home battery ${chk('s-c2b') ? 'on' : 'off'} · home battery → car ${chk('s-b2c') ? 'on' : 'off'}`)},
     {t: 'Watch only and notifications', id: 'watch', icon: 'bell', sum: () => (chk('s-observe') ? '<span class="chip warn">Watch only</span>' : '')
       + esc((val('s-notify') && ((appSettings || {}).notify_level || 'info') !== 'none' ? `Notifies ${val('s-notify')} (${{info: 'everything', warning: 'warnings and errors', error: 'errors only'}[(appSettings || {}).notify_level || 'info']})` : 'No notifications') + (Number(val('s-dropout')) ? ` · alert after ${val("s-dropout")} dropouts a day` : ''))},
     {t: 'Battery rates', id: 'rates', icon: 'battery', sum: () => fieldsLine('s-rates', 3)},
