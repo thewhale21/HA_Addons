@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.53.0 — Car and home battery
+
+- **Feature:** Settings › **Car and home battery**: "The car can charge the home battery" and
+  "The home battery can charge the car", both on by default (as before). Sigenergy fills the
+  higher-priority battery from the other one; with one turned off, once it's happened for a
+  minute (over 0.3 kW, from the power flow, the house's own use first) the charger is stopped,
+  and it isn't started for the house or for being between the limits for the house retry wait
+  (spare power can still start it). Shown in the history as its own reason.
+
 ## 0.52.0 — A garland and a wreath for Christmas
 
 - **Change:** at Christmas the cards have a fir garland with coloured lights along the top edge

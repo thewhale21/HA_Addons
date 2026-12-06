@@ -17,7 +17,7 @@ from collections import deque
 from dataclasses import replace
 from typing import Awaitable, Callable, Optional
 
-from src.controller import CHARGE_STOP_RULES, RULES, Decision, Inputs, bound_limits, decide, house_needs_power, soc_place
+from src.controller import CHARGE_STOP_RULES, RULES, TRANSFER_STOP_RULES, Decision, Inputs, bound_limits, decide, house_needs_power, soc_place
 from src.flow import flows, house_load
 from src.rates import battery_rates
 from src.schedule import describe, only_of
@@ -187,6 +187,10 @@ class Manager:
         self.export_since: Optional[float] = None
         self.charging_since: Optional[float] = None  # the charger has been charging since then
         self.charge_stopped_at: Optional[float] = None  # stopped for charging above the high limit then
+        # Car and home battery (Settings): one charging the other since then, and the last stop for it
+        self.car_to_battery_since: Optional[float] = None
+        self.battery_to_car_since: Optional[float] = None
+        self.transfer_stop: Optional[tuple] = None  # (rule, when)
         self.unanswered = 0  # presses of the same button in a row that the charger didn't respond to
         self.last_press_at: Optional[float] = None
         self.last_press: Optional[dict] = None  # its log entry: what was pressed, and whether it worked
@@ -363,7 +367,33 @@ class Manager:
                 self.readings[key] = power_kw(get(entity_key))
         self._settings = settings
         self._entities = entities  # (the power flow's entities, to open each reading's)
+        self._transfers(now, settings, plugged)
         return self.inputs
+
+    def _transfers(self, now: float, settings: dict, plugged: bool) -> None:
+        """The car charging the home battery, or the home battery the car, from the power flow
+        (Settings › Car and home battery), and how long each has been going on."""
+        c2b = b2c = 0.0
+        try:
+            pf = self.power_flow()
+            lines, car, house = pf.get("lines") or {}, pf.get("car_kw") or 0.0, pf.get("house_kw") or 0.0
+            if car < 0:  # discharging: the house side's spare that goes to the home battery
+                c2b = lines.get("house_battery", 0.0)
+            elif car > 0:  # charging: what the home battery gives the house side beyond the house's use
+                b2c = min(car, max(0.0, lines.get("battery_house", 0.0) - house))
+        except Exception:
+            logger.debug("Car and home battery: no power flow", exc_info=True)
+        level = float(settings.get("transfer_kw", 0.3))
+        self.car_to_battery_since = (self.car_to_battery_since or now) if c2b > level else None
+        self.battery_to_car_since = (self.battery_to_car_since or now) if b2c > level else None
+        if not plugged:
+            self.transfer_stop = None
+        rule, at = self.transfer_stop or (None, None)
+        self.inputs = replace(
+            self.inputs, car_to_battery_kw=round(c2b, 3), battery_to_car_kw=round(b2c, 3),
+            car_to_battery_for=None if self.car_to_battery_since is None else now - self.car_to_battery_since,
+            battery_to_car_for=None if self.battery_to_car_since is None else now - self.battery_to_car_since,
+            transfer_stopped=rule, transfer_stopped_ago=None if at is None else now - at)
 
     # --- logging what it sees ------------------------------------------------------
 
@@ -500,6 +530,8 @@ class Manager:
                                       f"trying again every {wait} min until it does")
                 if rule in CHARGE_STOP_RULES:
                     self.charge_stopped_at = now
+                if rule in TRANSFER_STOP_RULES:
+                    self.transfer_stop = (rule, now)
                 logger.info("%s the charger: %s [%s]", "Started" if action == "start" else "Stopped", reason, context)
             except Exception as err:
                 entry["error"] = str(err) or type(err).__name__

@@ -32,6 +32,16 @@ over. So if your system swings between importing and exporting, each new
 spell of importing can still start the car to discharge, but one long spell
 doesn't start, charge and stop it every few minutes.
 
+Sigenergy fills whichever battery has the higher priority from the other
+one, so the car can end up charging the home battery, or the home battery
+the car. **Settings › Car and home battery** can turn either off (both are
+on by default, as before). Then, once it's happened for a minute (more than
+0.3 kW, worked out like the power flow card: the house's own use comes
+first), the charger is stopped, and it isn't started again for the house, or
+for being between the limits, for the **house retry wait** (30 minutes).
+Spare power (exporting, or a charge signal) can still start it, and turning
+the setting back on ends the wait.
+
 If the charger doesn't respond to 3 presses of the same button in a row
 (e.g. the car won't start), it's only pressed every 15 minutes until it
 does, and it's noted under **Problems** in the history.
@@ -188,6 +198,9 @@ maximum rate, today's kWh in and out, and the car's capacity and health. **Start
 | Charging above the high limit | 60 s | Charging at or above the high limit this long: stopped |
 | House retry wait | 1800 s | After that, the longest before it's started for the house above the high limit again (sooner once the house stops needing power and needs it again) |
 | Between button presses | 60 s | At least this long before pressing the same button again |
+| The car can charge the home battery | on | Off: the charger is stopped when the car's power goes into the home battery (see above) |
+| The home battery can charge the car | on | Off: the charger is stopped when the home battery's power goes into the car |
+| Counts from / For | 0.3 kW, 60 s | One charging the other faster than this, for this long, when that's turned off |
 | Watch only | off | Decide and log, but don't press anything |
 | Notify service | none | e.g. `notify.mobile_app_your_phone`, suggested from Home Assistant's notify services as you type; **Test** sends one |
 | What to send | Everything | **Everything** (each start and stop too), **Warnings and errors** (the dropout alert, charger alarms and warnings or errors in the add-on's log), **Errors only** (charger alarms and errors in the log) or **None**. Log problems a few seconds apart come in one notification, the same one at most once an hour, with anything like a password or token hidden |

@@ -22,6 +22,11 @@ high limits:
   discharges. Discharge only: only started when the house needs power, and stopped if it
   charges (for a minute) or sits doing neither while the house doesn't need power. Either
   way the limits still hold.
+- Car and home battery (Settings): Sigenergy fills the higher-priority battery from the
+  lower one, so the car can charge the home battery, or the home battery the car. Either can
+  be turned off: once it's happened for a minute the charger is stopped, and it isn't then
+  started for the house or for being between the limits for the house retry wait (spare power
+  can still start it).
 - After the charger stops, for whatever reason, it isn't started again for
   the restart wait (some cars stop discharging now and then; this stops it
   being restarted straight away, over and over).
@@ -69,6 +74,10 @@ TUNING_DEFAULTS = {
     "press_gap_s": 60,  # at least this long before pressing the same button again
     "charge_stop_s": 60,  # charging at or above the high limit this long: stopped
     "house_retry_s": 1800,  # ...and then not started for the house above the high limit for this long
+    "car_to_battery": True,  # the car may charge the home battery
+    "battery_to_car": True,  # the home battery may charge the car
+    "transfer_kw": 0.3,  # one charging the other faster than this...
+    "transfer_s": 60,  # ...for this long (when turned off): stopped
 }
 
 
@@ -94,6 +103,12 @@ class Inputs:
     charging_for: Optional[float] = None  # seconds it's been charging (None: not charging)
     charge_stopped_ago: Optional[float] = None  # seconds since it was stopped for charging above the high limit
     only: Optional[str] = None  # "charge" or "discharge": the schedule lets it work this way only (None: both)
+    car_to_battery_kw: float = 0.0  # the car charging the home battery now (from the power flow)
+    battery_to_car_kw: float = 0.0  # the home battery charging the car now
+    car_to_battery_for: Optional[float] = None  # seconds it's been doing that (over transfer_kw)
+    battery_to_car_for: Optional[float] = None
+    transfer_stopped: Optional[str] = None  # stopped for one of TRANSFER_STOP_RULES...
+    transfer_stopped_ago: Optional[float] = None  # ...this many seconds ago
 
 
 @dataclass
@@ -114,7 +129,12 @@ RULES = {
     "charge_only": "Stop: discharging while it's charge only",
     "discharge_only": "Stop: charging while it's discharge only",
     "discharge_only_idle": "Stop: not discharging while it's discharge only",
+    "no_car_to_battery": "Stop: the car was charging the home battery",
+    "no_battery_to_car": "Stop: the home battery was charging the car",
 }
+# (stopping for these holds off starting for the house or for being between the limits for the
+# house retry wait, while that setting stays off)
+TRANSFER_STOP_RULES = {"no_car_to_battery": "car_to_battery", "no_battery_to_car": "battery_to_car"}
 
 # (stopping for these means it charged when started for the house: not started for it again
 # until the house stops needing power and needs it again, or the house retry wait is over)
@@ -207,8 +227,21 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
         return Decision("stop", "discharge_only_idle", "Stopping",
                         f"It's discharge only for now, and the house doesn't need the car's power (at {_pct(soc)}).")
 
+    # Car and home battery (Settings): one filling the other, when that's turned off
+    hold_s = float(t["transfer_s"])
+    if not t["car_to_battery"] and i.active and i.discharging and (i.car_to_battery_for or 0) >= hold_s:
+        return Decision("stop", "no_car_to_battery", "Stopping",
+                        f"The car was charging the home battery ({_kw(i.car_to_battery_kw)}), and that's turned off "
+                        f"in Settings (the car is at {_pct(soc)}).")
+    if not t["battery_to_car"] and charging and (i.battery_to_car_for or 0) >= hold_s:
+        return Decision("stop", "no_battery_to_car", "Stopping",
+                        f"The home battery was charging the car ({_kw(i.battery_to_car_kw)}), and that's turned off "
+                        f"in Settings (the car is at {_pct(soc)}).")
+    transfer_wait = (i.transfer_stopped in TRANSFER_STOP_RULES and not t[TRANSFER_STOP_RULES[i.transfer_stopped]]
+                     and i.transfer_stopped_ago is not None and i.transfer_stopped_ago < float(t["house_retry_s"]))
+
     # 1. The house needs power and the car has some to spare: start, so it can discharge
-    if house_needs and rested and soc > low + margin and not retry_wait and only != "charge":
+    if house_needs and rested and soc > low + margin and not retry_wait and not transfer_wait and only != "charge":
         return Decision("start", "house_needs_power", "Starting",
                         f"The house needs power ({house_need(i, t) or 'the home battery or the grid'}) and the car "
                         f"is at {_pct(soc)}, {soc_place(soc, high, low)}: started so the car can discharge to the "
@@ -234,7 +267,7 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
         return Decision("stop", "low_limit", "Stopping",
                         f"The car is at {_pct(soc)}, at or below the low limit ({_pct(low)}), and was discharging.")
     # 5. Within the limits: keep it running
-    if low + margin < soc < high - margin and rested and not only:
+    if low + margin < soc < high - margin and rested and not only and not transfer_wait:
         return Decision("start", "in_range", "Starting",
                         f"The car is at {_pct(soc)}, between the limits ({_pct(low)}–{_pct(high)}).")
 
@@ -252,6 +285,13 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
             return Decision(None, "restart_wait", f"Reconnecting car in {left} s",
                             f"The charger stopped {round(i.inactive_for)} s ago; it starts again in {left} s: "
                             f"{after.reason[0].lower()}{after.reason[1:]}")
+    if transfer_wait:
+        left = max(1, round((float(t["house_retry_s"]) - i.transfer_stopped_ago) / 60))
+        what = "the car was charging the home battery" if i.transfer_stopped == "no_car_to_battery" \
+            else "the home battery was charging the car"
+        return Decision(None, "transfer_wait", "Waiting",
+                        f"The car is at {_pct(soc)}. It was stopped because {what} (turned off in Settings): it's "
+                        f"started again in {left} min, or sooner when there's spare power to charge from.")
     if only == "charge":
         return Decision(None, "charge_only_wait", "Charge only",
                         f"The car is at {_pct(soc)}. It's charge only for now: it starts when there's spare power "
