@@ -1594,7 +1594,12 @@ $('w-grid').addEventListener('click', (ev) => {
   if (t.id === 'w-del') { saveEditor(true); return; }
   if (t.id === 'w-skip') { skipOccurrence(ed.id, ed.occ, t.dataset.skip === '1'); return; }
   if (ed && t.dataset.rep) { ed.form.kind = t.dataset.rep; drawEditor(); return; }
-  if (ed && t.dataset.sets) { ed.form.sets = t.dataset.sets; drawEditor(); return; }
+  if (ed && t.dataset.sets) {
+    // (a different kind picked: the entry's old charge or discharge only goes, so it's just the new kind;
+    // kept only while an older entry with both a limit and a one way keeps its kind)
+    if (t.dataset.sets !== ed.form.sets) ed.form.only = null;
+    ed.form.sets = t.dataset.sets; drawEditor(); return;
+  }
   if (ed && t.dataset.day && t.closest('#w-pop')) {
     const d = t.dataset.day;
     ed.form.days = ed.form.days.includes(d) ? ed.form.days.filter((x) => x !== d) : [...ed.form.days, d];

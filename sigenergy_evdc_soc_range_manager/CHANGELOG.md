@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.56.0 — Changing a schedule entry's kind
+
+- **Fix:** changing a schedule entry from charge only (or discharge only) to a limit, e.g. keep
+  at least, kept the charge only as well, so it was both. Picking a different kind in the editor
+  now drops the old one. (An older entry with both a limit and a one way still keeps its one way
+  when only its limit is changed.)
+
 ## 0.55.0 — Pause fixes
 
 - **Fix:** a pause now ends, with the power limits put back, when the charger's V2X mode is
