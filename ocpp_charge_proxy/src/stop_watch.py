@@ -73,6 +73,7 @@ class StopWatch:
         jsonfile.load(self._path, "supplier stops", use, backup=False)
         self._plan_sig: Optional[tuple] = None
         self._watch: Optional[dict] = None  # the mid-plan stop being watched
+        self.nudge_info: Callable[[], Optional[dict]] = lambda: None  # (src/ready_nudge.py, set by __main__)
 
     # --- what's known now ---------------------------------------------------
 
@@ -196,11 +197,17 @@ class StopWatch:
         self._watch = None
         self._save()
 
+    def note(self, followup: dict) -> None:
+        """Something done after the latest stop (the ready time moved and put back, src/ready_nudge.py)."""
+        if self.stops:
+            self.stops[-1].setdefault("followups", []).append(followup)
+            self._save()
+
     # --- kept -------------------------------------------------------------------
 
     def info(self) -> dict:
         """For the diagnostics bundle."""
-        return {"stops": self.stops, "plan_changes": self.plan_changes,
+        return {"stops": self.stops, "plan_changes": self.plan_changes, "ready_moved": self.nudge_info(),
                 "watching": None if self._watch is None else {"since": _iso(self._watch["at"]),
                                                               "plan_until": _iso(self._watch["until"])}}
 

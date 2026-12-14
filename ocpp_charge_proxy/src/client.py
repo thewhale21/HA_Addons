@@ -232,10 +232,6 @@ class ChargePoint(BaseChargePoint):
         # connection password from it (set by __main__: src/auth_key.py)
         self.news = SupplierNews(persistence)
         self.on_auth_key = None
-        # Settings › Charger: after your supplier stops a session with the car still plugged in,
-        # stay at Finishing (as a charger does, until the cable's pulled or a new session starts)
-        # rather than going straight back to Preparing (which says the driver started again)
-        self.stay_finishing = lambda: True
         # Supplier stops (src/stop_watch.py, set by __main__): told of each RemoteStop and RemoteStart
         self.on_supplier_stop = None
         self.on_supplier_start = None
@@ -1762,13 +1758,9 @@ class ChargePoint(BaseChargePoint):
                 self.on_supplier_stop({"started": started, "energy_kwh": round(energy, 3)})
             except Exception:
                 logger.debug("Supplier stops: not recorded", exc_info=True)
-        if self.stay_finishing():
-            # As a charger does: Finishing (already sent before StopTransaction) until the cable's
-            # pulled (Available) or a new session starts (a RemoteStart, or plugged in again)
-            logger.info("Supplier stopped the session: staying at Finishing, the car still plugged in")
-            asyncio.create_task(self._do_stop_transaction(final_state=ChargePointStatus.finishing))
-        else:
-            asyncio.create_task(self._do_stop_transaction(announce=True))
+        # Back to Preparing with the car still plugged in (staying at Finishing, as a charger does,
+        # was tried in 2.12x and didn't help its supplier start the next part of its plan)
+        asyncio.create_task(self._do_stop_transaction(announce=True))
         return call_result.RemoteStopTransactionPayload(
             status=RemoteStartStopStatus.accepted
         )

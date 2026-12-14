@@ -1185,10 +1185,10 @@
         <div class="note" style="margin:0">Nothing plugs in or unplugs by itself, and your supplier's ready time isn't changed: the schedule, the automatic schedule, saving sessions and the rest are still planned and shown, so you can see what it would do. <details class="more"><summary>More</summary><div>The schedule's plug-ins and unplugs, off-peak times, auto re-plug, auto plug-in and the car plugged in sensor are logged ("Read only: would plug in now…") instead of done. What you do by hand still works: Plug in / Unplug on this page, the Plugged In helper in Home Assistant, and Charge now. Your supplier can still start and stop a session while it's plugged in. The next slot sensors (for Predbat) keep the values they had when it was turned on, and follow the schedule again when it's turned off.</div></details></div>
       </div>
       <div class="card">
-        <h2>Stay at Finishing after a stop<span class="spacer"></span>
-          <label class="switch"><input type="checkbox" id="sf-on" aria-label="Stay at Finishing after a stop"><span></span></label>
+        <h2>Move the ready time after a stop<span class="spacer"></span>
+          <label class="switch"><input type="checkbox" id="rn-on" aria-label="Move the ready time after a stop"><span></span></label>
         </h2>
-        <div class="note" style="margin:0">When your supplier stops a session and the car's still plugged in, the charger stays at Finishing, as a real charger does, until it's unplugged or your supplier starts a new session. Off: it goes straight back to Preparing, which tells your supplier you've started again (as plugging back in does). <details class="more"><summary>More</summary><div>Your supplier can start a new session while it's at Finishing (it goes to Preparing, then Charging). The schedule's next plug-in, Plug in on this page and auto re-plug take it back to Preparing too. Try it off if your supplier doesn't start its next slot while the car stays plugged in.</div></details></div>
+        <div class="note" style="margin:0">When your supplier stops a session with its own plan still charging, its ready time is moved 30 minutes later (11:30 to 12:00) so it plans again, and put back once its plan has changed. <details class="more"><summary>More</summary><div>Put back once its plan changes (kept at least 5 minutes, so it sees the change), after 30 minutes anyway, or straight away if the car's unplugged. Only when the ready time is within the next 3 hours, and to a time your supplier accepts; not in read only mode. If the ready time's changed some other way meanwhile (its app, the schedule), it's left as it is. Each move is in the Diagnostics bundle (supplier_stops).</div></details></div>
       </div>
       <div class="card">
         <h2>Next slot sensors</h2>
@@ -2348,7 +2348,7 @@ function drawStateSub() {
     else if (d.planned && d.planned.length) text = `Next slot ${slotText(d.planned[0])}`;
     else text = `Waiting for ${esc(d.provider)} to schedule a charge`;
   } else if (s.state === 'Finishing' && s.plugged_in && (s.transaction_id === null || s.transaction_id === undefined)) {
-    // Settings › Stay at Finishing after a stop: the supplier stopped it, the car's still plugged in
+    // The supplier stopped it, the car's still plugged in (only briefly now: back to Preparing)
     const who = d && d.found ? esc(d.provider) : 'Your supplier';
     text = `${who} stopped the session; the car's still plugged in, until it's unplugged or ${d && d.found ? who : 'it'} starts a new one`
       + (d && d.found && d.current ? ` (its slot runs until ${hm(d.current.end)})` : '');
@@ -3040,7 +3040,7 @@ function drawPickers() {
   $('n-log').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.l === (sim.edit.notify_log || 'none')));
   if (document.activeElement !== $('sl-lead')) $('sl-lead').value = sim.edit.slot_lead_min ?? 5;
   $('ro-on').checked = !!sim.edit.read_only;
-  $('sf-on').checked = sim.edit.stay_finishing !== false;
+  $('rn-on').checked = sim.edit.nudge_ready !== false;
   $('as-on').checked = !!sim.edit.auto_sched_on;
   $('as-rates').checked = !!sim.edit.auto_show_rates;
   $('as-highs').checked = sim.edit.auto_show_highs !== false;
@@ -5482,8 +5482,8 @@ $('sup-to').addEventListener('change', (e) => saveSupplier({ready_to: e.target.v
   e.target.value ? 'Ready times saved' : 'Ready times: automatic'));
 $('ro-on').addEventListener('change', (e) => saveSensors({read_only: e.target.checked},
   e.target.checked ? 'Read only: nothing plugs in or unplugs by itself' : 'Read only off: the schedule runs again'));
-$('sf-on').addEventListener('change', (e) => saveSensors({stay_finishing: e.target.checked},
-  e.target.checked ? 'After a stop: stays at Finishing' : 'After a stop: back to Preparing'));
+$('rn-on').addEventListener('change', (e) => saveSensors({nudge_ready: e.target.checked},
+  e.target.checked ? 'After a mid-plan stop: the ready time moves 30 min later' : 'After a stop: the ready time stays as it is'));
 $('ro-off').addEventListener('click', () => saveSensors({read_only: false}, 'Read only off: the schedule runs again'));
 $('sl-lead').addEventListener('change', (e) => {
   const v = e.target.value.trim(), n = Number(v);
@@ -5734,7 +5734,7 @@ function setupRows() {
         lg.l === 'warning' && 'warnings and errors', lg.l === 'error' && 'errors'].filter(Boolean);
       return what.length ? `${what.join(', ')} · to ${esc(val('n-service') || 'nowhere yet')}` : onOff(false);
     }},
-    {t: 'Stay at Finishing', id: 'stay-finishing', icon: 'plug', sum: () => chk('sf-on') ? 'On: stays at Finishing after your supplier stops a session' : 'Off: back to Preparing after a stop'},
+    {t: 'Move the ready time after a stop', id: 'ready-nudge', icon: 'clock', sum: () => chk('rn-on') ? 'On: 30 min later after a mid-plan stop, until your supplier replans' : onOff(false)},
     {t: 'Read only', id: 'read-only', icon: 'lock', sum: () => chk('ro-on') ? '<span class="chip warn">On</span>nothing plugs in by itself' : onOff(false)},
     {t: 'Next slot sensors', id: 'slot-sensors', icon: 'next', sum: () => `Move on ${esc(val('sl-lead') || 0)} min before each slot`},
   ], setbar);

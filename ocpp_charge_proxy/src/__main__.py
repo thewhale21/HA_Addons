@@ -28,6 +28,7 @@ from src.ha_link import HaLink
 from src import auto_schedule, log_filters, log_notify, migrate, schedule_notify, suppliers
 from src.persistence import Persistence
 from src.shared_state import SharedState
+from src.ready_nudge import ReadyNudge
 from src.stop_watch import StopWatch
 
 logger = logging.getLogger("ocpp_charge_proxy")
@@ -306,15 +307,40 @@ async def run() -> None:
                              "ready_time": automation.ready_status},
                 "supplier": ha_link.dispatch_slots()}
     stop_watch = StopWatch(data_dir, snapshot=stop_snapshot)
-    cp.on_supplier_stop = stop_watch.supplier_stopped
+    # Settings › Move the ready time after a stop (src/ready_nudge.py): after a mid-plan stop, the
+    # supplier's ready time 30 min later until its plan changes
+    nudge = ReadyNudge(
+        data_dir, set_ready=ready_time_guarded, current=ha_link.ready_time_value,
+        plan_sig=lambda: [(s.get("start"), s.get("end"), s.get("source"))
+                          for s in (ha_link.dispatch_slots().get("slots") or [])],
+        plugged=lambda: bool(shared_state.plugged_in),
+        enabled=lambda: bool(ha_link.settings.get("nudge_ready", True)),
+        note=stop_watch.note)
+    stop_watch.nudge_info = nudge.info
+
+    def supplier_stopped(session: dict) -> dict:
+        ev = stop_watch.supplier_stopped(session)
+        if ev.get("kind") == "mid-plan":
+            asyncio.get_running_loop().create_task(nudge.stopped())
+        return ev
+    cp.on_supplier_stop = supplier_stopped
     cp.on_supplier_start = stop_watch.supplier_started
+
+    def supplier_plan() -> dict:
+        """For the schedule's plan check: while the ready time's moved, the one it was."""
+        plan = ha_link.supplier_plan()
+        if plan.get("found") and nudge.active:
+            plan = {**plan, "supplier_ready": nudge.shown_ready(plan.get("supplier_ready"))}
+        return plan
 
     async def stop_watch_loop() -> None:
         while True:
             stop_watch.tick()
+            try:
+                await nudge.tick()
+            except Exception:
+                logger.warning("Ready time nudge failed", exc_info=True)
             await asyncio.sleep(30)
-    # Settings › After your supplier stops a session: Finishing (as a charger), or back to Preparing
-    cp.stay_finishing = lambda: bool(ha_link.settings.get("stay_finishing", True))
 
     def _health_info() -> dict:
         info = health.snapshot()
@@ -752,7 +778,7 @@ async def run() -> None:
                                             scheduled=ha_link.scheduled,
                                             slot_now=ha_link.slot_now,
                                             set_ready_time=ready_time_guarded,
-                                            supplier_plan=ha_link.supplier_plan)),
+                                            supplier_plan=supplier_plan)),
         asyncio.create_task(ha_link.run()),
         asyncio.create_task(cp.message_log.save_loop()),
         asyncio.create_task(stop_watch_loop()),

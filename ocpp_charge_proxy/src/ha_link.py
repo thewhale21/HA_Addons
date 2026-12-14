@@ -134,8 +134,8 @@ def validate_settings(raw: dict, current: Optional[dict] = None) -> dict:
         out["slot_lead_min"] = int(lead)
     if "read_only" in raw:  # Settings › Read only: nothing plugs in or unplugs by itself
         out["read_only"] = bool(raw["read_only"])
-    if "stay_finishing" in raw:  # Settings › After your supplier stops a session: stay at Finishing
-        out["stay_finishing"] = bool(raw["stay_finishing"])
+    if "nudge_ready" in raw:  # Settings › Move the ready time after a stop (src/ready_nudge.py)
+        out["nudge_ready"] = bool(raw["nudge_ready"])
     # The automatic schedule (Automations tab): on, how many half hours, and the rates (empty: found automatically)
     if "auto_sched_on" in raw:
         out["auto_sched_on"] = bool(raw["auto_sched_on"])
@@ -375,7 +375,7 @@ def default_settings() -> dict:
         "notify_log": "none",  # ...and warnings ("warning": and errors) or errors in the log
         "slot_lead_min": SLOT_LEAD_MIN,
         "read_only": False,  # nothing plugs in or unplugs by itself (shown, logged, not done)
-        "stay_finishing": True,  # after your supplier stops a session, Finishing until unplugged (as a charger)
+        "nudge_ready": True,  # after a mid-plan stop, the supplier's ready time 30 min later until its plan changes
         # The automatic schedule: off; half hours of charging; rates entities ("": found automatically)
         "auto_sched_on": False, "auto_show_rates": False, "auto_show_highs": True, "auto_high_blocks": 0, "auto_charge_need_h": None, "auto_discharge_need_h": None, "auto_sched_mode": "cheapest", "auto_look_back_h": 6.0,
         "auto_future_url": FUTURE_URL,  # (empty: tomorrow's estimated as a copy of today's)
@@ -1200,6 +1200,12 @@ class HaLink:
                 "%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.dispatch_searched_at)),
             "search_every_s": DISPATCH_SEARCH_S,
         }
+
+    def ready_time_value(self) -> Optional[str]:
+        """Your supplier's ready time setting as it is now ("HH:MM"), None if there's none or it isn't known."""
+        state = (self.states.get(self.ready_entity) or {}).get("state") if self.ready_entity else None
+        s = str(state or "")[:5]
+        return s if len(s) == 5 and s[2] == ":" and s.replace(":", "").isdigit() else None
 
     def supplier_plan(self) -> dict:
         """For the plan check (src/plan_check.py): the supplier's running and

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.135.0 — The ready time moved after a mid-plan stop
+
+- **Feature:** when your supplier stops a session with its own plan still charging (as Octopus
+  has been doing just after 11:00 with an 11:30 ready time), its ready time is moved 30 minutes
+  later (to 12:00) so it plans again, and put back (to 11:30) once its plan has changed: after at
+  least 5 minutes, after 30 minutes anyway, or straight away if the car's unplugged. Left alone if
+  the ready time's been changed some other way meanwhile; not in read only mode. **Settings ›
+  Move the ready time after a stop** (on) turns it off. Each move is logged and added to the stop
+  in the diagnostics bundle.
+- **Change:** **Stay at Finishing after a stop** (2.122.0) is removed, as it didn't help: after
+  your supplier stops a session with the car still plugged in, the charger goes back to
+  `Preparing`, as it did before.
+
 ## 2.134.0 — A garland and a wreath for Christmas
 
 - **Change:** at Christmas the cards have a fir garland with coloured lights along the top edge
