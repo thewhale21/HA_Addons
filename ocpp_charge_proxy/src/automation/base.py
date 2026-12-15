@@ -24,6 +24,8 @@ class AutomationBase:
         self._now = now
         self._clock = clock
         self.schedule_enabled = False
+        # What it did and why (src/activity.py, set by __main__): (title, why, details) when it plans
+        self.on_activity: Optional[Callable[[str, str, list], None]] = None
         self.turned_on = False  # the schedule was just turned on (automation_loop takes it)
         self.turned_off = False  # ... or off, while it had the car plugged in
         self.started_now = False  # a slot you changed has started already (automation_loop plugs in for it)

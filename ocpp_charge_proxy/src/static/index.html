@@ -637,6 +637,40 @@
   .rows { padding: 0; overflow: hidden; }
   .rows > h2 { padding: 16px 16px 8px; margin: 0; }
   .rows > .rows-intro { margin: 0 16px 12px; }
+  /* What it did and why: one line per event, newest first, by day */
+  .card.act { padding: 0; overflow: hidden; }
+  .card.act > h2 { padding: 16px 16px 6px; margin: 0; }
+  .act-all { font-size: 12.5px; font-weight: 500; color: var(--link); text-decoration: none; }
+  .act-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 16px 12px; }
+  .act-chips button { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--divider);
+    background: var(--card); color: var(--text2); cursor: pointer; }
+  .act-chips button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, var(--card)); border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+    color: var(--link); font-weight: 600; }
+  .act-day { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text2);
+    padding: 10px 16px 4px; border-top: 1px solid var(--divider); }
+  .act-ev { display: grid; grid-template-columns: 44px 30px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 16px;
+    border-top: 1px solid color-mix(in srgb, var(--divider) 50%, transparent); cursor: pointer; }
+  .act-ev:hover { background: var(--hover); }
+  .act-ev.open { background: color-mix(in srgb, var(--primary) 5%, var(--card)); }
+  .act-ev .tm { font-variant-numeric: tabular-nums; color: var(--text2); font-size: 13px; padding-top: 5px; }
+  .act-ev .ic { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .act-ev .ic svg { width: 17px; height: 17px; }
+  .act-ev .ic.sup { background: var(--violet); } .act-ev .ic.add { background: #0288d1; } .act-ev .ic.warn { background: #ef8a00; }
+  .act-ev .ic.ok { background: #43a047; } .act-ev .ic.other { background: #90a4ae; }
+  .act-ev .h { font-weight: 500; } .act-ev .why { color: var(--text2); font-size: 12.8px; margin-top: 2px; }
+  .act-ev .who { font-size: 11px; color: var(--text2); white-space: nowrap; padding-top: 5px; }
+  .act-ev .tag { display: inline-block; font-size: 11px; font-weight: 600; border-radius: 6px; padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
+  .act-ev .tag.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn-t); }
+  .act-ev .tag.ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok-t); }
+  .act-det { grid-column: 3 / 5; margin-top: 6px; background: var(--card); border: 1px solid var(--divider); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; cursor: default; }
+  .act-det dl { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 3px 12px; margin: 0; }
+  .act-det dt { color: var(--text2); } .act-det dd { margin: 0; overflow-wrap: anywhere; }
+  .act-more { display: block; width: 100%; text-align: left; padding: 12px 16px; border: 0; border-top: 1px solid var(--divider); background: none;
+    color: var(--link); font: inherit; font-weight: 500; font-size: 13px; cursor: pointer; }
+  @media (max-width: 640px) {
+    .act-ev { grid-template-columns: 40px 28px minmax(0, 1fr); gap: 8px; padding: 9px 12px; } .act-ev .who { display: none; }
+    .act-det { grid-column: 1 / -1; } .act-chips { padding: 4px 12px 10px; } .card.act > h2 { padding: 14px 12px 4px; } .act-day { padding: 8px 12px 3px; }
+  }
   .rows-fold > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 12px; align-items: center;
     padding: 12px 16px; cursor: pointer; border-top: 1px solid var(--divider); color: var(--text2); font-size: 13px; }
   .rows-fold > summary::-webkit-details-marker { display: none; }
@@ -765,6 +799,12 @@
       </div></div>
     </div>
 
+    <div class="card act" id="o-act-card">
+      <h2>What it did and why<span class="spacer"></span><a href="#sessions" id="o-act-all" class="act-all">All activity ›</a></h2>
+      <div class="act-chips" id="o-act-chips"></div>
+      <div id="o-act"><div class="empty">Nothing yet</div></div>
+    </div>
+
     <div class="grid">
       <div class="card">
         <h2>Current session</h2>
@@ -812,6 +852,11 @@
       <div class="wlegend" id="s-tl-legend"></div>
       <div class="sess-list" id="s-rows" style="margin-top:14px;border-top:1px solid var(--border);padding-top:6px"></div>
       <div class="note">The last 7 days of sessions and plug-ins that never got a session are kept (today and the 6 days before), across restarts.</div>
+    </div>
+    <div class="card act" id="s-act-card">
+      <h2>All activity<span class="spacer"></span><span class="muted" style="font-size:12px;font-weight:400">What it did and why, the last 14 days</span></h2>
+      <div class="act-chips" id="s-act-chips"></div>
+      <div id="s-act"><div class="empty">Nothing yet</div></div>
     </div>
   </section>
 
@@ -5412,7 +5457,7 @@ $('d-guards').addEventListener('change', (e) => setGuards(e.target.checked, fals
 $('d-bundle').addEventListener('click', async () => {
   const btn = $('d-bundle'); btn.disabled = true;
   const parts = {state: 'state', schedule: 'automation', supplier_plan: 'smart_charging', sessions: 'sessions',
-    health: 'health', supplier_settings: 'provider', supplier_stops: 'supplier_stops', messages: 'messages', settings: 'settings',
+    health: 'health', supplier_settings: 'provider', supplier_stops: 'supplier_stops', activity: 'activity?limit=3000', messages: 'messages', settings: 'settings',
     debug: 'debug/info?lines=500'};
   const out = {generated: new Date().toISOString()};
   for (const [k, p] of Object.entries(parts)) { try { out[k] = await api(p); } catch (e) { out[k] = {error: e.message}; } }
@@ -5661,8 +5706,8 @@ function showReadOnly(on) {
 }
 function refreshTab(full) {
   if (!['automation', 'settings', 'health'].includes(activeTab)) refreshReadOnly();
-  if (activeTab === 'overview') { refreshSessionCard(); refreshHistory(full && !chart.samples.length); refreshSmart(full); refreshNext(); }
-  else if (activeTab === 'sessions') refreshSessions();
+  if (activeTab === 'overview') { refreshSessionCard(); refreshHistory(full && !chart.samples.length); refreshSmart(full); refreshNext(); refreshActivity(full); }
+  else if (activeTab === 'sessions') { refreshSessions(); refreshActivity(full); }
   else if (activeTab === 'debug') { refreshSmart(false); refreshDebug(); refreshMessages(); }  // the supplier's name; logs
   else if (activeTab === 'automation') { refreshAutomation(false); refreshSimulation(false); }
   else if (activeTab === 'settings') { refreshAutomation(false); refreshSimulation(false); refreshSmart(false); if (full) refreshAppSettings(); }
@@ -5679,6 +5724,82 @@ setInterval(() => { if (!document.hidden) refreshTab(false); }, 10000);
 // keep the chart's history filling in while on other tabs
 setInterval(() => { if (!document.hidden && activeTab !== 'overview') refreshHistory(false); }, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTab(false); });
+
+// ---------- What it did and why (src/activity.py: /api/activity) ----------
+// The Overview shows the latest few; the Sessions tab all of them (14 days). Click a line for its details.
+const act = {events: [], at: 0, filters: {o: 'all', s: 'all'}, open: new Set(), more: {o: 6, s: 60}};
+const ACT_FILTERS = [['all', 'All'], ['charging', 'Charging'], ['schedule', 'Schedule'], ['supplier', 'Your supplier'], ['problems', 'Problems']];
+// (the icons: ROW_ICON's, looked up when drawn, as it's defined further down)
+const ACT_ICON = {warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z', ok: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'};
+const actIcon = (k) => ACT_ICON[k] || ROW_ICON[k] || ROW_ICON.info;
+async function refreshActivity(force) {
+  if (!force && Date.now() - act.at < 15000) return;
+  try { act.events = (await api('activity?limit=2000')).events || []; act.at = Date.now(); } catch (e) { return; }
+  drawActivity();
+}
+function actLook(e) {
+  if (e.level === 'warn') return ['warn', 'warn'];
+  if (e.level === 'ok') return ['ok', 'ok'];
+  if (e.who === 'Your supplier') return ['sup', 'bolt'];
+  if (/^Ready time/.test(e.title)) return ['add', 'clock'];
+  if (/^(Plugged in|Unplugged)/.test(e.title)) return ['add', e.who === 'Auto re-plug' ? 'replug' : 'plug'];
+  if (/planned/.test(e.title)) return ['add', 'sched'];
+  return ['other', 'info'];
+}
+function actDay(iso) {
+  const d = new Date(iso), t = new Date(); t.setHours(0, 0, 0, 0);
+  const n = Math.round((t - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  const date = d.toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'});
+  return n === 0 ? `Today · ${date}` : n === 1 ? `Yesterday · ${date}` : date;
+}
+function actList(where) {
+  const f = act.filters[where];
+  const list = act.events.filter((e) => f === 'all' || (e.cat || []).includes(f));
+  const shown = list.slice(0, act.more[where]);
+  let day = '', html = '';
+  for (const e of shown) {
+    const dl = actDay(e.at);
+    if (where === 's' || dl !== day) { if (dl !== day) html += `<div class="act-day">${esc(dl)}</div>`; day = dl; }
+    const [cls, icon] = actLook(e), key = e.at + '|' + e.title, open = act.open.has(key);
+    const tag = e.level === 'warn' ? '<span class="tag warn">Warning</span>' : e.level === 'ok' ? '<span class="tag ok">Fixed</span>' : '';
+    const det = open && ((e.details || []).length || e.go)
+      ? `<div class="act-det"><dl>${(e.details || []).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
+        + (e.go ? fixButton({label: 'Open the setting', go: e.go}) : '') + '</div>' : '';
+    html += `<div class="act-ev${open ? ' open' : ''}" data-key="${esc(key)}"><span class="tm">${esc(hm(e.at))}</span>`
+      + `<span class="ic ${cls}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${actIcon(icon)}"/></svg></span>`
+      + `<div><div class="h">${esc(e.title)}${tag}</div>${e.why ? `<div class="why">${esc(e.why)}</div>` : ''}</div>`
+      + `<span class="who">${esc(e.who || '')}</span>${det}</div>`;
+  }
+  if (!shown.length) html = `<div class="empty" style="padding:12px 16px">${f === 'all' ? 'Nothing yet: it fills in as the add-on plugs in, your supplier charges and the schedule plans' : 'Nothing of this kind in the last 14 days'}</div>`;
+  if (list.length > shown.length) html += `<button type="button" class="act-more" data-more="${where}">${where === 'o' ? 'Show more' : `Show earlier (${list.length - shown.length} more)`}</button>`;
+  return html;
+}
+function drawActivity() {
+  for (const where of ['o', 's']) {
+    const chips = $(where + '-act-chips'), box = $(where + '-act');
+    if (!chips || !box) continue;
+    chips.innerHTML = ACT_FILTERS.map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${act.filters[where] === k}">${esc(t)}</button>`).join('');
+    box.innerHTML = actList(where);
+  }
+}
+for (const where of ['o', 's']) {
+  $(where + '-act-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-f]'); if (!b) return;
+    act.filters[where] = b.dataset.f; act.more[where] = where === 'o' ? 6 : 60; drawActivity();
+  });
+  $(where + '-act-card').addEventListener('click', (e) => {
+    if (e.target.closest('.act-det, button[data-fix]')) return;
+    const more = e.target.closest('button[data-more]');
+    if (more) { act.more[where] += where === 'o' ? 10 : 100; drawActivity(); return; }
+    const row = e.target.closest('.act-ev'); if (!row) return;
+    if (act.open.has(row.dataset.key)) act.open.delete(row.dataset.key); else act.open.add(row.dataset.key);
+    drawActivity();
+  });
+}
+$('o-act-all').addEventListener('click', (e) => {
+  e.preventDefault(); showTab('sessions');
+  setTimeout(() => $('s-act-card').scrollIntoView({block: 'start', behavior: 'smooth'}), 80);
+});
 
 // ---------- the lists of rows (Automations, Settings, Diagnostics) ----------
 // Each card becomes a row: its icon, title and a one-line summary (kept up to date), with

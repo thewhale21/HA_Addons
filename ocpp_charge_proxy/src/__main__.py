@@ -28,8 +28,9 @@ from src.ha_link import HaLink
 from src import auto_schedule, log_filters, log_notify, migrate, schedule_notify, suppliers
 from src.persistence import Persistence
 from src.shared_state import SharedState
+from src.activity import ActivityLog, LogEvents
 from src.ready_nudge import ReadyNudge
-from src.stop_watch import StopWatch
+from src.stop_watch import StopWatch, slots_text
 
 logger = logging.getLogger("ocpp_charge_proxy")
 
@@ -141,6 +142,11 @@ async def run() -> None:
     logging.getLogger().addHandler(log_notify.LogNotifyHandler(log_notifier, time.monotonic))
 
     logger.info("Starting OCPP Charge Proxy, connecting to %s", config.redacted_url)
+    # What it did and why (src/activity.py): the Overview's and Sessions tab's list; warnings too
+    activity = ActivityLog(data_dir)
+    logging.getLogger().addHandler(LogEvents(activity))
+    activity.add("Started", f"Version {os.environ.get('ADDON_VERSION') or 'dev'}: after an update, a restart "
+                 "or Home Assistant starting", cat=("other",), who="The add-on")
     # The supplier defaults, to copy your changes from (src/suppliers.py)
     if suppliers.write_example():
         logger.debug("Supplier defaults copied to %s/suppliers.example.json", os.path.dirname(suppliers.OVERRIDE_PATH))
@@ -192,12 +198,61 @@ async def run() -> None:
         logger.info("Read only: would %s now (%s), but doesn't", action, source)
         return True
 
-    async def ready_time_guarded(unplug):
-        """Your supplier's ready time: not changed in read only mode."""
+    async def ready_time_guarded(unplug, note: bool = True):
+        """Your supplier's ready time: not changed in read only mode. note: in What it did and why
+        (the ready time nudge notes its own)."""
         if ha_link.settings.get("read_only"):
             logger.info("Read only: would set the ready time to %s, but doesn't", unplug.strftime("%a %H:%M"))
             return {"unplug": unplug.isoformat(timespec="minutes"), "error": "Read only: not set", "permanent": True}
-        return await ha_link.set_ready_time(unplug)
+        out = await ha_link.set_ready_time(unplug)
+        if note and out.get("ready"):
+            activity.add(f"Ready time set to {out['ready']}",
+                         f"So {supplier_name()} plans the charge to finish by the schedule's unplug at {unplug.strftime('%H:%M')}"
+                         + ("" if unplug.date() == datetime.date.today() else f" on {unplug.strftime('%a')}") + ".",
+                         cat=("schedule", "supplier"), who="Your schedule",
+                         details=[["Entity", out.get("entity_id")]], go="settings:ready")
+        return out
+
+    def supplier_name() -> str:
+        try:
+            return ha_link.smart_charging().get("provider") or "your supplier"
+        except Exception:
+            return "your supplier"
+
+    # Who plugged in or unplugged, and why, for What it did and why
+    WHO = {"web page": "You (this page)", "Home Assistant": "You (the Plugged In helper)",
+           "charge now": "Charge now", "charge now cancelled": "Charge now", "auto re-plug": "Auto re-plug",
+           "off-peak time": "An off-peak time", "schedule off": "Your schedule", "schedule": "Your schedule"}
+
+    def note_plug(plugged: bool, source: str) -> None:
+        try:
+            now = automation._now()
+            why, title, who = "", "Plugged in" if plugged else "Unplugged", WHO.get(source) or (source[:1].upper() + source[1:])
+            if source == "schedule" and plugged:
+                last = automation.last_event(now)
+                kind = ((last or (None, {}))[1] or {}).get("source")
+                end = automation.next_unplug(now)
+                what = {"auto_schedule": "the automatic schedule's block", "charge_now": "Charge now",
+                        "auto_plug": "auto plug-in", "car_plugged": "the car plugged in sensor",
+                        "saving_session": "the charge before a saving session"}.get(kind, "your slot")
+                title = "Plugged in for " + ("the automatic schedule" if kind == "auto_schedule" else what)
+                who = "Automatic schedule" if kind == "auto_schedule" else who
+                why = (f"The start of {what}" + (f", until {end.strftime('%H:%M')}" if end else "") + ".")
+            elif source == "schedule":
+                why = f"The schedule's unplug at {now.strftime('%H:%M')}."
+            elif source == "schedule off":
+                why = "The schedule was turned off while it had the car plugged in."
+            elif source == "auto re-plug":
+                why = (f"Nothing planned by {supplier_name()} since it was plugged in: plugged back in so it "
+                       "sees a new car" if plugged else "Unplugged for a moment, to plug back in.")
+            elif source == "off-peak time":
+                why = "Not charged in an off-peak time: plugged in again when it ends."
+            elif source in ("web page", "Home Assistant"):
+                why = "By hand."
+            activity.add(title, why, cat=("charging", "schedule") if source.startswith("schedule") else ("charging",),
+                         who=who)
+        except Exception:
+            logger.debug("Activity: plug not noted", exc_info=True)
 
     async def do_plug(source: str = "web page"):
         from ocpp.v16.enums import ChargePointStatus as CPS
@@ -209,6 +264,7 @@ async def run() -> None:
         cp.state = CPS.preparing
         shared_state.state = cp.state
         cp.set_plugged_in(True, source)
+        note_plug(True, source)
         try:
             await cp.send_status()
         except Exception:
@@ -220,6 +276,7 @@ async def run() -> None:
             return
         # Unplugged straight away, so the page and Home Assistant see it
         cp.set_plugged_in(False, source)
+        note_plug(False, source)
         shared_state.state = CPS.available
         if cp._transaction_id is not None:
             # final_state, so the stop doesn't put the connector back to Preparing
@@ -279,6 +336,8 @@ async def run() -> None:
     health = Health()
     history = PowerHistory()  # the chart's last hour; older comes from HA's history
     automation = Automation(data_dir)  # the schedule and auto re-plug: Automations tab
+    automation.on_activity = lambda title, why, details: activity.add(
+        title, why, cat=("schedule",), who="Automatic schedule", details=details)
     automation.publish(shared_state)
     # Your HA sensors (power, SoC, car plugged in: Settings tab; auto
     # plug-in: Automations tab) and the add-on's own HA entities (Plugged In helper, Power, Energy,
@@ -309,13 +368,30 @@ async def run() -> None:
     stop_watch = StopWatch(data_dir, snapshot=stop_snapshot)
     # Settings › Move the ready time after a stop (src/ready_nudge.py): after a mid-plan stop, the
     # supplier's ready time 30 min later until its plan changes
+    def nudge_note(f: dict) -> None:
+        """Each step of the ready time nudge: on the stop's record, and in What it did and why."""
+        stop_watch.note(f)
+        text = str(f.get("ready_time") or "")
+        if text.startswith("moved from "):
+            a, _, b = text[len("moved from "):].partition(" to ")
+            activity.add(f"Ready time moved to {b}", f"{supplier_name()[:1].upper() + supplier_name()[1:]} stopped with its own "
+                         f"plan still charging: {b} instead of {a} makes it plan again. It's put back once its plan changes.",
+                         cat=("supplier", "schedule"), who="Ready time nudge", go="settings:ready-nudge")
+        elif text.startswith("put back to "):
+            to, _, why = text[len("put back to "):].partition(" (")
+            activity.add(f"Ready time put back to {to}", (why.rstrip(")") or "").capitalize() + ".",
+                         cat=("supplier", "schedule", "problems"), who="Ready time nudge", level="ok", go="settings:ready-nudge")
+        elif text:
+            activity.add("Ready time " + text.split(":")[0], text, cat=("supplier", "schedule"), who="Ready time nudge",
+                         go="settings:ready-nudge")
+
     nudge = ReadyNudge(
-        data_dir, set_ready=ready_time_guarded, current=ha_link.ready_time_value,
+        data_dir, set_ready=lambda unplug: ready_time_guarded(unplug, note=False), current=ha_link.ready_time_value,
         plan_sig=lambda: [(s.get("start"), s.get("end"), s.get("source"))
                           for s in (ha_link.dispatch_slots().get("slots") or [])],
         plugged=lambda: bool(shared_state.plugged_in),
         enabled=lambda: bool(ha_link.settings.get("nudge_ready", True)),
-        note=stop_watch.note)
+        note=nudge_note)
     stop_watch.nudge_info = nudge.info
 
     async def ready_again() -> dict:
@@ -329,9 +405,44 @@ async def run() -> None:
         ev = stop_watch.supplier_stopped(session)
         if ev.get("kind") == "mid-plan":
             asyncio.get_running_loop().create_task(nudge.stopped())
+        try:
+            who = supplier_name()[:1].upper() + supplier_name()[1:]
+            ses = ev.get("session") or {}
+            took = (f"{ses['minutes']:.0f} min" if isinstance(ses.get("minutes"), (int, float)) else None)
+            kwh = (f"{ses['energy_kwh']:.2f} kWh" if isinstance(ses.get("energy_kwh"), (int, float)) else None)
+            slots = (ev.get("supplier") or {}).get("slots") or []
+            details = [["Session", " · ".join(x for x in (took, kwh) if x)], ["Its plan then", slots_text(slots)]]
+            if ev.get("kind") == "mid-plan":
+                ends = [datetime.datetime.fromisoformat(str(x["end"]).replace("Z", "+00:00")) for x in slots if x.get("end")]
+                until = max(ends).astimezone().strftime("%H:%M") if ends else "later"
+                activity.add(f"{who} stopped mid-plan", f"Its own plan was still charging until {until}, and the schedule "
+                             "had the car plugged in" + (": the ready time is moved 30 min later so it plans again."
+                                                         if ha_link.settings.get("nudge_ready", True) else "."),
+                             cat=("supplier", "charging", "problems"), who="Your supplier", level="warn", details=details,
+                             go="settings:ready-nudge")
+            else:
+                activity.add(f"{who} stopped charging", ("After " + ", ".join(x for x in (took, kwh) if x) + ".") if took or kwh
+                             else "", cat=("supplier", "charging"), who="Your supplier", details=details)
+        except Exception:
+            logger.debug("Activity: stop not noted", exc_info=True)
         return ev
+
+    def supplier_started() -> None:
+        stop_watch.supplier_started()
+        try:
+            who = supplier_name()[:1].upper() + supplier_name()[1:]
+            now = datetime.datetime.now(datetime.timezone.utc)
+            at = lambda t: datetime.datetime.fromisoformat(str(t).replace("Z", "+00:00"))
+            slots = [s for s in ha_link.dispatch_slots().get("slots") or [] if s.get("start") and s.get("end")]
+            slot = next((s for s in slots if at(s["start"]) <= now < at(s["end"])), None)
+            hm = lambda t: at(t).astimezone().strftime("%H:%M")
+            why = (f"Its smart slot {hm(slot['start'])}–{hm(slot['end'])}." if slot
+                   else "Not in a slot of its plan the add-on knows of (its plan may not have updated yet, or a boost).")
+            activity.add(f"{who} started charging", why, cat=("supplier", "charging"), who="Your supplier")
+        except Exception:
+            logger.debug("Activity: start not noted", exc_info=True)
     cp.on_supplier_stop = supplier_stopped
-    cp.on_supplier_start = stop_watch.supplier_started
+    cp.on_supplier_start = supplier_started
 
     def supplier_plan() -> dict:
         """For the schedule's plan check: while the ready time's moved, the one it was."""
@@ -808,6 +919,7 @@ async def run() -> None:
         news=cp.news,
         stop_watch=stop_watch,
         on_ready_again=ready_again,
+        activity=activity,
     )
     runner = web.AppRunner(api_app)
     await runner.setup()

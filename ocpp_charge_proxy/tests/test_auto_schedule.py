@@ -1648,3 +1648,15 @@ def test_a_block_ending_at_your_unplug_has_its_own_for_when_the_schedule_is_off(
     assert a.in_charge_window() == at(9)
     a.clear_auto_schedule()
     assert [e for e in a.entries if e.get("source")] == []
+
+
+
+def test_each_plan_is_in_what_it_did_and_why():
+    """2.139.0: the automatic schedule planning again is an event: how many blocks, and its notes."""
+    a, _ = _auto(at(12, 25))
+    seen = []
+    a.on_activity = lambda title, why, details: seen.append((title, why, dict(details)))
+    a.sync_auto_schedule([], user_exp(), 12)
+    assert seen and seen[0][0] == "Automatic schedule planned"
+    assert "still to come today" in seen[0][1] and "exporting pays least" in seen[0][1]
+    assert "12:30" in seen[0][2]["Charging"]

@@ -643,6 +643,19 @@ class AutoPlanMixin:
                           + (f" of {dur(cap_min)}" + (" (OVER)" if m > cap_min else "") if cap_min else ""))
         lines.append("  Plugged in per day: " + "; ".join(totals))
         logger.info("\n".join(lines))
+        if self.on_activity is not None:
+            try:
+                today = [(a, b) for a, b in charge if a.date() == now.date()]
+                later = [(a, b) for a, b in charge if a.date() != now.date()]
+                why = (f"{len(today)} block{'' if len(today) == 1 else 's'} still to come today"
+                       + (f", {len(later)} after" if later else "") + ", where "
+                       + {"before": "it's before the high export times", "value": "it earns the most"}.get(
+                           (self.auto_plan or {}).get("mode"), "exporting pays least") + ".")
+                self.on_activity("Automatic schedule planned", why,
+                                 [["Charging", runs(charge)]] + [["Note", n] for n in notes]
+                                 + [["Plugged in per day", "; ".join(totals)]])
+            except Exception:
+                logger.debug("Activity: plan not noted", exc_info=True)
 
     def _auto_replace_yours(self, known: list, changes: dict, notes: list, yours: list = ()) -> None:
         """Your slots' time in `known` (the half hours still to come whose export rates are

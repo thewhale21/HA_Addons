@@ -41,6 +41,7 @@ def create_api_app(
     news=None,
     stop_watch=None,
     on_ready_again: Callable[[], Awaitable[dict]] | None = None,
+    activity=None,
 ) -> web.Application:
     app = web.Application(client_max_size=50 * 1024 * 1024)  # (an imported settings file, with its history)
     app["shared_state"] = shared_state
@@ -63,6 +64,7 @@ def create_api_app(
     app["news"] = news  # src.supplier_news.SupplierNews, or None
     app["stop_watch"] = stop_watch  # src.stop_watch.StopWatch, or None
     app["on_ready_again"] = on_ready_again  # the schedule's ready time set again (the plan check's fix)
+    app["activity"] = activity  # src.activity.ActivityLog: What it did and why, or None
     # Open /api/events streams (web pages)
     app["event_clients"] = {"gui": 0}
     app.on_shutdown.append(_close_event_streams)
@@ -94,6 +96,7 @@ def create_api_app(
     app.router.add_post("/api/supplier_changes/seen", handle_supplier_changes_seen)
     app.router.add_post("/api/automation/ready_time", handle_ready_again)
     app.router.add_get("/api/supplier_stops", handle_supplier_stops)
+    app.router.add_get("/api/activity", handle_activity)
     app.router.add_get("/api/health", handle_health)
     app.router.add_get("/api/version", handle_version)
     # Schedule and auto re-plug
@@ -467,6 +470,16 @@ async def handle_provider(request: web.Request) -> web.Response:
     if gui is None:
         return _gui_unavailable()
     return web.json_response(gui.provider(), dumps=_dumps)
+
+
+async def handle_activity(request: web.Request) -> web.Response:
+    """What it did and why (src/activity.py), newest first: ?since=<ISO> for those after it,
+    ?limit=N (default 500)."""
+    act = request.app["activity"]
+    if act is None:
+        return _gui_unavailable()
+    limit = int(min(max(_number_param(request, "limit", 500), 1), 3000))
+    return web.json_response({"events": act.recent(request.query.get("since") or None, limit)})
 
 
 async def handle_supplier_stops(request: web.Request) -> web.Response:

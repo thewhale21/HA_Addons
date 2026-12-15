@@ -812,6 +812,30 @@ The schedule and auto re-plug are saved in `/data/automation.json` (and
 when the schedule was last checked in `/data/automation_runtime.json`), auto
 plug-in and your sensors in `/data/sensors.json`.
 
+### What it did and why
+
+The Overview's **What it did and why** card (under What happens next) shows
+the latest things the add-on did or saw, newest first, each with the reason
+under it; **All activity** opens the whole list on the Sessions tab (the last
+14 days). A line for each:
+
+- plugged in or unplugged, and for what: your slot, the automatic
+  schedule's block, Charge now, auto plug-in, the car plugged in sensor,
+  auto re-plug, an off-peak time, or by hand;
+- your supplier starting or stopping a session (with its slot, or how long
+  and how much); a mid-plan stop (see below) is a warning;
+- the ready time set by the schedule, moved after a stop and put back;
+- the automatic schedule planning again (how many blocks, and its notes);
+- the add-on starting (an update, a restart, Home Assistant starting);
+- the add-on's own warnings and errors from its log, the same one at most
+  once an hour, with anything like a password, token or the connection key
+  hidden.
+
+**Charging**, **Schedule**, **Your supplier** and **Problems** filter the
+list. Click a line for the details behind it (e.g. a stop's session and the
+supplier's plan then) and, where there's one, a button to its setting. Kept
+in `/data/activity.json`, and in the diagnostics bundle (`activity`).
+
 ### Supplier stops
 
 Each time your supplier stops a session (`RemoteStopTransaction`) is recorded

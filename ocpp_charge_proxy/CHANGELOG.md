@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.139.0 — What it did and why
+
+- **Feature:** a **What it did and why** card on the Overview (under What happens next), and
+  **All activity** on the Sessions tab: one line for each thing the add-on did or saw, newest
+  first, with the reason under it. Plugged in or unplugged (and for what: your slot, the automatic
+  schedule's block, Charge now, auto re-plug, by hand), your supplier starting or stopping a
+  session (a mid-plan stop as a warning), the ready time set, moved after a stop and put back, the
+  automatic schedule planning again, a restart, and the add-on's own warnings and errors (once an
+  hour each, with anything like a password hidden). Filters for charging, the schedule, your
+  supplier and problems; click a line for its details and a button to its setting. Kept 14 days,
+  and in the diagnostics bundle (`activity`).
+
 ## 2.138.0 — Tabs along the bottom on a phone
 
 - **Improvement:** on a phone (up to 640 px wide, as in the Home Assistant app) the tabs are in a
