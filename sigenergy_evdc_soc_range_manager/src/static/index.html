@@ -65,13 +65,22 @@
   nav button[aria-selected="true"] { color: var(--link); border-bottom-color: var(--primary); }
   nav button * { pointer-events: none; }
   nav .ti { display: none; width: 22px; height: 22px; fill: currentColor; }
+  /* A phone: the tabs in a bar along the bottom, within reach of a thumb, and bigger buttons */
   @media (max-width: 640px) {
-    nav { padding: 0; }
-    nav button { flex: 1 1 0; min-width: 0; padding: 8px 2px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px;
-      font-size: 10.5px; font-weight: 500; }
+    nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 12; max-width: none; padding: 0 0 env(safe-area-inset-bottom);
+      background: var(--card); border-top: 1px solid var(--divider); box-shadow: 0 -2px 10px rgba(0,0,0,.08); overflow: hidden; }
+    nav button { flex: 1 1 0; min-width: 0; min-height: 62px; padding: 8px 2px 6px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 4px; font-size: 11px; font-weight: 500; border-bottom: 0; }
     nav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-    nav .ti { display: block; }
-    .bar { padding-bottom: 4px; }
+    nav .ti { display: block; box-sizing: content-box; padding: 3px 16px; border-radius: 14px; }
+    nav button[aria-selected="true"] { font-weight: 600; }
+    nav button[aria-selected="true"] .ti { background: color-mix(in srgb, var(--primary) 18%, transparent); }
+    .bar { padding-bottom: 12px; }
+    body { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+    body .toast, body .undo-toast { bottom: calc(78px + env(safe-area-inset-bottom)); }
+    button.btn { min-height: 40px; }
+    button.btn.small { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+    body .btn.fix { padding: 6px 12px; font-size: 13px; }
   }
   /* Health status: a dot the size of the title, left of it */
   .status-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; cursor: pointer;

@@ -204,7 +204,8 @@ the seasonal look. A problem on **Diagnostics › Health** with a fix has a
 button next to it that opens the setting (e.g. **Turn it off** for Watch
 only, **Pause settings** after a pause didn't work). With your device's
 **Reduce motion** on, nothing pulses or slides and the power flow diagram's
-moving dots are hidden.
+moving dots are hidden. On a phone (up to 640 px wide) the tabs are in a bar
+along the bottom.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
