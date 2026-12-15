@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.135.1 — No false "started inside a plug-in" after a restart
+
+- **Fix:** an automatic schedule block that ended at one of your own unplugs (today's 15:30–16:00,
+  ending at your 16:00) had no unplug of its own, so on its own it looked as if it ran on to the
+  next one. After a restart in between (17:49 today) it warned, and sent a notification, that it
+  had started inside a plug-in since 15:30 that had already unplugged at 16:00. It stayed
+  unplugged, which was right. Such a block now keeps its own unplug too, used only with the
+  schedule off, as a charge's is. With the schedule off it would also have stayed plugged in past
+  16:00. Fixed the next time the automatic schedule plans.
+
 ## 2.135.0 — The ready time moved after a mid-plan stop
 
 - **Feature:** when your supplier stops a session with its own plan still charging (as Octopus

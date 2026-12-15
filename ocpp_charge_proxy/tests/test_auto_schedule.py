@@ -1629,3 +1629,22 @@ def test_axle_export_events_pay_their_bonus_in_the_plan():
     assert axle["20:00"][1] == plain["20:00"] and axle["18:30"][1] == plain["18:30"]
     assert axle["19:00"][8] == axle["19:30"][8] == "export"  # (exports all through it)
     assert run("Axle Energy", 0)["19:00"][1] == plain["19:00"]
+
+
+def test_a_block_ending_at_your_unplug_has_its_own_for_when_the_schedule_is_off():
+    """2.135.1 (14 Dec 2026): a block 15:30-16:00 ending at your own 16:00 unplug left its own out,
+    so on its own (as the start-up check and the schedule off see it) it ran on to the next one:
+    a restart at 17:49 said it had started inside a plug-in since 15:30."""
+    a, clock = _auto(at(9))
+    a.set_schedule(enabled=True, entries=[{"time": "10:00", "action": "unplug", "days": WEEK}])
+    a.sync_auto_schedule([], user_exp(morning=5), 2)  # 09:00-10:00 (5p), ending at your 10:00
+    assert [(A._when(x).strftime("%H:%M"), A._when(y).strftime("%H:%M")) for x, y in a.auto_plan["charge"]] == [("09:00", "10:00")]
+    own = [e for e in a.entries if e.get("source") == AUTO_SCHED_SOURCE and e["action"] == "unplug"]
+    assert [(e["time"], e.get("only_off")) for e in own] == [("10:00", True)]
+    assert _wins(a) == [("09:00", "10:00")]  # (one unplug at 10:00 with the schedule on)
+    clock.dt = at(10, 30)
+    assert a.in_charge_window() is None and a.in_plug_window() is None
+    clock.dt = at(9, 30)
+    assert a.in_charge_window() == at(9)
+    a.clear_auto_schedule()
+    assert [e for e in a.entries if e.get("source")] == []

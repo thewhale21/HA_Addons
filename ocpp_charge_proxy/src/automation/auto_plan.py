@@ -755,6 +755,11 @@ class AutoPlanMixin:
                 skips.append({"entry_id": after["plug"]["id"], "date": y.date().isoformat()})
             elif not self._unplug_at(y):
                 added.append(self._same_id(one_off(y, "unplug"), added))
+            else:
+                # It ends with an unplug of yours: its own is kept too, as a charge's is, used on
+                # its own (the schedule off, the start-up check) where yours doesn't count, or the
+                # block would run on to the next unplug of its own
+                added.append(self._same_id(dict(one_off(y, "unplug"), only_off=True), added))
         self.entries = self.entries + added
         changes["added"] += [e["id"] for e in added]
         changes["skips"] += [k for k in self._claim_skips(skips, changes) if k not in changes["skips"]]
