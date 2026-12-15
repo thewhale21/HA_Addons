@@ -2379,13 +2379,32 @@ function capUse(nowMs = Date.now()) {
     from = nowMs - limitHours() * 3600e3; to = nowMs + limitHours() * 3600e3;  // (planned: the next as many hours)
   }
   let used = 0, planned = 0;
+  // Used: the charging the add-on's sessions record (Octopus counts each session's charging time to
+  // the nearest half hour, not the length of its dispatches: those can span the time it was
+  // unplugged, and miss a session). Its slots are used for what's still to come, and for "used"
+  // only if the sessions aren't known yet
+  const sd = sessionsData;
+  const fromSessions = !!(sd && Array.isArray(sd.history));
+  if (fromSessions) {
+    for (const s of sd.history) {
+      if (s.type === 'no_session' || !s.start || !s.stop) continue;
+      const a = new Date(s.start).getTime();
+      if (a < from || a >= Math.min(to, nowMs)) continue;
+      used += Math.round((s.duration_s || 0) / 1800) * 1800e3;
+    }
+    const c = sd.current;
+    if (c && c.start) {
+      const a = Math.max(new Date(c.start).getTime(), from);
+      if (nowMs > a) used += nowMs - a;
+    }
+  }
   for (const p of smart.data.periods || []) {
     const a = Math.max(new Date(p.start).getTime(), from), b = Math.min(new Date(p.end).getTime(), to);
     if (!(b > a)) continue;
-    used += Math.max(0, Math.min(b, nowMs) - a);
+    if (!fromSessions) used += Math.max(0, Math.min(b, nowMs) - a);
     planned += Math.max(0, b - Math.max(a, nowMs));
   }
-  return {cap, used: Math.round(used / 60e3), planned: Math.round(planned / 60e3), reset: rs, to};
+  return {cap, used: Math.round(used / 60e3), planned: Math.round(planned / 60e3), reset: rs, to, fromSessions};
 }
 function capUseHtml() {
   const u = capUse(); if (!u) return '';
@@ -2394,7 +2413,7 @@ function capUseHtml() {
   const left = Math.max(0, u.cap - u.used - u.planned);
   const when = u.reset ? `resets ${new Date(u.to).toDateString() === new Date().toDateString() ? '' : 'tomorrow '}at ${u.reset}` : `any ${limitHours()} hours`;
   return `<div style="margin-top:12px"><span class="label">Daily limit</span> <span class="muted" style="font-size:12px">· ${when}</span></div>
-    <div class="row" style="margin-top:4px;gap:6px"><b>${hmDur(u.used * 60)}</b> used${u.reset ? '' : ` in the last ${limitHours()} hours`}${u.planned ? ` <span class="muted">· ${hmDur(u.planned * 60)} more planned</span>` : ''} <span class="muted">· of ${hmDur(u.cap * 60)}</span>${over ? ' <span class="chip err">Over</span>' : ''}</div>
+    <div class="row" style="margin-top:4px;gap:6px"${u.fromSessions ? ' title="Charging time from the sessions, each to the nearest half hour, as your supplier counts it"' : ''}><b>${hmDur(u.used * 60)}</b> used${u.reset ? '' : ` in the last ${limitHours()} hours`}${u.planned ? ` <span class="muted">· ${hmDur(u.planned * 60)} more planned</span>` : ''} <span class="muted">· of ${hmDur(u.cap * 60)}</span>${over ? ' <span class="chip err">Over</span>' : ''}</div>
     <div class="cap-bar${over ? ' over' : ''}" title="${hmDur(left * 60)} left"><i style="width:${pct(u.used)}%"></i><i class="plan" style="width:${Math.max(0, pct(u.used + u.planned) - pct(u.used))}%"></i></div>`;
 }
 function drawSmart() {

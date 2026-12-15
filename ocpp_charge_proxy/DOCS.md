@@ -1387,7 +1387,12 @@ follows your Home Assistant theme. Settings save as soon as you change them.
     again: every day at a set time (automatic for Octopus Energy: 12:00, so
     6 hours before midday and another 6 from midday are fine), or rolling
     (automatic for the others): no more than the limit in any period of the
-    **Reset frequency** (24 hours unless changed, 1–168 hours). If a change
+    **Reset frequency** (24 hours unless changed, 1–168 hours). The
+    Overview's Smart charging card shows how much of it is used: the
+    charging the sessions record since the reset, each session to the
+    nearest half hour as Octopus counts it (not the length of the supplier's
+    dispatches, which can span time the car was unplugged), plus what's
+    still planned in its slots. If a change
     means the schedule no longer fits, the card offers to clear the
     schedule's charging slots (off-peak times stay), put the setting
     back, or keep both and shorten the slots yourself. With a reset time, "any 24 hours" below means each day from

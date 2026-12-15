@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.135.2 — The daily limit counts the charging, not the dispatches
+
+- **Fix:** the Smart charging card's daily limit added up the length of your supplier's
+  dispatches. Octopus lists those as spans that can cover time the car was unplugged
+  (12:00–16:30 for four half-hour charges) and can leave a session out, so it said 7h 38m used
+  and Over when it was 6h. It now counts the charging the sessions record since the reset, each
+  session to the nearest half hour as Octopus counts it, plus what's still planned in its slots.
+
 ## 2.135.1 — No false "started inside a plug-in" after a restart
 
 - **Fix:** an automatic schedule block that ended at one of your own unplugs (today's 15:30–16:00,
