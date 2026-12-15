@@ -170,6 +170,18 @@
   .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #323232; color: #fff;
     padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
   .toast.show { opacity: 1; }
+  /* A change with Undo: saved straight away, Undo for UNDO_S (the ring counts down) */
+  .undo-toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 11; display: flex; align-items: center;
+    gap: 12px; background: #323232; color: #fff; border-radius: 12px; padding: 8px 8px 8px 14px; font-size: 13px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.3); width: max-content; max-width: calc(100vw - 24px); }
+  .undo-toast #undo-text { flex: 1; min-width: 0; }
+  .undo-toast[hidden] { display: none; }
+  .undo-toast svg { flex: none; transform: rotate(-90deg); }
+  .undo-toast circle.run { animation: undo-ring linear forwards; }
+  @keyframes undo-ring { to { stroke-dashoffset: 56.5; } }
+  .undo-toast button { font: inherit; font-weight: 600; letter-spacing: .04em; color: #81d4fa; background: none; border: 0;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .undo-toast button:hover { background: rgba(255,255,255,.1); }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--divider); vertical-align: top; }
   th { font-weight: 500; color: var(--text2); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
@@ -470,6 +482,7 @@
   </section>
 </main>
 <div class="toast" id="toast"></div>
+<div class="undo-toast" id="undo-toast" role="status" aria-live="polite" hidden><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="#555" stroke-width="2.5"/><circle class="ring" cx="10" cy="10" r="9" fill="none" stroke="#81d4fa" stroke-width="2.5" stroke-dasharray="56.5" stroke-dashoffset="0"/></svg><span id="undo-text"></span><button type="button" id="undo-btn">UNDO</button></div>
 
 <script>
 'use strict';
@@ -515,6 +528,22 @@ function toast(text) {
   const t = $('toast'); t.textContent = text; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2500);
 }
+// A change that's been saved, with Undo for UNDO_S: `undo` puts it back (async; it toasts what happened)
+const UNDO_S = 10;
+function undoToast(text, undo) {
+  const box = $('undo-toast'), ring = box.querySelector('circle.ring');
+  $('toast').classList.remove('show');
+  $('undo-text').textContent = text;
+  box.hidden = false;
+  ring.classList.remove('run'); void ring.getBoundingClientRect(); ring.style.animationDuration = UNDO_S + 's'; ring.classList.add('run');
+  const done = () => { box.hidden = true; undoToast.fn = null; };
+  clearTimeout(undoToast._t); undoToast._t = setTimeout(done, UNDO_S * 1000);
+  undoToast.fn = async () => {
+    clearTimeout(undoToast._t); done();
+    try { await undo(); } catch (e) { toast('Couldn\'t undo: ' + e.message); }
+  };
+}
+$('undo-btn').addEventListener('click', () => { if (undoToast.fn) undoToast.fn(); });
 
 // ---------- Home Assistant theme ----------
 // In the HA sidebar the page is an iframe on HA's own origin, so the theme's

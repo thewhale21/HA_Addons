@@ -77,6 +77,8 @@ Some recipes:
   item, its fix: `{label, go: 'settings:<row id>'}` opens that setting,
   `{label, post: '<api path>', body}` does it with a POST, `{label, href}`
   opens a Home Assistant page (`fixButton()`).
+- **Undo a change:** after saving it, `undoToast('Deleted', async () => {...})`
+  shows the message with **Undo** for 10 seconds; the function puts it back.
 - **Colours for text:** use `var(--link)`, `--ok-t`, `--warn-t`, `--err-t`
   and `--info-t` for text in the accent colours (a darker shade in light
   mode, readable on a white card); `--primary`, `--ok`... for fills.

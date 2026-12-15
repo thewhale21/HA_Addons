@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.18 — Undo
+
+- **Feature:** `undoToast(text, undo)`: a message with **Undo** for 10 seconds, with a ring
+  counting down, for an add-on's own changes (the change is saved straight away; `undo` puts it
+  back).
+
 ## 0.1.17 — Everyday and Advanced settings, fix buttons, easier to read
 
 - **Change:** the Settings tab is two lists: **Everyday** (Appearance, Seasonal look) and
