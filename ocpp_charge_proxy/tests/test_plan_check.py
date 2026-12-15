@@ -43,6 +43,8 @@ def test_a_minute_over_is_tolerated():
 def test_ready_time_changed_on_the_supplier_side():
     out = check_plan([_slot(_at(16), _at(17))], _at(16), _at(18), ready_set="18:00", supplier_ready="07:00:00")
     assert out["status"] == "error" and "ready time is 07:00, not the 18:00" in out["problems"][0]
+    assert out["ready_fix"] == "18:00"  # (2.136.0: the page offers to set it back)
+    assert check_plan([_slot(_at(16), _at(17))], _at(16), _at(18), ready_set="18:00", supplier_ready="18:00:00")["ready_fix"] is None
     assert check_plan([], _at(16), _at(18), ready_set="18:00", supplier_ready="18:00:00")["status"] == "none"
     assert check_plan([], _at(16), _at(18), ready_set="18:00", supplier_ready="unavailable")["status"] == "none"
 

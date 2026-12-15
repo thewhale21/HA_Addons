@@ -42,7 +42,8 @@ def ready_entity_ids(sensor_id: str, supplier: dict) -> list:
 def check(by_id: dict, supplier: dict) -> list:
     planned = _attr(supplier)
     return [{"level": "warn", "text": f"{eid} is there but has no {planned} attribute: {supplier['name']}'s "
-             "integration may have changed (schedule_attribute in suppliers.json)"}
+             "integration may have changed (schedule_attribute in suppliers.json)",
+             "fix": {"label": "Check the sensor", "go": "settings:sup-sensor"}}
             for eid, st in by_id.items()
             if matches_entity(eid, supplier) and str(st.get("state")).lower() not in ("unavailable", "unknown")
             and not isinstance((st.get("attributes") or {}).get(planned), list)]

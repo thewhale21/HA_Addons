@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.136.0 — Fix buttons, a tidier Settings tab and easier to read
+
+- **Feature:** problems say how to fix them, with a button next to each: **Pick one** (the ready
+  time entity wasn't found) and **Check the sensor** open that setting, **Open it in Home
+  Assistant** opens your supplier's integration when its sensor is unavailable, **Looks fine,
+  hide** hides an integration update, and the schedule check's "ready time is 12:00, not the
+  11:30 the schedule set" has **Set it back to 11:30**.
+- **Change:** the Settings tab is two lists: **Everyday** (Notifications, Ready time, Daily
+  limit, Move the ready time after a stop, Read only, Appearance) and **Advanced**, folded
+  (sensors, voltage, next slot sensors, controls, the simulated car, the seasonal look and the
+  smart charging sensor). Search, and the fix buttons, open it for you.
+- **Improvement:** easier to read: in light mode, blue, green, orange and red text is a darker
+  shade of its colour (Home Assistant's theme's too), so it's as readable as other text; in the
+  grey dark mode, grey text is a little lighter. A keyboard shows where it is (a ring round the
+  control), and with your device's **Reduce motion** on nothing pulses, flashes or slides.
+
 ## 2.135.2 — The daily limit counts the charging, not the dispatches
 
 - **Fix:** the Smart charging card's daily limit added up the length of your supplier's

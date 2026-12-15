@@ -17,26 +17,39 @@
     --ok: #43a047; --warn: #f57c00; --err: #db4437; --info: #039be5; --violet: #8e24aa;
     --c-charge-now: #d81b60; --c-car-plugged: #6d4c41; --c-auto: #00c8d4;
     --radius: 12px;
+    /* Text in the accent colours, dark enough to read on a light card (4.5:1); dark mode: the colours as they are */
+    --link: color-mix(in srgb, var(--primary) 70%, #000); --ok-t: color-mix(in srgb, var(--ok) 70%, #000);
+    --warn-t: color-mix(in srgb, var(--warn) 62%, #000); --err-t: color-mix(in srgb, var(--err) 85%, #000);
+    --info-t: color-mix(in srgb, var(--info) 70%, #000);
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #9b9b9b;
+      --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #a5a5a5;
       --divider: rgba(225,225,225,0.14); --hover: rgba(255,255,255,0.06); --code: #222428;
       --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5; --violet: #ba68c8;
       --c-charge-now: #f06292; --c-car-plugged: #bcaaa4; --c-auto: #26e0ea;
+      --link: var(--primary); --ok-t: var(--ok); --warn-t: var(--warn); --err-t: var(--err); --info-t: var(--info);
       color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #9b9b9b;
+    --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #a5a5a5;
     --divider: rgba(225,225,225,0.14); --hover: rgba(255,255,255,0.06); --code: #222428;
     --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5; --violet: #ba68c8;
     --c-charge-now: #f06292; --c-car-plugged: #bcaaa4;
+    --link: var(--primary); --ok-t: var(--ok); --warn-t: var(--warn); --err-t: var(--err); --info-t: var(--info);
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
+  /* Keyboard focus shows (not on a click or tap) */
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+  /* The phone's or computer's "Reduce motion": nothing pulses, flashes or slides */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
   body {
     background: var(--bg); color: var(--text);
     font: 14px/1.45 Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -53,7 +66,7 @@
     background: none; border: 0; color: var(--text2); font: inherit; font-weight: 500;
     padding: 12px 14px 10px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap;
   }
-  nav button[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
+  nav button[aria-selected="true"] { color: var(--link); border-bottom-color: var(--primary); }
   nav button * { pointer-events: none; }
   nav .ti { display: none; width: 22px; height: 22px; fill: currentColor; }
   @media (max-width: 640px) {
@@ -99,9 +112,9 @@
     display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
     font-size: 12px; font-weight: 500; background: var(--hover); color: var(--text2); white-space: nowrap;
   }
-  .chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); } .chip.err { color: var(--err); } .chip.info { color: var(--info); }
-  .s-Available { color: var(--info); } .s-Preparing, .s-SuspendedEV, .s-SuspendedEVSE { color: var(--warn); }
-  .s-Charging { color: var(--ok); } .s-Finishing, .s-Scheduled { color: var(--violet); } .s-Waitingforsupplier { color: var(--warn); } .s-Unavailable, .s-Faulted { color: var(--err); }
+  .chip.ok { color: var(--ok-t); } .chip.warn { color: var(--warn-t); } .chip.err { color: var(--err-t); } .chip.info { color: var(--info-t); }
+  .s-Available { color: var(--info-t); } .s-Preparing, .s-SuspendedEV, .s-SuspendedEVSE { color: var(--warn-t); }
+  .s-Charging { color: var(--ok-t); } .s-Finishing, .s-Scheduled { color: var(--violet); } .s-Waitingforsupplier { color: var(--warn-t); } .s-Unavailable, .s-Faulted { color: var(--err-t); }
   .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
   .kv dt { color: var(--text2); } .kv dd { margin: 0; overflow-wrap: anywhere; }
   .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -110,7 +123,7 @@
   .row[hidden] { display: none; }
   button.btn {
     font: inherit; font-weight: 500; border-radius: 8px; padding: 6px 14px; cursor: pointer;
-    border: 1px solid var(--divider); background: var(--card); color: var(--primary);
+    border: 1px solid var(--divider); background: var(--card); color: var(--link);
   }
   button.btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   button.btn:disabled { opacity: .5; cursor: default; }
@@ -125,7 +138,7 @@
   .seg button + button { border-left: 1px solid var(--divider); }
   .seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
   details.more { display: inline; }
-  details.more > summary { display: inline; cursor: pointer; color: var(--primary); list-style: none; white-space: nowrap; }
+  details.more > summary { display: inline; cursor: pointer; color: var(--link); list-style: none; white-space: nowrap; }
   details.more > summary::-webkit-details-marker { display: none; }
   details.more[open] > summary { display: none; }
   details.more > div { display: inline; }
@@ -201,8 +214,8 @@
   .ebar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #66bb6a, var(--ok)); }
   .sess .end { justify-self: end; text-align: right; }
   .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-  .pill.ok { background: rgba(67,160,71,.14); color: var(--ok); } .pill.warn { background: rgba(245,124,0,.14); color: var(--warn); }
-  .pill.info { background: rgba(3,155,229,.14); color: var(--info); } .pill.none { background: var(--hover); color: var(--text2); }
+  .pill.ok { background: rgba(67,160,71,.14); color: var(--ok-t); } .pill.warn { background: rgba(245,124,0,.14); color: var(--warn-t); }
+  .pill.info { background: rgba(3,155,229,.14); color: var(--info-t); } .pill.none { background: var(--hover); color: var(--text2); }
   .sess .pdot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .35; } }
   .sess.nosess .when, .sess.nosess .kwh { color: var(--text2); }
@@ -216,8 +229,8 @@
   .week .dl { font-size: 12.5px; font-weight: 500; line-height: 1.1; }
   .week .dl small { display: block; font-size: 10.5px; font-weight: 400; color: var(--text2); }
   .week .dl .wch { display: block; margin-top: 1px; font-size: 10.5px; font-weight: 500; color: var(--text); white-space: nowrap; cursor: default; }
-  .week .dl .wch .over { color: var(--err); }
-  .week .dl.today { color: var(--primary); }
+  .week .dl .wch .over { color: var(--err-t); }
+  .week .dl.today { color: var(--link); }
   .week .dl.past { color: var(--text2); }
   .week .track { position: relative; height: 38px; border-radius: 10px; overflow: hidden; touch-action: pan-y; cursor: copy;
     background: var(--hover) repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), var(--divider) calc(12.5% - 1px) 12.5%); }
@@ -229,7 +242,7 @@
   .week .track .seg .sl { display: block; color: #fff; font-size: 11px; font-weight: 500; line-height: 22px; padding: 0 7px; white-space: nowrap; overflow: hidden; text-overflow: clip; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
   .week .track .wait { position: absolute; top: 4px; bottom: 12px; border-radius: 6px; z-index: 2; pointer-events: none;
     background: repeating-linear-gradient(135deg, rgba(255,255,255,.6) 0 3px, transparent 3px 7px); }
-  .seg button.over { color: var(--warn); }
+  .seg button.over { color: var(--warn-t); }
   .seg button.over[aria-pressed="true"] { color: var(--on-primary); }
   .card.unused .row, .card.unused > .note:last-child { opacity: .5; }
   @media (max-width: 560px) {
@@ -357,12 +370,12 @@
   .stl { display: grid; grid-template-columns: 78px 1fr 64px; gap: 7px 12px; align-items: center; }
   .stl .dl { font-size: 13px; font-weight: 500; line-height: 1.2; }
   .stl .dl small { display: block; font-size: 11px; font-weight: 400; color: var(--text2); }
-  .stl .dl.today { color: var(--primary); }
+  .stl .dl.today { color: var(--link); }
   .stl .dl, .stl .tot, .stl .track { cursor: pointer; transition: opacity .15s; }
   .stl .dl:hover, .stl .track:hover { filter: brightness(.97); }
   .stl .dim { opacity: .35; }
   .stl .track.sel { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--primary); }
-  .stl .dl.sel { color: var(--primary); }
+  .stl .dl.sel { color: var(--link); }
   .stl .tot { font-size: 12px; color: var(--text2); text-align: right; font-variant-numeric: tabular-nums; }
   .stl .tot b { display: block; font-size: 13px; color: var(--text); font-weight: 500; }
   .stl .track { position: relative; height: 34px; border-radius: 10px; overflow: hidden;
@@ -484,10 +497,10 @@
   .msg > summary::-webkit-details-marker { display: none; }
   .msg > summary:hover { background: var(--hover); }
   .msg .t { color: var(--text2); font-variant-numeric: tabular-nums; }
-  .msg .d.sent { color: var(--primary); } .msg .d.received { color: var(--ok); }
+  .msg .d.sent { color: var(--link); } .msg .d.received { color: var(--ok-t); }
   .msg .a { font-weight: 500; }
   .msg.result .a, .msg.error .a { font-weight: 400; color: var(--text2); }
-  .msg.error .a, .msg.error .s { color: var(--err); }
+  .msg.error .a, .msg.error .s { color: var(--err-t); }
   .msg .s { color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   pre { margin: 0 0 8px; padding: 10px; background: var(--code); border-radius: 8px; overflow-x: auto; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
   /* Profiles */
@@ -496,11 +509,11 @@
     border-right: 1px solid var(--card); overflow: hidden; white-space: nowrap; }
   .timeline-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--text2); }
   .badge { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--hover); color: var(--text2); margin-left: 6px; }
-  .badge.server { color: var(--primary); }
+  .badge.server { color: var(--link); }
   .empty { color: var(--text2); padding: 12px 0; }
   .error-banner { background: var(--err); color: #fff; padding: 8px 16px; text-align: center; font-size: 13px; display: none; }
   .update-banner { background: var(--primary); color: #fff; padding: 8px 16px; text-align: center; font-size: 13px; }
-  .update-banner button { margin-left: 10px; background: #fff; color: var(--primary); border: 0; border-radius: 999px;
+  .update-banner button { margin-left: 10px; background: #fff; color: var(--link); border: 0; border-radius: 999px;
     padding: 3px 12px; font: inherit; font-weight: 500; cursor: pointer; }
   /* Settings › Read only: the whole title bar turns orange (on every tab) while it's on */
   header.ro { background: var(--warn); border-bottom-color: transparent; }
@@ -529,15 +542,15 @@
   .basic .bnr.solo { box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 0 0 1px var(--divider); }
   .basic .sched-card .bnr { border-bottom: 1px solid var(--divider); }
   .basic .bnr .label, .basic .bnr .sub, .basic .bnr .note, .basic .bnr .hero-sub { color: var(--text2); opacity: 1; }
-  .basic .bnr .ring { background: var(--hover); box-shadow: none; color: var(--primary); }
-  .basic .bnr.warn .ring { color: var(--warn); } .basic .bnr.err .ring { color: var(--err); } .basic .bnr.ok-state .ring { color: var(--ok); }
+  .basic .bnr .ring { background: var(--hover); box-shadow: none; color: var(--link); }
+  .basic .bnr.warn .ring { color: var(--warn-t); } .basic .bnr.err .ring { color: var(--err-t); } .basic .bnr.ok-state .ring { color: var(--ok-t); }
   .basic .bnr .stat { background: var(--hover); box-shadow: none; }
   .basic .bnr .seg button { border-color: var(--divider) !important; color: var(--text); background: none; }
   .basic .bnr .seg button:hover:not(:disabled) { background: var(--primary); color: var(--on-primary); }
   .basic .bnr .switch span { background: var(--divider); }
   .basic .bnr .switch input:checked + span { background: var(--primary); }
   .basic .bnr .switch input:checked + span::after { background: #fff; }
-  .basic .bnr details.more > summary { color: var(--primary); text-decoration: none; }
+  .basic .bnr details.more > summary { color: var(--link); text-decoration: none; }
   .basic .hero-charge { border-color: var(--divider); }
   .basic .hero-next .k b, .basic .hero-off { background: var(--hover); }
   .basic .hero-next .sm, .basic .hero-cap, .basic .hero-on, .basic .hero-help { opacity: 1; color: var(--text2); }
@@ -582,10 +595,10 @@
   /* Debug: replies sit quietly under their call; destructive buttons in red */
   .msg.result > summary { padding-top: 2px; padding-bottom: 5px; font-size: 12px; opacity: .8; }
   .msg.result .a { padding-left: 12px; }
-  #d-drop, #d-restart, #d-clear-sessions, #d-clear-messages { color: var(--err); }
+  #d-drop, #d-restart, #d-clear-sessions, #d-clear-messages { color: var(--err-t); }
   #d-drop:hover, #d-restart:hover, #d-clear-sessions:hover, #d-clear-messages:hover { background: color-mix(in srgb, var(--err) 10%, transparent); border-color: var(--err); }
   /* Diagnostics: the long configuration table folds away */
-  details.fold > summary { cursor: pointer; color: var(--primary); font-size: 13px; list-style: none; padding: 4px 0; }
+  details.fold > summary { cursor: pointer; color: var(--link); font-size: 13px; list-style: none; padding: 4px 0; }
   details.fold > summary::-webkit-details-marker { display: none; }
   details.fold > summary::before { content: '▸ '; } details.fold[open] > summary::before { content: '▾ '; }
   /* Automatic schedule: its settings in sections, each with what's set in brief */
@@ -603,11 +616,21 @@
   .rows { padding: 0; overflow: hidden; }
   .rows > h2 { padding: 16px 16px 8px; margin: 0; }
   .rows > .rows-intro { margin: 0 16px 12px; }
+  .rows-fold > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 12px; align-items: center;
+    padding: 12px 16px; cursor: pointer; border-top: 1px solid var(--divider); color: var(--text2); font-size: 13px; }
+  .rows-fold > summary::-webkit-details-marker { display: none; }
+  .rows-fold > summary:hover { background: var(--hover); }
+  .rows-fold > summary .rf-n { font-size: 12px; background: var(--hover); border-radius: 999px; padding: 1px 8px; }
+  .rows-fold > summary > .rv { transition: transform .15s; }
+  .rows-fold[open] > summary > .rv { transform: rotate(90deg); }
+  .rows-fold > .rows-intro { margin: 12px 16px; }
+  .btn.fix { margin: 4px 0 0 6px; padding: 2px 10px; font-size: 12px; font-weight: 500; color: var(--link); text-decoration: none;
+    display: inline-block; border: 1px solid var(--divider); border-radius: 8px; background: var(--card); white-space: nowrap; }
   .row-item { border-top: 1px solid var(--divider); }
   .row-item > summary { list-style: none; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 18px; gap: 12px; align-items: center; padding: 12px 16px; cursor: pointer; }
   .row-item > summary::-webkit-details-marker { display: none; }
   .row-item > summary:hover { background: var(--hover); }
-  .row-item > summary > .ri { width: 22px; height: 22px; color: var(--primary); }
+  .row-item > summary > .ri { width: 22px; height: 22px; color: var(--link); }
   .row-item > summary .rt { font-size: 15px; }
   .row-item > summary .rs { font-size: 12.5px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row-item > summary .rs .chip { margin-right: 6px; }
@@ -789,7 +812,7 @@
             <div class="hk"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21Z"/></svg>Charge now <span class="hk-sub">plug in for</span></div>
             <div class="seg" id="c-charge" role="group" aria-label="Charge now for"></div>
             <div class="hero-cap" id="c-charge-cap" hidden></div>
-            <details class="more hero-help"><summary>How it works</summary><div>It's added to the schedule as a one-off slot (shown below, where you can change it) that unplugs at the first ready time <span class="supn" data-f="your supplier">your supplier</span> accepts after these hours, and the ready time is set to it. If it meets a scheduled slot they become one. With Force schedule on <span class="supn" data-f="supplier">supplier</span> on, if it would take a day over the daily limit (Settings › Your supplier), you're asked first, and the next scheduled slot then starts just late enough to stay within it (and later ones too, if skipping it isn't enough).</div></details>
+            <details class="more hero-help"><summary>How it works</summary><div>It's added to the schedule as a one-off slot (shown below, where you can change it) that unplugs at the first ready time <span class="supn" data-f="your supplier">your supplier</span> accepts after these hours, and the ready time is set to it. If it meets a scheduled slot they become one. With Force schedule on <span class="supn" data-f="supplier">supplier</span> on, if it would take a day over the daily limit (Settings › Daily limit), you're asked first, and the next scheduled slot then starts just late enough to stay within it (and later ones too, if skipping it isn't enough).</div></details>
           </div>
         </div>
       </div>
@@ -821,7 +844,7 @@
           <div>Force schedule on <span class="supn" data-f="supplier">supplier</span></div>
           <div class="note" style="margin:0">Sets <span class="supn" data-f="your supplier">your supplier</span>'s ready time to the schedule's next unplug. <details class="more"><summary>More</summary><div>Only at scheduled plug-ins. Ready times are in 30-minute steps (Octopus: any time of day; EDF: 04:00–11:00), so while this is on, unplug times are limited to those.</div></details></div>
           <div id="a-ready-status" style="margin-top:6px"></div>
-          <div id="a-ready-err" style="margin-top:6px;color:var(--err)" hidden></div>
+          <div id="a-ready-err" style="margin-top:6px;color: var(--err-t)" hidden></div>
         </div>
         <label class="switch"><input type="checkbox" id="a-ready-on" aria-label="Force schedule on supplier"><span></span></label>
       </div>
@@ -851,7 +874,7 @@
             <div class="grow">Automatically adjust schedule to fit auto plug-in
               <div class="note" style="margin:0">Adds the charge to the schedule and sets <span class="supn" data-f="your supplier">your supplier</span>'s ready time. <details class="more"><summary>More</summary><div>As a one-off that unplugs when it's done; the ready time is set to that unplug. If it meets a scheduled slot they become one.
                 <br><b>Octopus Energy:</b> unplugs after the hours below (rounded up to the half hour); with Force schedule on <span class="supn" data-f="supplier">supplier</span> on,
-                if that takes a day over the daily limit (Settings › Your supplier; the day so far included), the next scheduled slot starts just late enough (or, with <b>Over the daily limit</b> below set to <i>End of the next slot</i>, ends just early enough) to stay within it (and later ones too, if skipping it isn't enough), for that day only.
+                if that takes a day over the daily limit (Settings › Daily limit; the day so far included), the next scheduled slot starts just late enough (or, with <b>Over the daily limit</b> below set to <i>End of the next slot</i>, ends just early enough) to stay within it (and later ones too, if skipping it isn't enough), for that day only.
                 <br><b>EDF Energy:</b> ready times can only be 04:00–11:00, so it unplugs at the first of those after the hours below
                 (e.g. plugging in at 18:00 for 3 hours unplugs at 04:00 the next morning).
                 <br><b>E.ON Next:</b> unplugs after the hours below (rounded up to the half hour); its integration has no ready time, so none is set.</div></details></div></div>
@@ -1089,7 +1112,7 @@
       <div class="hero-top" style="margin-bottom:10px"><span class="hero-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>Settings</span></div>
       <div class="hero-sub">How the simulated charger behaves, and how it works with <span class="supn" data-f="your supplier">your supplier</span> and Home Assistant.</div>
     </div>
-    <div class="section-title">The charger</div>
+    <div class="section-title">Everyday</div>
     <div class="masonry three">
       <div class="card">
         <h2>Appearance</h2>
@@ -1134,7 +1157,7 @@
         <div class="note">0 and 0 = full power straight away. Changes apply from the next start or resume.</div>
       </div>
     </div>
-    <div class="section-title">Your Home Assistant sensors</div>
+    <div class="section-title">Advanced</div>
     <div class="setbar"><span style="flex:1;min-width:200px">The sensors it reads. Lists show the likely ones first.</span>
       <label><input type="checkbox" id="sim-all"> Show all sensors in the lists (here and on the Automations tab)</label></div>
     <div class="masonry three">
@@ -1198,7 +1221,6 @@
         </div>
       </div>
     </div>
-    <div class="section-title">Your supplier</div>
     <div class="masonry three">
       <div class="card">
         <h2>Smart charging sensor</h2>
@@ -1301,7 +1323,7 @@
         <label class="switch"><input type="checkbox" id="d-guards" aria-label="Override scheduling guards"><span></span></label>
       </h2>
       <div class="note" style="margin:0">Off by default. On: the schedule, auto plug-in and Charge now can plug in for longer than <span class="supn" data-f="your supplier">your supplier</span>'s daily limit while Force schedule on <span class="supn" data-f="supplier">supplier</span> is on. <details class="more"><summary>More</summary><div>Your supplier may not charge for the rest. Turning the guards back on with the schedule still over the limit asks first: it can stay as it is, with the hours over in red.</div></details></div>
-      <div class="sub" id="d-guards-err" hidden style="margin-top:8px;color:var(--err)"></div>
+      <div class="sub" id="d-guards-err" hidden style="margin-top:8px;color: var(--err-t)"></div>
     </div>
     <div class="card">
       <h2>Move to another install</h2>
@@ -2312,8 +2334,42 @@ function knownSuppliers() {
 // What looks wrong with your supplier's integration's data: warnings first
 function supplierProblems(list) {
   return (list || []).slice().sort((x, y) => (x.level === 'warn' ? 0 : 1) - (y.level === 'warn' ? 0 : 1))
-    .map((p) => `<div class="sub" style="margin-top:6px;overflow-wrap:anywhere">${p.level === 'warn' ? '<span class="chip warn">Check</span> ' : ''}<span${p.level === 'warn' ? '' : ' class="muted"'}>${esc(p.text)}</span></div>`).join('');
+    .map((p) => `<div class="sub" style="margin-top:6px;overflow-wrap:anywhere">${p.level === 'warn' ? '<span class="chip warn">Check</span> ' : ''}<span${p.level === 'warn' ? '' : ' class="muted"'}>${esc(p.text)}</span>${fixButton(p.fix)}</div>`).join('');
 }
+// A problem's fix, as a button next to it: {label, go: "<tab>:<row>"} opens that setting,
+// {label, post: "<api path>"} does it here, {label, href} opens that page in Home Assistant
+function fixButton(fix) {
+  if (!fix || !fix.label) return '';
+  if (fix.href) return ` <a class="btn small fix" href="${esc(fix.href)}" target="_top" rel="noopener">${esc(fix.label)} ›</a>`;
+  return ` <button type="button" class="btn small fix" data-fix="${esc(JSON.stringify(fix))}">${esc(fix.label)}${fix.go ? ' ›' : ''}</button>`;
+}
+// Open a row of a list (e.g. Settings › Ready time): its tab, the folds it's in, scrolled to and flashed
+function goRow(tab, id) {
+  const el = document.querySelector(`details.row-item[data-row="${CSS.escape(id)}"]`);
+  showTab(tab);
+  if (!el) return;
+  for (let d = el; d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+  requestAnimationFrame(() => setTimeout(() => {
+    const target = el.querySelector('summary') || el;
+    target.scrollIntoView({block: 'center', behavior: 'smooth'});
+    target.classList.remove('search-hit'); void target.offsetWidth; target.classList.add('search-hit');
+    setTimeout(() => target.classList.remove('search-hit'), 2500);
+  }, 60));
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-fix]'); if (!b) return;
+  let fix; try { fix = JSON.parse(b.dataset.fix); } catch (err) { return; }
+  if (fix.go) { const [tab, row] = fix.go.split(':'); goRow(tab, row); return; }
+  if (fix.post) {
+    b.disabled = true;
+    try {
+      const r = await api(fix.post, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'});
+      toast(fix.done || (r && r.ready ? `Set to ${r.ready}` : 'Done'));
+      const row = b.closest('.sub'); if (row) row.remove(); else b.remove();
+      refreshSmart(true).catch(() => {});
+    } catch (err) { toast(err.message); b.disabled = false; }
+  }
+});
 function providerColor(name) {
   return SUPPLIER_COLOURS[name] || cssVar('--primary');
 }
@@ -2322,6 +2378,11 @@ function providerColor(name) {
 const sessSupplier = (x) => (x && x.supplier && (x.supplier_s || 0) >= 60 && SUPPLIER_COLOURS[x.supplier]) ? x.supplier : null;
 const sessFill = (x, dir = '90deg') => { const c = SUPPLIER_COLOURS[sessSupplier(x)];
   return c ? `background:linear-gradient(${dir}, color-mix(in srgb, ${c} 65%, #fff), ${c});` : ''; };
+// The plan check's problems; the ready time one with a button that sets it back
+function planProblems(pc) {
+  return (pc.problems || []).map((p, i) => `<div class="sub" style="color: var(--err-t)">${esc(p)}${i === 0 && pc.ready_fix
+    ? fixButton({label: `Set it back to ${pc.ready_fix}`, post: 'automation/ready_time'}) : ''}</div>`).join('');
+}
 function drawSmartCheck(pc) {
   const el = $('sc-check'); if (!el) return;
   if (!pc || !(smart.data && smart.data.found)) { el.innerHTML = ''; return; }
@@ -2333,7 +2394,7 @@ function drawSmartCheck(pc) {
     ok: `<span class="chip ok">Matches your schedule</span> <span class="muted">Slots up to ${t(pc.until)} are inside ${span}</span>`,
     error: `<span class="chip err">Doesn't match your schedule</span> <span class="muted">Plugged in ${span}</span>`,
   }[pc.status] || '';
-  const problems = (pc.problems || []).map((p) => `<div class="sub" style="color:var(--err)">${esc(p)}</div>`).join('');
+  const problems = planProblems(pc);
   el.innerHTML = `<div style="margin-top:12px"><span class="label">Schedule check</span> <a class="muted" style="font-size:12px" href="#automations">Automations tab</a></div>
     <div style="margin-top:4px">${line}</div>${problems}`;
 }
@@ -3140,7 +3201,7 @@ function drawSaving() {
       + (x.parts && x.parts.length > 1 ? x.parts.map((p) => { const on = new Date(p.start) <= Date.now() && Date.now() < new Date(p.end);
           return `<div class="muted" style="margin-left:8px">${on ? '<span class="chip ok" style="font-size:11px">Now</span> ' : ''}${esc(hm(p.start))}–${esc(hm(p.end))} ${esc(p.summary || '')}</div>`; }).join('') : '')
       + (x.notes.length ? `<div class="muted">${x.notes.map((n) => n.startsWith('charge before it: not added')
-          ? `<span style="color:var(--warn)">${esc(n)}</span>` : esc(n)).join('; ')}</div>` : '') + '</div>').join('');
+          ? `<span style="color: var(--warn-t)">${esc(n)}</span>` : esc(n)).join('; ')}</div>` : '') + '</div>').join('');
 }
 // Free electricity sessions card: the calendar used and the sessions coming up
 function drawFree() {
@@ -3338,14 +3399,14 @@ function drawAutoSched() {
     + (mins(p.charge) ? `${hmDur(Math.round(mins(p.charge) / 30) * 1800)} of charging to come` : 'no charging to come')
     + ((p.gave_way || []).length ? `, ${p.gave_way.length} of your slots ${on ? 'changed' : 'would change'}` : '');
   { const st = (sch && sch.house_load) || {};
-    const noSize = ((sch && sch.battery_size) || {}).kwh ? '' : ' <span style="color:var(--warn)">(set the battery size to use it)</span>';
-    const sensorErr = st.error ? `<span style="color:var(--warn)">Sensor not used: ${esc(st.error)}.</span> ` : '';
+    const noSize = ((sch && sch.battery_size) || {}).kwh ? '' : ' <span style="color: var(--warn-t)">(set the battery size to use it)</span>';
+    const sensorErr = st.error ? `<span style="color: var(--warn-t)">Sensor not used: ${esc(st.error)}.</span> ` : '';
     $('as-load-st').innerHTML = st.from === 'sensor' ? `<b>Average ${num(st.kw, 2)} kW</b> over the last ${st.days} days${noSize}.`
       : st.from === 'typed' ? `${sensorErr}<b>${num(st.kw, 2)} kW</b> all day, as typed below${noSize}.`
       : sensorErr || (sim.edit && sim.edit.auto_load_entity ? 'Reading it…' : '');
     const b = (sch && sch.battery_size) || {};
     $('as-batt-st').innerHTML = b.kwh ? `<b>${num(b.kwh, 1)} kWh</b> ${b.from === 'sensor' ? 'from the sensor' : 'as typed'}` : '';
-    if (b.error) $('as-batt-st').innerHTML += ` <span style="color:var(--warn)">(${esc(b.error)}${b.kwh ? ': the size typed is used' : ''})</span>`; }
+    if (b.error) $('as-batt-st').innerHTML += ` <span style="color: var(--warn-t)">(${esc(b.error)}${b.kwh ? ': the size typed is used' : ''})</span>`; }
   if (!p) { planTableAt = null; $('as-info').innerHTML = ''; $('as-table').textContent = on ? 'Planning…' : 'Off: reading the rates…'; return; }
   const span = (w) => `${dateTime(w[0])}–${hm(w[1])}`;
   const info = p.info || {};
@@ -3356,7 +3417,7 @@ function drawAutoSched() {
     ['Rates', `${info.source ? esc(info.source) + ' · ' : ''}known until ${p.rates_until ? dateTime(p.rates_until) : '—'}<div class="sub">Import: ${src(info.import)}</div><div class="sub">Export: ${src(info.export)}</div>`
       + (() => { const f = (sch && sch.future_rates) || {}; if (!f.url) return '<div class="sub">Tomorrow\'s before they\'re out: a copy of today\'s</div>';
           const days = Object.entries(f.days || {}).filter(([, n]) => n).map(([d]) => new Date(d + 'T12:00').toLocaleDateString([], {weekday: 'short'}));
-          return `<div class="sub">Wholesale prices: ${days.length ? 'read for ' + esc(days.join(' and ')) : 'none yet'}${f.error ? ` <span style="color:var(--warn)">(${esc(f.error)})</span>` : ''}</div>`; })()],
+          return `<div class="sub">Wholesale prices: ${days.length ? 'read for ' + esc(days.join(' and ')) : 'none yet'}${f.error ? ` <span style="color: var(--warn-t)">(${esc(f.error)})</span>` : ''}</div>`; })()],
     [on ? 'Planned' : 'Worked out', p.planned_at ? dateTime(p.planned_at) : '—'],
   ]);
 }
@@ -3807,7 +3868,7 @@ function drawPlanCheck(pc) {
     ok: `<span class="chip ok">Matches</span> <span class="muted">${esc(pc.provider || 'Your supplier')}'s slots are shown with a coloured border on the schedule below</span>`,
     error: `<span class="chip err">Doesn't match</span> <span class="muted">Plugged in ${span}, checked up to ${t(pc.until)}</span>`,
   }[pc.status] || '';
-  const problems = (pc.problems || []).map((p) => `<div class="sub" style="color:var(--err)">${esc(p)}</div>`).join('');
+  const problems = planProblems(pc);
   el.innerHTML = head + problems;
 }
 $('a-delay-on').addEventListener('change', async (e) => {
@@ -4477,7 +4538,7 @@ function drawEditor() {
     <b>${title}${ed.top ? (ed.row ? ' · tomorrow' : ' · today') : ''}</b>${kind}${times}${repeat}
     ${block ? '' : `<span class="ctl"><span class="muted">Active</span><label class="switch" title="Turn this slot off (every time) without deleting it"><input type="checkbox" data-f="enabled" ${f.enabled ? 'checked' : ''} aria-label="Slot active"><span></span></label></span>`}
     ${autoNote}
-    ${noUnplug ? '<div class="sub" style="width:100%;color:var(--warn)">No unplug: it stays plugged in until you unplug it or another unplug time comes.</div>' : ''}
+    ${noUnplug ? '<div class="sub" style="width:100%;color: var(--warn-t)">No unplug: it stays plugged in until you unplug it or another unplug time comes.</div>' : ''}
     <span class="acts"><button class="btn small primary" id="w-save">Save</button>
       ${ed.mode !== 'new' ? '<button class="btn small" id="w-del">Delete</button>' : ''}
       ${ed.fit && ed.fit.remove ? `<button class="btn small" id="w-fit" title="${esc(`All of it is over ${sup('your supplier')}'s daily limit`)}">Remove it (all over the limit)</button>` : ''}
@@ -4486,7 +4547,7 @@ function drawEditor() {
       ${canStop ? '<button class="btn small" id="w-stop" title="Unplug now; it runs again next time">Stop for today</button>' : ''}
       ${canSkip ? `<button class="btn small" id="w-skip">${o.skipped ? 'Undo skip' : 'Skip this one'}</button>` : ''}
       <button class="btn small" id="w-close">Cancel</button></span>
-    <div class="sub" id="w-err" style="color:var(--err)"></div></div>`;
+    <div class="sub" id="w-err" style="color: var(--err-t)"></div></div>`;
 }
 const clone = (x) => JSON.parse(JSON.stringify(x));
 // Slots that overlap (not just meet) run as one only until the first unplug: the car unplugs
@@ -5227,7 +5288,7 @@ $('d-send').addEventListener('click', async () => {
     const r = await api('debug/send', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({message, status})});
     out.innerHTML = `Sent ${esc(message)}${message === 'StatusNotification' ? ' (' + esc(status) + ')' : ''} at ${new Date().toLocaleTimeString([], {hourCycle: 'h23'})}`
       + (r.response ? ` · reply <code>${esc(JSON.stringify(r.response))}</code>` : '');
-  } catch (e) { out.innerHTML = `<span style="color:var(--err)">${esc(e.message)}</span>`; }
+  } catch (e) { out.innerHTML = `<span style="color: var(--err-t)">${esc(e.message)}</span>`; }
 });
 $('d-drop').addEventListener('click', async () => {
   const s = Number($('d-drop-s').value);
@@ -5335,7 +5396,7 @@ $('m-file').addEventListener('change', async () => {
   const file = $('m-file').files[0]; if (!file) return;
   const box = $('m-check');
   let bundle;
-  try { bundle = JSON.parse(await file.text()); } catch (e) { box.innerHTML = '<div class="sub" style="color:var(--err)">That file isn\'t JSON: pick the file Export made.</div>'; return; }
+  try { bundle = JSON.parse(await file.text()); } catch (e) { box.innerHTML = '<div class="sub" style="color: var(--err-t)">That file isn\'t JSON: pick the file Export made.</div>'; return; }
   try {
     const c = await api('migrate/check', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(bundle)});
     mig.bundle = bundle;
@@ -5346,7 +5407,7 @@ $('m-file').addEventListener('change', async () => {
       + (c.warnings || []).map((w) => `<div class="sub" style="margin-top:6px"><span class="chip warn">Check</span> ${esc(w)}</div>`).join('')
       + '<div class="sub" style="margin-top:6px">Importing replaces this install\'s settings with these, and restarts the add-on.</div>'
       + '<div class="row" style="margin-top:8px;gap:6px"><button class="btn small primary" id="m-import">Import and restart</button><button class="btn small" id="m-cancel">Cancel</button></div>';
-  } catch (e) { mig.bundle = null; box.innerHTML = `<div class="sub" style="color:var(--err)">${esc(e.message)}</div>`; }
+  } catch (e) { mig.bundle = null; box.innerHTML = `<div class="sub" style="color: var(--err-t)">${esc(e.message)}</div>`; }
 });
 $('m-check').addEventListener('click', async (e) => {
   if (e.target.id === 'm-cancel') { mig.bundle = null; $('m-check').innerHTML = ''; return; }
@@ -5672,6 +5733,22 @@ function rowList(section, title, rows, intro) {
   }
   // (the boxes the cards were in, now empty, go)
   parents.forEach((p) => { if (p !== sec && p.isConnected && !p.children.length) p.remove(); });
+  return list;
+}
+// A list's rows folded away under one line (Settings › Advanced): opened by a click, by search
+// (it opens the details a result is in) or by a fix button; remembered in this browser
+function foldRows(list, key, sum) {
+  if (!list) return;
+  const h2 = list.querySelector(':scope > h2');
+  const fold = document.createElement('details');
+  fold.className = 'rows-fold';
+  const n = list.querySelectorAll('.row-item').length;
+  fold.innerHTML = `<summary><span class="rf-s">${esc(sum)}</span><span class="rf-n">${n}</span>`
+    + '<svg class="rv" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 6l6 6-6 6-1.4-1.4L12.2 12 7.6 7.4z"/></svg></summary>';
+  [...list.childNodes].filter((x) => x !== h2).forEach((x) => fold.appendChild(x));
+  list.appendChild(fold);
+  try { fold.open = localStorage.getItem(key) === '1'; } catch (e) {}
+  fold.addEventListener('toggle', () => { try { localStorage.setItem(key, fold.open ? '1' : '0'); } catch (e) {} });
 }
 function drawRowSums() {
   for (const [d, sum] of rowSums) {
@@ -5735,36 +5812,35 @@ function setupRows() {
   ]);
   // Settings
   const setbar = document.querySelector('#tab-settings .setbar');
-  rowList('tab-settings', 'The charger', [
-    {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
-    {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},
-    {t: 'Controls', id: 'controls', icon: 'tune', sum: () => `Plugged In ${chk('c-plug') ? 'on' : 'off'} · max ${segOn('c-amps') || '—'}`
-      + ` · ${chk('c-resume') ? 'carries on after a restart' : 'ends at a restart'}`},
-    {t: 'Simulated car', id: 'sim-car', icon: 'car', sum: () => /Not used/.test($('c-sim-note').textContent)
-      ? '<span class="chip">Not used</span>power comes from your power sensor' : `Pauses ${esc(val('c-delay') || 0)} s, ramps up over ${esc(val('c-ramp') || 0)} s`},
-  ]);
-  rowList('tab-settings', 'Your Home Assistant sensors', [
-    {t: 'Power', id: 'power', icon: 'power', sum: () => [kvLine('sim-power', 'Power source'), kvLine('sim-power', 'Reported')].filter(Boolean).join(' ')},
-    {t: 'Reporting SoC', id: 'soc', icon: 'battery', sum: () => kvLine('sim-soc', 'Reporting SoC') + ' · ' + kvLine('sim-soc', 'Sensor').replace(/^[^·]*·\s*/, '')},
-    {t: 'Voltage', id: 'voltage', icon: 'volt', sum: () => kvLine('sim-voltage', 'Using')},
+  // Everyday: what's changed now and then; Advanced (folded): what's set once
+  rowList('tab-settings', 'Everyday', [
     {t: 'Notifications', id: 'notify', icon: 'bell', sum: () => {
       const lg = (($('n-log') && $('n-log').querySelector('button[aria-pressed="true"]')) || {}).dataset || {};
       const what = [chk('n-on') && 'schedule changes', chk('n-supplier') && 'new from your supplier',
         lg.l === 'warning' && 'warnings and errors', lg.l === 'error' && 'errors'].filter(Boolean);
       return what.length ? `${what.join(', ')} · to ${esc(val('n-service') || 'nowhere yet')}` : onOff(false);
     }},
-    {t: 'Move the ready time after a stop', id: 'ready-nudge', icon: 'clock', sum: () => chk('rn-on') ? 'On: 30 min later after a mid-plan stop, until your supplier replans' : onOff(false)},
-    {t: 'Read only', id: 'read-only', icon: 'lock', sum: () => chk('ro-on') ? '<span class="chip warn">On</span>nothing plugs in by itself' : onOff(false)},
-    {t: 'Next slot sensors', id: 'slot-sensors', icon: 'next', sum: () => `Move on ${esc(val('sl-lead') || 0)} min before each slot`},
-  ], setbar);
-  rowList('tab-settings', 'Your supplier', [
-    {t: 'Smart charging sensor', id: 'sup-sensor', icon: 'sensor', sum: () => kvLine('sup-found', 'Supplier') + ' · ' + kvLine('sup-found', 'Using')},
     {t: 'Ready time', id: 'ready', icon: 'clock', sum: () => kvLine('sup-ready', 'Using') + (/^—?$/.test(kvLine('sup-ready', 'Accepts')) ? '' : ' · accepts ' + kvLine('sup-ready', 'Accepts'))},
     {t: 'Daily limit', id: 'limit', icon: 'limit', sum: () => {
       const lim = $('sup-limit-note').textContent.trim(), rs = $('sup-reset-note').textContent.replace(/\s*More$/, '').trim();
       return esc(`${lim.replace(/^(Automatic|Set): /, '')} a day${/^Automatic/.test(lim) ? ' (automatic)' : ''}` + (rs ? ' · resets ' + rs.replace(/^(Automatic|Set): /, '') : ''));
     }},
+    {t: 'Move the ready time after a stop', id: 'ready-nudge', icon: 'clock', sum: () => chk('rn-on') ? 'On: 30 min later after a mid-plan stop, until your supplier replans' : onOff(false)},
+    {t: 'Read only', id: 'read-only', icon: 'lock', sum: () => chk('ro-on') ? '<span class="chip warn">On</span>nothing plugs in by itself' : onOff(false)},
+    {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
   ]);
+  foldRows(rowList('tab-settings', 'Advanced', [
+    {t: 'Smart charging sensor', id: 'sup-sensor', icon: 'sensor', sum: () => kvLine('sup-found', 'Supplier') + ' · ' + kvLine('sup-found', 'Using')},
+    {t: 'Power', id: 'power', icon: 'power', sum: () => [kvLine('sim-power', 'Power source'), kvLine('sim-power', 'Reported')].filter(Boolean).join(' ')},
+    {t: 'Reporting SoC', id: 'soc', icon: 'battery', sum: () => kvLine('sim-soc', 'Reporting SoC') + ' · ' + kvLine('sim-soc', 'Sensor').replace(/^[^·]*·\s*/, '')},
+    {t: 'Voltage', id: 'voltage', icon: 'volt', sum: () => kvLine('sim-voltage', 'Using')},
+    {t: 'Next slot sensors', id: 'slot-sensors', icon: 'next', sum: () => `Move on ${esc(val('sl-lead') || 0)} min before each slot`},
+    {t: 'Controls', id: 'controls', icon: 'tune', sum: () => `Plugged In ${chk('c-plug') ? 'on' : 'off'} · max ${segOn('c-amps') || '—'}`
+      + ` · ${chk('c-resume') ? 'carries on after a restart' : 'ends at a restart'}`},
+    {t: 'Simulated car', id: 'sim-car', icon: 'car', sum: () => /Not used/.test($('c-sim-note').textContent)
+      ? '<span class="chip">Not used</span>power comes from your power sensor' : `Pauses ${esc(val('c-delay') || 0)} s, ramps up over ${esc(val('c-ramp') || 0)} s`},
+    {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},
+  ], setbar), 'ocpp-settings-advanced', 'Sensors, voltage, the simulated car, controls, the smart charging sensor…');
   // Diagnostics › Health
   rowList('tab-health', 'Status', [
     {t: 'Add-on', id: 'addon', icon: 'info', sum: () => `Version ${kvLine('h-addon', 'Version')} · running for ${kvLine('h-addon', 'Running for')}`},
@@ -5810,7 +5886,7 @@ pollStatus();
 
 // ---------- Search: find a setting (or anything else on the page) and go to it ----------
 // The button at the top right (or / or Ctrl+K) opens a box; each result is a card, a row of a
-// list, or a labelled setting in one, with where it is (Settings › Your supplier › Ready time).
+// list, or a labelled setting in one, with where it is (Settings › Everyday › Ready time).
 // Choosing one goes to its tab, opens its row, scrolls to it and flashes it.
 const search = {items: null, sel: 0, shown: []};
 function searchTabName(sec) {

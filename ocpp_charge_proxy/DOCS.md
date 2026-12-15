@@ -90,7 +90,7 @@ keeps to your supplier's limit while **Force schedule on supplier** is on
 - **Overview › Smart charging** shows how much of it your supplier's slots
   have used so far today (its completed and planned slots, as its
   integration lists them), and how much more it plans.
-- **Settings › Your supplier** can change it (a number of hours, 0 for none,
+- **Settings › Daily limit** can change it (a number of hours, 0 for none,
   or empty for automatic) and when it resets (a time of day, or rolling: any
   24 hours). If Octopus changes its hours, set them there, or in your own
   `suppliers.json` (see [When your supplier changes
@@ -1087,7 +1087,7 @@ saving sessions calendar, and `sensors`: saving sessions read from sensors
 rather than a calendar (Axle Energy), each with a `name`, the end of its
 `start`, `end` and `type` sensors' entity IDs, and `types`, the event types
 that are saving sessions (a `sensors` list in your file replaces the whole
-list). Anything set on Settings › Your supplier still
+list). Anything set on Settings (Ready time, Daily limit, Smart charging sensor) still
 wins over all of these.
 
 If a supplier's integration changes in a way these fields can't follow (a
@@ -1272,7 +1272,7 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   Ctrl+K): type part of a setting's name or what it does, e.g. "ready
   time" or "saving", and pick a result (or arrow keys and Enter). It goes to
   that tab, opens the row the setting's in, scrolls to it and flashes it.
-  Each result says where it is, e.g. Settings › Your supplier › Ready time.
+  Each result says where it is, e.g. Settings › Everyday › Ready time.
 - **Header:** after the add-on is updated, an open page says so with a
   **Reload** button (the page itself is the old version until reloaded).
 - **Overview:** state, power, current, SoC and energy (with a **Check**
@@ -1349,7 +1349,18 @@ follows your Home Assistant theme. Settings save as soon as you change them.
     supplier's plan check.
   - **Auto plug-in**, **Car plugged in** (the sensor for your car's real
     cable), **Saving sessions** and **Auto re-plug**: one card each.
-- **Settings:** **Appearance**: **Colourful** (a coloured banner at the top
+- **Settings:** in two lists. **Everyday**: Notifications, Ready time,
+  Daily limit, Move the ready time after a stop, Read only and Appearance.
+  **Advanced** (folded; click it to open, and search opens it for you): the
+  smart charging sensor, your sensors, voltage, next slot sensors, controls,
+  the simulated car and the seasonal look. A problem with a fix shows a button
+  next to it (on the Overview's Smart charging card and **Diagnostics ›
+  Health**): **Pick one** or **Check the sensor** opens that setting, **Open
+  it in Home Assistant** opens your supplier's integration, **Looks fine,
+  hide** hides an integration update, and the schedule check's ready time
+  problem has **Set it back to HH:MM** (sets it again as at the plug-in). With
+  your device's **Reduce motion** on, nothing pulses, flashes or slides. In
+  them: **Appearance**: **Colourful** (a coloured banner at the top
   of each tab, from blue to your supplier's colour, the default) or
   **Basic** (plain cards), saved in each browser; **Light or dark**: **Auto** (Home Assistant's theme, or the device's when opened on its own, the default), **Light**, **Dark** or **Sunset** (light by day, dark after sunset, from Home Assistant's sun; opened on its own, as Auto), saved in each browser; with Sunset, **Day and night touches** (on): a sun on the banner by day, a moon and stars at night, and the seasonal scene's sky to match. **Seasonal look** (on): a
   theme for each month on the Overview's banner (New Year, Valentine's Day,

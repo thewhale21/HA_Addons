@@ -204,3 +204,25 @@ def test_the_code_has_no_supplier_built_in():
             if tok.type not in (tokenize.COMMENT, tokenize.NL):
                 prev = tok.type
     assert found == []
+
+
+def test_problems_say_how_to_fix_them(tmp_path):
+    """2.136.0: each problem the page can do something about has a fix: open the setting, open the
+    integration in Home Assistant, or (an integration update) hide it."""
+    from src.smart_charging import check_supplier
+    states = [{"entity_id": "binary_sensor.octopus_energy_a1_intelligent_dispatching", "state": "off",
+               "attributes": {"planned_slots": []}}]
+    assert check_supplier(states)[0]["fix"] == {"label": "Check the sensor", "go": "settings:sup-sensor"}
+    eid = "binary_sensor.octopus_energy_a1_intelligent_dispatching"
+    down = check_supplier([{"entity_id": eid, "state": "unavailable", "attributes": {}}], eid)
+    assert down[0]["fix"]["href"] == "/config/integrations/integration/octopus_energy"
+    from src.ha_link import HaLink
+    link = HaLink(str(tmp_path), None, None, None, None, token="t")
+    link.integration_changes = [{"supplier": "Octopus Energy", "domain": "octopus_energy", "from": "19.3.0",
+                                 "to": "19.4.0", "at": 1797000000}]
+    probs = link._check_supplier([], [])
+    assert probs[-1]["fix"]["post"] == "supplier_changes/seen"
+    link.supplier_problems = probs
+    link.integration_changes_seen()
+    assert link.integration_changes == [] and link.supplier_problems == []
+    assert HaLink(str(tmp_path), None, None, None, None, token="t").integration_changes == []

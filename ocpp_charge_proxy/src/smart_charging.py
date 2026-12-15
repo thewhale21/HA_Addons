@@ -157,7 +157,10 @@ def check_supplier(states: list[dict], chosen: Optional[str] = None) -> list[dic
         s = suppliers.for_entity(chosen)
         if str(st.get("state")).lower() == "unavailable":
             out.append({"level": "warn", "text": f"{chosen} is unavailable: {s['name']}'s integration isn't "
-                        "giving its plan at the moment"})
+                        "giving its plan at the moment",
+                        **({"fix": {"label": "Open it in Home Assistant",
+                                    "href": f"/config/integrations/integration/{s['integration']}"}}
+                           if s.get("integration") else {})})
         planned, completed, fields = _lists(st)
         f = {**suppliers.KRAKEN["slot_fields"], **(fields or {})}
         for what, items in (("planned", planned), ("completed", completed)):
@@ -165,7 +168,7 @@ def check_supplier(states: list[dict], chosen: Optional[str] = None) -> list[dic
                 keys = sorted({k for i in items if isinstance(i, dict) for k in i})
                 out.append({"level": "warn", "text": f"{chosen}'s {what} slots ({len(items)}) aren't in the format "
                             f"expected ({f['start']} and {f['end']}; they have {', '.join(keys) or 'nothing'}): "
-                            f"{s['name']}'s integration may have changed (slot_fields in suppliers.json)"})
+                            f"{s['name']}'s integration may have changed (slot_fields in suppliers.json)", "fix": {"label": "Check the sensor", "go": "settings:sup-sensor"}})
     elif not chosen:
         for s, _ in _kinds():
             base = (s.get("dispatch_prefix") or "").split(".", 1)[-1] or ((s.get("integration") or "") + "_")
@@ -173,7 +176,7 @@ def check_supplier(states: list[dict], chosen: Optional[str] = None) -> list[dic
                 out.append({"level": "info", "text": f"{s['name']}'s integration is in Home Assistant, but no smart "
                             "charging sensor was found. That's expected if you're not on its smart charging tariff; "
                             "otherwise its sensor may have been renamed (dispatch_prefix / dispatch_suffix in "
-                            "suppliers.json)"})
+                            "suppliers.json)", "fix": {"label": "Check the sensor", "go": "settings:sup-sensor"}})
                 break
     return out
 

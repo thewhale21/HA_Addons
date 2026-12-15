@@ -537,6 +537,13 @@ class HaLink:
             self.integration_changes = kept
             self._save_versions()
 
+    def integration_changes_seen(self) -> None:
+        """Its integration's updates noted on the page: hidden ("Looks fine, hide"), not kept any more."""
+        self.integration_changes = []
+        self._save_versions()
+        self.supplier_problems = [p for p in self.supplier_problems
+                                  if (p.get("fix") or {}).get("post") != "supplier_changes/seen"]
+
     def _check_supplier(self, states: list, ids: list) -> list:
         """What looks wrong with your supplier's integration's data (for the page)."""
         problems = check_supplier(states, ids[0] if ids else None)
@@ -547,11 +554,12 @@ class HaLink:
             if s.get("ready_times") is not None and expected and not any(e in by_id for e in expected):
                 problems.append({"level": "info", "text": f"{s['name']}'s ready time entity wasn't found (looked for "
                                  f"{' and '.join(expected)}), so Force schedule on supplier can't set it. Pick it on "
-                                 "Settings › Your supplier, or its name may have changed (ready_entity_suffix in "
-                                 "suppliers.json)"})
+                                 "Settings › Ready time, or its name may have changed (ready_entity_suffix in "
+                                 "suppliers.json)", "fix": {"label": "Pick one", "go": "settings:ready"}})
         for c in self.integration_changes:
             problems.append({"level": "info", "text": f"{c['supplier']}'s integration was updated from {c['from']} to "
-                             f"{c['to']} on {time.strftime('%d %b', time.localtime(c.get('at') or 0))}"})
+                             f"{c['to']} on {time.strftime('%d %b', time.localtime(c.get('at') or 0))}",
+                             "fix": {"label": "Looks fine, hide", "post": "supplier_changes/seen"}})
         if suppliers.INFO.get("override_error"):
             problems.append({"level": "warn", "text": f"Your supplier changes can't be used: {suppliers.INFO['override_error']}"})
         if suppliers.INFO.get("error"):

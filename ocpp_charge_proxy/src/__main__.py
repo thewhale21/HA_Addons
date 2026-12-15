@@ -318,6 +318,13 @@ async def run() -> None:
         note=stop_watch.note)
     stop_watch.nudge_info = nudge.info
 
+    async def ready_again() -> dict:
+        """The plan check's "Set it back": the ready time set again as at the plug-in (the schedule's next unplug)."""
+        from src.automation.loop import apply_ready_time
+        if (automation.in_plug_window() or automation.in_charge_window()) is None:
+            return {"error": "The schedule doesn't have the car plugged in now"}
+        return await apply_ready_time(automation, ready_time_guarded)
+
     def supplier_stopped(session: dict) -> dict:
         ev = stop_watch.supplier_stopped(session)
         if ev.get("kind") == "mid-plan":
@@ -800,6 +807,7 @@ async def run() -> None:
         app_settings=app_settings,
         news=cp.news,
         stop_watch=stop_watch,
+        on_ready_again=ready_again,
     )
     runner = web.AppRunner(api_app)
     await runner.setup()

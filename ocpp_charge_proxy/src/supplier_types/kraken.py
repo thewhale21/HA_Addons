@@ -67,5 +67,6 @@ def check(by_id: dict, supplier: dict) -> list:
                 and not isinstance((st.get("attributes") or {}).get(planned), list):
             out.append({"level": "warn", "text": f"{eid} is there but has no {planned} attribute: "
                         f"{supplier['name']}'s integration may have changed how it lists its slots "
-                        "(planned_attribute in suppliers.json)"})
+                        "(planned_attribute in suppliers.json)",
+                        "fix": {"label": "Check the sensor", "go": "settings:sup-sensor"}})
     return out

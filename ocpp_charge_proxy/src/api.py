@@ -40,6 +40,7 @@ def create_api_app(
     mover=None,
     news=None,
     stop_watch=None,
+    on_ready_again: Callable[[], Awaitable[dict]] | None = None,
 ) -> web.Application:
     app = web.Application(client_max_size=50 * 1024 * 1024)  # (an imported settings file, with its history)
     app["shared_state"] = shared_state
@@ -61,6 +62,7 @@ def create_api_app(
     app["app_settings"] = app_settings  # src.app_settings.AppSettings, or None
     app["news"] = news  # src.supplier_news.SupplierNews, or None
     app["stop_watch"] = stop_watch  # src.stop_watch.StopWatch, or None
+    app["on_ready_again"] = on_ready_again  # the schedule's ready time set again (the plan check's fix)
     # Open /api/events streams (web pages)
     app["event_clients"] = {"gui": 0}
     app.on_shutdown.append(_close_event_streams)
@@ -89,6 +91,8 @@ def create_api_app(
     app.router.add_get("/api/energy/daily", handle_energy_daily)
     app.router.add_get("/api/provider", handle_provider)
     app.router.add_post("/api/supplier_news/seen", handle_news_seen)
+    app.router.add_post("/api/supplier_changes/seen", handle_supplier_changes_seen)
+    app.router.add_post("/api/automation/ready_time", handle_ready_again)
     app.router.add_get("/api/supplier_stops", handle_supplier_stops)
     app.router.add_get("/api/health", handle_health)
     app.router.add_get("/api/version", handle_version)
@@ -472,6 +476,27 @@ async def handle_supplier_stops(request: web.Request) -> web.Response:
     if sw is None:
         return web.json_response({"stops": [], "plan_changes": [], "watching": None})
     return web.json_response(sw.info(), dumps=_dumps)
+
+
+async def handle_supplier_changes_seen(request: web.Request) -> web.Response:
+    """"Looks fine, hide" on a supplier integration update: it isn't shown any more."""
+    ha_link = request.app["ha_link"]
+    if ha_link is None:
+        return _gui_unavailable()
+    ha_link.integration_changes_seen()
+    return web.json_response({"status": "ok"})
+
+
+async def handle_ready_again(request: web.Request) -> web.Response:
+    """The plan check's "Set it back": your supplier's ready time set again to the schedule's, while
+    the schedule has the car plugged in. {"ready": "HH:MM", ...} or 409 with why not."""
+    fn = request.app["on_ready_again"]
+    if fn is None:
+        return _gui_unavailable()
+    result = await fn()
+    if result.get("error"):
+        return web.json_response({"status": "error", "message": result["error"]}, status=409)
+    return web.json_response({"status": "ok", **result})
 
 
 async def handle_news_seen(request: web.Request) -> web.Response:

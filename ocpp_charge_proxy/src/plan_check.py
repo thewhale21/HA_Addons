@@ -83,4 +83,5 @@ def check_plan(slots: list, start: datetime.datetime, end: datetime.datetime,
                               else f"(changed in the {provider} app?)"))
     status = "error" if problems else "ok" if checked else "none"
     return {"status": status, "start": _iso(start), "end": _iso(end), "until": _iso(until),
-            "slots": checked, "problems": problems}
+            "slots": checked, "problems": problems,
+            "ready_fix": want if want and have and want != have else None}  # (the page offers to set it back)
