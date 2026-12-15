@@ -1363,7 +1363,8 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   it in Home Assistant** opens your supplier's integration, **Looks fine,
   hide** hides an integration update, and the schedule check's ready time
   problem has **Set it back to HH:MM** (sets it again as at the plug-in). With
-  your device's **Reduce motion** on, nothing pulses, flashes or slides. In
+  your device's **Reduce motion** on, nothing pulses, flashes or slides. On
+  a phone (up to 640 px wide) the tabs are in a bar along the bottom. In
   them: **Appearance**: **Colourful** (a coloured banner at the top
   of each tab, from blue to your supplier's colour, the default) or
   **Basic** (plain cards), saved in each browser; **Light or dark**: **Auto** (Home Assistant's theme, or the device's when opened on its own, the default), **Light**, **Dark** or **Sunset** (light by day, dark after sunset, from Home Assistant's sun; opened on its own, as Auto), saved in each browser; with Sunset, **Day and night touches** (on): a sun on the banner by day, a moon and stars at night, and the seasonal scene's sky to match. **Seasonal look** (on): a

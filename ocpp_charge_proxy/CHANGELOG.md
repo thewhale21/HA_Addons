@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.138.0 — Tabs along the bottom on a phone
+
+- **Improvement:** on a phone (up to 640 px wide, as in the Home Assistant app) the tabs are in a
+  bar along the bottom of the screen, within reach of your thumb, the tab you're on picked out
+  behind its icon; buttons are bigger to tap, and messages sit above the bar. Wider screens keep the
+  tabs at the top.
+
 ## 2.137.0 — Undo for schedule changes
 
 - **Feature:** a change on the schedule (a slot saved, moved, deleted or skipped, a skip taken off,
