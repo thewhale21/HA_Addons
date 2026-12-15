@@ -15,24 +15,37 @@
     --hover: rgba(0,0,0,0.04); --code: #f3f3f3;
     --ok: #43a047; --warn: #f57c00; --err: #db4437; --info: #039be5; --violet: #8e24aa;
     --radius: 12px;
+    /* Text in the accent colours, dark enough to read on a light card (4.5:1); dark mode: the colours as they are */
+    --link: color-mix(in srgb, var(--primary) 70%, #000); --ok-t: color-mix(in srgb, var(--ok) 70%, #000);
+    --warn-t: color-mix(in srgb, var(--warn) 62%, #000); --err-t: color-mix(in srgb, var(--err) 85%, #000);
+    --info-t: color-mix(in srgb, var(--info) 70%, #000);
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
-      --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #9b9b9b;
+      --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #a5a5a5;
       --divider: rgba(225,225,225,0.14); --hover: rgba(255,255,255,0.06); --code: #222428;
       --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5; --violet: #ba68c8;
+      --link: var(--primary); --ok-t: var(--ok); --warn-t: var(--warn); --err-t: var(--err); --info-t: var(--info);
       color-scheme: dark;
     }
   }
   :root[data-theme="dark"] {
-    --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #9b9b9b;
+    --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #a5a5a5;
     --divider: rgba(225,225,225,0.14); --hover: rgba(255,255,255,0.06); --code: #222428;
     --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5; --violet: #ba68c8;
+    --link: var(--primary); --ok-t: var(--ok); --warn-t: var(--warn); --err-t: var(--err); --info-t: var(--info);
     color-scheme: dark;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
+  /* Keyboard focus shows (not on a click or tap) */
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
+  /* The device's "Reduce motion": nothing pulses, flashes or slides */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
   body {
     background: var(--bg); color: var(--text);
     font: 14px/1.45 Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -49,7 +62,7 @@
     background: none; border: 0; color: var(--text2); font: inherit; font-weight: 500;
     padding: 12px 14px 10px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap;
   }
-  nav button[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
+  nav button[aria-selected="true"] { color: var(--link); border-bottom-color: var(--primary); }
   nav button * { pointer-events: none; }
   nav .ti { display: none; width: 22px; height: 22px; fill: currentColor; }
   @media (max-width: 640px) {
@@ -96,7 +109,7 @@
     font-size: 12px; font-weight: 500; background: var(--hover); color: var(--text2); white-space: nowrap;
   }
   a.chip.link { text-decoration: none; cursor: pointer; } a.chip.link:hover { filter: brightness(1.08); text-decoration: underline; }
-  .chip.ok { color: var(--ok); } .chip.warn { color: var(--warn); } .chip.err { color: var(--err); } .chip.info { color: var(--info); }
+  .chip.ok { color: var(--ok-t); } .chip.warn { color: var(--warn-t); } .chip.err { color: var(--err-t); } .chip.info { color: var(--info-t); }
   .kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
   .kv dt { color: var(--text2); } .kv dd { margin: 0; overflow-wrap: anywhere; }
   .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -105,7 +118,7 @@
   .row[hidden] { display: none; }
   button.btn {
     font: inherit; font-weight: 500; border-radius: 8px; padding: 6px 14px; cursor: pointer;
-    border: 1px solid var(--divider); background: var(--card); color: var(--primary);
+    border: 1px solid var(--divider); background: var(--card); color: var(--link);
   }
   button.btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   button.btn:disabled { opacity: .5; cursor: default; }
@@ -120,7 +133,7 @@
   .seg button + button { border-left: 1px solid var(--divider); }
   .seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
   details.more { display: inline; }
-  details.more > summary { display: inline; cursor: pointer; color: var(--primary); list-style: none; white-space: nowrap; }
+  details.more > summary { display: inline; cursor: pointer; color: var(--link); list-style: none; white-space: nowrap; }
   details.more > summary::-webkit-details-marker { display: none; }
   details.more[open] > summary { display: none; }
   details.more > div { display: inline; }
@@ -201,7 +214,7 @@
   .week { display: grid; grid-template-columns: 72px 1fr; gap: 8px 12px; align-items: center; }
   .week .dl { font-size: 13px; font-weight: 500; line-height: 1.2; }
   .week .dl small { display: block; font-weight: 400; font-size: 11px; color: var(--text2); }
-  .week .dl.today { color: var(--primary); }
+  .week .dl.today { color: var(--link); }
   /* Reset zoom floats over the chart's top right corner (in the heading it moved the chart) */
   .chart-box { position: relative; }
   .zoom-reset { position: absolute; top: 16px; right: 10px; z-index: 5; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
@@ -254,14 +267,14 @@
   .entry .when .elabel { display: block; font-size: 12px; color: var(--text2); margin-top: 2px; }
   .daydots { display: flex; gap: 3px; margin-top: 5px; }
   .daydots span { width: 20px; height: 18px; border-radius: 5px; font-size: 10px; display: grid; place-items: center; background: var(--hover); color: var(--text2); }
-  .daydots span.on { background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--primary); font-weight: 600; }
+  .daydots span.on { background: color-mix(in srgb, var(--primary) 18%, transparent); color: var(--link); font-weight: 600; }
   .lims { display: flex; flex-direction: column; gap: 4px; }
   .lim { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
   .lim i { width: 8px; height: 8px; border-radius: 50%; }
   .status .sub { margin-top: 3px; }
   .entry .acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
   .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-  .pill.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .pill.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok-t); }
   .pill.info { background: color-mix(in srgb, var(--info, #039be5) 14%, transparent); color: var(--info, #039be5); }
   .pill.none { background: var(--hover); color: var(--text2); }
   .pill .pdot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
@@ -276,7 +289,7 @@
   .slot-pop select, .slot-pop input[type="date"], .slot-pop input[type="search"] { font: inherit; color: var(--text); background: var(--bg);
     border: 1px solid var(--divider); border-radius: 8px; padding: 4px 6px; }
   .slot-pop .field input[type="number"] { width: 64px; }
-  .slot-pop .err { flex-basis: 100%; color: var(--err); font-size: 12px; }
+  .slot-pop .err { flex-basis: 100%; color: var(--err-t); font-size: 12px; }
   .slot-pop .err:empty { display: none; }
   .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--text2); margin-top: 8px; }
   .legend b.band { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
@@ -311,7 +324,7 @@
     border: 1px solid transparent; border-radius: 8px; padding: 4px 8px; }
   .fdev input.fname:hover, .fdev input.fname:focus { border-color: var(--divider); background: var(--bg); outline: none; }
   .fdev .fdel { border: 0; background: none; color: var(--text2); font-size: 18px; line-height: 1; cursor: pointer; padding: 4px 6px; border-radius: 6px; }
-  .fdev .fdel:hover { color: var(--err); background: var(--hover); }
+  .fdev .fdel:hover { color: var(--err-t); background: var(--hover); }
   .fdev .ficons { display: flex; gap: 4px; margin: 10px 0 2px; }
   .fdev .ficons button { width: 32px; height: 28px; border-radius: 8px; border: 1px solid var(--divider); background: none; cursor: pointer; display: grid; place-items: center; }
   .fdev .ficons button svg { width: 16px; height: 16px; fill: var(--text2); }
@@ -346,7 +359,7 @@
   .hold { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .hold .seg button { padding: 5px 9px; font-size: 13px; }
   .hold select { padding: 5px 8px; }
-  a.unskip { color: var(--primary); }
+  a.unskip { color: var(--link); }
   a.unhold, a.skipnow { color: inherit; text-decoration: none; margin-left: 4px; font-weight: 600; }
   .field { display: flex; align-items: center; gap: 6px; flex: none; }
   .field input[type="number"] { width: 84px; }
@@ -421,7 +434,7 @@
   /* All entries: quieter actions */
   .entry .acts .btn { border-color: transparent; background: none; }
   .entry .acts .btn:hover { background: var(--hover); border-color: var(--divider); }
-  .entry .acts .btn[data-del] { color: var(--err); }
+  .entry .acts .btn[data-del] { color: var(--err-t); }
   /* Settings pickers: the reading stays on the label's line */
   .pk > .row:first-child { flex-wrap: nowrap; align-items: flex-start; }
   .pk > .row:first-child > .muted { max-width: 46%; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; font-size: 13px; }
@@ -449,18 +462,18 @@
   .basic .bnr .label, .basic .bnr .sub, .basic .bnr .note, .basic .bnr .muted, .basic .bnr .range-labels, .basic .bnr .kv dt { color: var(--text2); }
   .basic .bnr .kv dd { color: var(--text); }
   .basic .bnr .sm, .basic .bnr .k { opacity: 1; color: var(--text2); }
-  .basic .bnr .ring { background: var(--hover); box-shadow: none; color: var(--primary); }
-  .basic .bnr.warn .ring { color: var(--warn); } .basic .bnr.err .ring { color: var(--err); } .basic .bnr.good .ring, .basic .bnr.charging .ring { color: var(--ok); }
+  .basic .bnr .ring { background: var(--hover); box-shadow: none; color: var(--link); }
+  .basic .bnr.warn .ring { color: var(--warn-t); } .basic .bnr.err .ring { color: var(--err-t); } .basic .bnr.good .ring, .basic .bnr.charging .ring { color: var(--ok-t); }
   .basic .bnr .side { border-color: var(--divider); }
   .basic .bnr .stat { background: var(--hover); box-shadow: none; }
-  .basic .bnr .btn { background: var(--card); color: var(--primary); border-color: var(--divider); border-radius: 8px; }
+  .basic .bnr .btn { background: var(--card); color: var(--link); border-color: var(--divider); border-radius: 8px; }
   .basic .bnr .btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   .basic .bnr .seg { border: 1px solid var(--divider); gap: 0; overflow: hidden; }
   .basic .bnr .seg button { border: 0 !important; border-radius: 0; color: var(--text); background: none; }
   .basic .bnr .seg button + button { border-left: 1px solid var(--divider) !important; }
   .basic .bnr .seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
   .basic .bnr select, .basic .bnr input[type="number"] { background: var(--bg); color: var(--text); border-color: var(--divider); }
-  .basic .bnr details.more > summary { color: var(--primary); text-decoration: none; }
+  .basic .bnr details.more > summary { color: var(--link); text-decoration: none; }
   .basic .bnr .range { background: var(--hover); box-shadow: inset 0 0 0 1px var(--divider); }
   .basic .bnr .range .win { background: color-mix(in srgb, var(--ok) 35%, transparent); }
   .basic .bnr .range .mark { background: var(--text); box-shadow: none; }
@@ -469,11 +482,21 @@
   .rows { padding: 0; overflow: hidden; }
   .rows > h2 { padding: 16px 16px 8px; margin: 0; }
   .rows > .rows-intro { margin: 0 16px 12px; }
+  .rows-fold > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 12px; align-items: center;
+    padding: 12px 16px; cursor: pointer; border-top: 1px solid var(--divider); color: var(--text2); font-size: 13px; }
+  .rows-fold > summary::-webkit-details-marker { display: none; }
+  .rows-fold > summary:hover { background: var(--hover); }
+  .rows-fold > summary .rf-n { font-size: 12px; background: var(--hover); border-radius: 999px; padding: 1px 8px; }
+  .rows-fold > summary > .rv { transition: transform .15s; }
+  .rows-fold[open] > summary > .rv { transform: rotate(90deg); }
+  .rows-fold > .rows-intro { margin: 12px 16px; }
+  .btn.fix { margin: 4px 0 0 6px; padding: 2px 10px; font-size: 12px; font-weight: 500; color: var(--link); text-decoration: none;
+    display: inline-block; border: 1px solid var(--divider); border-radius: 8px; background: var(--card); white-space: nowrap; cursor: pointer; }
   .row-item { border-top: 1px solid var(--divider); }
   .row-item > summary { list-style: none; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto 18px; gap: 12px; align-items: center; padding: 12px 16px; cursor: pointer; }
   .row-item > summary::-webkit-details-marker { display: none; }
   .row-item > summary:hover { background: var(--hover); }
-  .row-item > summary > .ri { width: 22px; height: 22px; color: var(--primary); }
+  .row-item > summary > .ri { width: 22px; height: 22px; color: var(--link); }
   .row-item > summary .rt { font-size: 15px; }
   .row-item > summary .rs { font-size: 12.5px; color: var(--text2); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row-item > summary .rs .chip { margin-right: 6px; }
@@ -490,7 +513,7 @@
   .ssets { margin-top: 10px; }
   .ssets > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ssets .inner h3 { font-size: 12px; color: var(--text2); font-weight: 500; margin: 12px 0 2px; text-transform: uppercase; letter-spacing: .5px; }
-  details.fold > summary { cursor: pointer; color: var(--primary); font-size: 13px; list-style: none; padding: 4px 0; }
+  details.fold > summary { cursor: pointer; color: var(--link); font-size: 13px; list-style: none; padding: 4px 0; }
   details.fold > summary::-webkit-details-marker { display: none; }
   details.fold > summary::before { content: '▸ '; } details.fold[open] > summary::before { content: '▾ '; }
 </style>
@@ -689,9 +712,9 @@
   <section id="tab-settings" class="stack" hidden>
     <div class="bnr">
       <div class="top" style="margin-bottom:8px"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>Settings</span></div>
-      <div class="sm" style="margin-left:26px">How it runs first, then the Home Assistant entities it reads and presses. Changes are saved as you make them.</div>
+      <div class="sm" style="margin-left:26px">The ones you change most first; the Home Assistant entities and the rest under Advanced. Changes are saved as you make them.</div>
     </div>
-    <div class="section-title">How it runs</div>
+    <div class="section-title">Everyday</div>
     <div class="masonry">
       <div class="card">
         <h2>Appearance</h2>
@@ -751,7 +774,6 @@
         </div>
       </div>
     </div>
-    <div class="section-title">Power flow card</div>
     <div class="card" id="s-flow">
       <h2>Devices off the house<span class="spacer"></span><span class="muted" style="font-size:12px;font-weight:400">For the Overview's diagram and the dashboard card</span></h2>
       <div class="note" style="margin:0">Things in your home with their own power sensor, e.g. a car charger or a heat pump: each is drawn coming off the house, which then shows what's left. <details class="more"><summary>More</summary><div>Pick its power sensor (W or kW) to show it; with no sensor it isn't drawn. Pick a <b>plugged in</b> entity too and it's only drawn while that's on (on, home, connected, plugged in, charging, or a number above 0), e.g. your charger's "plugged in" sensor. Up to 6. Only the drawing uses these: the add-on doesn't decide anything from them.</div></details></div>
@@ -773,7 +795,7 @@
       </div>
       <div class="note">Grid voltage: shown on the grid circle (the Sigenergy inverter's phase A voltage to start with). Grid: positive while importing. Home battery: negative while discharging. House: its whole use, your devices off it included. Car: either sign (it's drawn charging or discharging from the charger's state).</div>
     </div>
-    <div class="section-title">Your Home Assistant entities</div>
+    <div class="section-title">Advanced</div>
     <div class="setbar">
       <div class="grow">They start as the Sigenergy integration's own. The limits, battery capacity and charging mode select are made as helpers if left empty; point them at helpers you already have instead if you like. <span id="s-auto-note"></span></div>
       <label><label class="switch"><input type="checkbox" id="s-show-auto" aria-label="Show the entities set up automatically"><span></span></label>Show the ones set up automatically</label>
@@ -976,15 +998,15 @@ async function pollStatus() {
   try { statusInfo.health = await api('health'); } catch (e) {}
   updateStatus();
 }
-// Add your own checks here: [level ('err' or 'warn'), text]
+// Add your own checks here: [level ('err' or 'warn'), text, fix (optional: see fixButton)]
 function currentIssues() {
   const out = [];
   const ha = statusInfo.health && statusInfo.health.home_assistant;
   if (ha && ha.available && !ha.connected) out.push(['warn', 'Home Assistant link down: your entities aren\'t updating' + (ha.error ? ` (${ha.error})` : '')]);
   if (ha && !ha.available) out.push(['warn', 'Not running under Home Assistant: no entities']);
-  if (state && state.setup_note) out.push(['warn', state.setup_note]);
-  if (state && state.observe_only) out.push(['warn', 'Watch only is on: the charger\'s buttons aren\'t pressed (Settings)']);
-  if (state && state.pause_failed) out.push(['warn', state.pause_failed]);
+  if (state && state.setup_note) out.push(['warn', state.setup_note, {label: 'Your entities', go: 'settings:pk-the-charger'}]);
+  if (state && state.observe_only) out.push(['warn', 'Watch only is on: the charger\'s buttons aren\'t pressed (Settings)', {label: 'Turn it off', go: 'settings:watch'}]);
+  if (state && state.pause_failed) out.push(['warn', state.pause_failed, {label: 'Pause settings', go: 'settings:timing'}]);
   const last = state && state.last_action;
   if (last && last.error) out.push(['err', `Couldn't ${last.action} the charger: ${last.error}`]);
   if (state && state.inputs && state.inputs.alarm) out.push(['err', `The charger reports an alarm (${state.inputs.running_state}): check it in the Sigenergy app`]);
@@ -1006,7 +1028,7 @@ function updateStatus() {
     : '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>'}</div><div style="min-width:0">`
     + `<div class="k">Health</div><div class="hb">${level === 'ok' ? 'All good' : `${issues.length} thing${issues.length === 1 ? ' needs' : 's need'} attention`}</div>`
     + `<div class="sm">${level === 'ok' ? 'The charger, its sensors and Home Assistant are all working.' : nErr ? `${nErr} problem${nErr === 1 ? '' : 's'}: see below` : 'See below'}</div></div>`;
-  $('h-issues').innerHTML = issues.map(([lvl, t]) => `<li><span class="chip ${lvl}">${lvl === 'err' ? 'Problem' : 'Check'}</span> ${esc(t)}</li>`).join('');
+  $('h-issues').innerHTML = issues.map(([lvl, t, fix]) => `<li><span class="chip ${lvl}">${lvl === 'err' ? 'Problem' : 'Check'}</span> ${esc(t)}${fixButton(fix)}</li>`).join('');
 }
 setInterval(() => { if (!document.hidden) pollStatus(); }, 30000);
 
@@ -2655,8 +2677,14 @@ const firstNote = (card) => { const n = card.querySelector(':scope > .note, .not
 // (a section title of that name, or the first card's place); rows: [{t: h2 text, id, icon, sum: (card) => html}]
 function rowList(section, title, rows, intro) {
   const sec = typeof section === 'string' ? $(section) : section;
+  // (a card goes in one row; pk: an entity group's card (.pkcard), pk false: one that isn't, as
+  // "Statistics" is both a setting and a group of entities)
+  const used = new Set();
   const found = rows.map((r) => ({...r, card: [...sec.querySelectorAll('.card')].find((c) => {
-    const h = c.querySelector(':scope > h2'); return h && h.textContent.trim().startsWith(r.t); })})).filter((r) => r.card);
+    const h = c.querySelector(':scope > h2');
+    if (!h || used.has(c) || !h.textContent.trim().startsWith(r.t)) return false;
+    if (r.pk !== undefined && r.pk !== c.classList.contains('pkcard')) return false;
+    used.add(c); return true; })})).filter((r) => r.card);
   if (!found.length) return;
   const list = document.createElement('div');
   list.className = 'card rows';
@@ -2692,7 +2720,56 @@ function rowList(section, title, rows, intro) {
   }
   // (the boxes the cards were in, now empty, go)
   parents.forEach((p) => { if (p !== sec && p.isConnected && !p.children.length) p.remove(); });
+  return list;
 }
+// A list's rows folded away under one line (Settings › Advanced): opened by a click, by search
+// (it opens the details a result is in) or by a fix button; remembered in this browser
+function foldRows(list, key, sum) {
+  if (!list) return;
+  const h2 = list.querySelector(':scope > h2');
+  const fold = document.createElement('details');
+  fold.className = 'rows-fold';
+  const n = list.querySelectorAll('.row-item').length;
+  fold.innerHTML = `<summary><span class="rf-s">${esc(sum)}</span><span class="rf-n">${n}</span>`
+    + '<svg class="rv" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 6l6 6-6 6-1.4-1.4L12.2 12 7.6 7.4z"/></svg></summary>';
+  [...list.childNodes].filter((x) => x !== h2).forEach((x) => fold.appendChild(x));
+  list.appendChild(fold);
+  try { fold.open = localStorage.getItem(key) === '1'; } catch (e) {}
+  fold.addEventListener('toggle', () => { try { localStorage.setItem(key, fold.open ? '1' : '0'); } catch (e) {} });
+}
+// A problem's fix, as a button next to it: {label, go: "<tab>:<row>"} opens that setting,
+// {label, post: "<api path>"} does it here, {label, href} opens that page in Home Assistant
+function fixButton(fix) {
+  if (!fix || !fix.label) return '';
+  if (fix.href) return ` <a class="btn small fix" href="${esc(fix.href)}" target="_top" rel="noopener">${esc(fix.label)} ›</a>`;
+  return ` <button type="button" class="btn small fix" data-fix="${esc(JSON.stringify(fix))}">${esc(fix.label)}${fix.go ? ' ›' : ''}</button>`;
+}
+// Open a row of a list (e.g. Settings › Appearance): its tab, the folds it's in, scrolled to and flashed
+function goRow(tab, id) {
+  const el = document.querySelector(`details.row-item[data-row="${CSS.escape(id)}"]`);
+  showTab(tab);
+  if (!el) return;
+  for (let d = el; d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+  requestAnimationFrame(() => setTimeout(() => {
+    const target = el.querySelector('summary') || el;
+    target.scrollIntoView({block: 'center', behavior: 'smooth'});
+    target.classList.remove('search-hit'); void target.offsetWidth; target.classList.add('search-hit');
+    setTimeout(() => target.classList.remove('search-hit'), 2500);
+  }, 60));
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('button[data-fix]'); if (!b) return;
+  let fix; try { fix = JSON.parse(b.dataset.fix); } catch (err) { return; }
+  if (fix.go) { const [tab, row] = fix.go.split(':'); goRow(tab, row); return; }
+  if (fix.post) {
+    b.disabled = true;
+    try {
+      await api(fix.post, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(fix.body || {})});
+      toast(fix.done || 'Done');
+      const li = b.closest('li'); if (li) li.remove(); else b.remove();
+    } catch (err) { toast(err.message); b.disabled = false; }
+  }
+});
 function drawRowSums() {
   for (const [d, sum] of rowSums) {
     if (d.closest('section') && d.closest('section').hidden) continue;
@@ -2713,26 +2790,25 @@ const pkSum = (d) => {
 };
 function setupRows() {
   const setbar = document.querySelector('#tab-settings .setbar');
-  rowList('tab-settings', 'How it runs', [
-    {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
-    {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},
-    {t: 'Timing and levels', id: 'timing', icon: 'clock', sum: () => (chk('s-pause') ? 'Pauses with the power limits · ' : '') + fieldsLine('s-tuning', 3)},
+  // Everyday: what's changed now and then; Advanced (folded): what's set once
+  rowList('tab-settings', 'Everyday', [
     {t: 'Watch only and notifications', id: 'watch', icon: 'bell', sum: () => (chk('s-observe') ? '<span class="chip warn">Watch only</span>' : '')
       + esc((val('s-notify') && ((appSettings || {}).notify_level || 'info') !== 'none' ? `Notifies ${val('s-notify')} (${{info: 'everything', warning: 'warnings and errors', error: 'errors only'}[(appSettings || {}).notify_level || 'info']})` : 'No notifications') + (Number(val('s-dropout')) ? ` · alert after ${val("s-dropout")} dropouts a day` : ''))},
+    {t: 'Timing and levels', id: 'timing', icon: 'clock', sum: () => (chk('s-pause') ? 'Pauses with the power limits · ' : '') + fieldsLine('s-tuning', 3)},
     {t: 'Battery rates', id: 'rates', icon: 'battery', sum: () => fieldsLine('s-rates', 3)},
-    {t: 'Statistics', id: 'stats', icon: 'chart', sum: () => fieldsLine('s-stats', 3) + (chk('s-flip') ? ' · inverter power flipped' : '')},
+    {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
   ]);
-  rowList('tab-settings', 'Power flow card', [
+  foldRows(rowList('tab-settings', 'Advanced', [
+    ...[...new Set(PICKERS.map((p) => p[0]))].map((c) => ({t: c, pk: true, id: 'pk-' + c.toLowerCase().replace(/\W+/g, '-'),
+      icon: {'The charger': 'plug', 'Mode and limits': 'tune', 'Home battery': 'battery', 'Home power': 'home', 'Prices': 'chart', 'Statistics': 'list'}[c] || 'sensor', sum: pkSum})),
+    {t: 'Advanced: the charger\'s states', id: 'states', icon: 'gear', sum: () => 'The words your charger reports for its states'},
     {t: 'Devices off the house', title: 'Devices and sensors', id: 'flow', icon: 'home', ctlInside: true, sum: () => {
       const n = $('s-flow-devs').children.length;
       return esc(`${n ? `${n} device${n === 1 ? '' : 's'} off the house${chk('s-flow-sub') ? ', taken off its use' : ''}` : 'No devices off the house'} · for the Overview's diagram and the dashboard card`);
     }},
-  ]);
-  rowList('tab-settings', 'Your Home Assistant entities', [
-    ...[...new Set(PICKERS.map((p) => p[0]))].map((c) => ({t: c, id: 'pk-' + c.toLowerCase().replace(/\W+/g, '-'),
-      icon: {'The charger': 'plug', 'Mode and limits': 'tune', 'Home battery': 'battery', 'Home power': 'home', 'Prices': 'chart', 'Statistics': 'list'}[c] || 'sensor', sum: pkSum})),
-    {t: 'Advanced: the charger\'s states', id: 'states', icon: 'gear', sum: () => 'The words your charger reports for its states'},
-  ], setbar);
+    {t: 'Statistics', pk: false, title: 'Statistics settings', id: 'stats', icon: 'chart', sum: () => fieldsLine('s-stats', 3) + (chk('s-flip') ? ' · inverter power flipped' : '')},
+    {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},
+  ], setbar), 'sig-settings-advanced', 'Your Home Assistant entities, the power flow card, statistics, the seasonal look…');
   rowList('tab-health', 'Status', [
     {t: 'Add-on', id: 'addon', icon: 'info', sum: () => `Version ${kvLine('h-addon', 'Version')} · running for ${kvLine('h-addon', 'Running for')}`},
     {t: 'Home Assistant', id: 'ha', icon: 'home', sum: () => `${kvLine('h-ha', 'Link').replace(/\s*·[\s\S]*$/, '')}${kvLine('h-ha', 'Power flow card').replace(/\s*·[\s\S]*$/, '').replace(/>(Installed|Not installed)</, (m, t) => `>Power flow card ${t.toLowerCase()}<`)}`},

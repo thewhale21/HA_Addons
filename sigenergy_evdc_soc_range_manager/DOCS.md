@@ -196,6 +196,16 @@ maximum rate, today's kWh in and out, and the car's capacity and health. **Start
 
 ## Settings
 
+The Settings tab is two lists. **Everyday**: Watch only and notifications,
+Timing and levels, Battery rates and Appearance. **Advanced** (folded; click
+it to open, and search opens it for you): your Home Assistant entities, the
+charger's states, the power flow card's devices, the statistics settings and
+the seasonal look. A problem on **Diagnostics › Health** with a fix has a
+button next to it that opens the setting (e.g. **Turn it off** for Watch
+only, **Pause settings** after a pause didn't work). With your device's
+**Reduce motion** on, nothing pulses or slides and the power flow diagram's
+moving dots are hidden.
+
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Restart wait | 180 s | After the charger stops, how long before it may be started again |
@@ -290,7 +300,7 @@ title: Power  # optional
 
 ### Devices off the house
 
-**Settings › Power flow card** adds things with their own power sensor,
+**Settings › Advanced › Devices and sensors** adds things with their own power sensor,
 e.g. a car charger (a Hypervolt, say) or a heat pump: each is drawn as a
 circle coming off the house, in its own colour, and the house then shows
 what's left ("4.2 kW of 12.6 kW"); turn **Take them off the house** off to

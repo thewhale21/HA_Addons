@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.59.0 — A tidier Settings tab, fix buttons and easier to read
+
+- **Change:** the Settings tab is two lists: **Everyday** (Watch only and notifications, Timing
+  and levels, Battery rates, Appearance) and **Advanced**, folded (your Home Assistant entities,
+  the charger's states, the power flow card's devices, the statistics settings, the seasonal
+  look). Search opens it for you.
+- **Feature:** problems on Diagnostics › Health with a fix have a button next to them: **Turn it
+  off** (Watch only), **Pause settings** (a pause that didn't stop the charger) and **Your
+  entities** (a problem making the helpers) open that setting.
+- **Improvement:** easier to read: in light mode, blue, green, orange and red text is a darker
+  shade of its colour (Home Assistant's theme's too); in the grey dark mode, grey text is a little
+  lighter. A keyboard shows where it is, and with your device's **Reduce motion** on nothing
+  pulses or slides.
+
 ## 0.58.0 — Pausing tried again after it didn't work
 
 - **Improvement:** when a pause with the power limits didn't stop the charger (it kept going at
