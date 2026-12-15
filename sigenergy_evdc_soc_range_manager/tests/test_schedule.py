@@ -269,3 +269,19 @@ def test_a_weekly_entry_can_be_skipped_once(tmp_path):
     s.skip(e["id"], "2026-10-13")
     s.tidy(datetime.datetime(2026, 10, 20, 12, 0))
     assert s.entries[0]["skips"] == []
+
+
+def test_undo_puts_an_entry_back_as_it_was(tmp_path):
+    """0.60.0: the page's Undo adds a deleted entry again (with its skips) and sends a changed
+    one back as it was."""
+    s = Schedule(str(tmp_path))
+    e = s.add({"kind": "weekly", "start": "22:00", "end": "06:00", "days": ["mon", "tue"], "high": 80, "low": 40,
+               "label": "Nights"})
+    e = s.skip(e["id"], "2026-12-21", True)
+    old = dict(e)
+    s.update(e["id"], {"high": 90})
+    s.update(e["id"], old)
+    assert s.entries == [old]
+    s.remove(e["id"])
+    back = s.add(old)
+    assert {k: v for k, v in back.items() if k != "id"} == {k: v for k, v in old.items() if k != "id"}

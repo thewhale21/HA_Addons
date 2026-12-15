@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.60.0 — Undo for schedule changes
+
+- **Feature:** a change to the limit schedule (an entry added, saved, deleted or skipped, or a hold
+  ended from the Overview) is saved straight away as before, and the message at the bottom has
+  **Undo** for 10 seconds, with a ring counting down. Undo puts it back as it was.
+
 ## 0.59.0 — A tidier Settings tab, fix buttons and easier to read
 
 - **Change:** the Settings tab is two lists: **Everyday** (Watch only and notifications, Timing

@@ -172,6 +172,18 @@
   .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #323232; color: #fff;
     padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
   .toast.show { opacity: 1; }
+  /* A change with Undo: saved straight away, Undo for UNDO_S (the ring counts down) */
+  .undo-toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 11; display: flex; align-items: center;
+    gap: 12px; background: #323232; color: #fff; border-radius: 12px; padding: 8px 8px 8px 14px; font-size: 13px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.3); width: max-content; max-width: calc(100vw - 24px); }
+  .undo-toast #undo-text { flex: 1; min-width: 0; }
+  .undo-toast[hidden] { display: none; }
+  .undo-toast svg { flex: none; transform: rotate(-90deg); }
+  .undo-toast circle.run { animation: undo-ring linear forwards; }
+  @keyframes undo-ring { to { stroke-dashoffset: 56.5; } }
+  .undo-toast button { font: inherit; font-weight: 600; letter-spacing: .04em; color: #81d4fa; background: none; border: 0;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .undo-toast button:hover { background: rgba(255,255,255,.1); }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--divider); vertical-align: top; }
   th { font-weight: 500; color: var(--text2); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
@@ -860,6 +872,7 @@
   </section>
 </main>
 <div class="toast" id="toast"></div>
+<div class="undo-toast" id="undo-toast" role="status" aria-live="polite" hidden><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="#555" stroke-width="2.5"/><circle class="ring" cx="10" cy="10" r="9" fill="none" stroke="#81d4fa" stroke-width="2.5" stroke-dasharray="56.5" stroke-dashoffset="0"/></svg><span id="undo-text"></span><button type="button" id="undo-btn">UNDO</button></div>
 
 <script>
 'use strict';
@@ -920,6 +933,22 @@ function toast(text) {
   const t = $('toast'); t.textContent = text; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2500);
 }
+// A change that's been saved, with Undo for UNDO_S: `undo` puts it back (async; it toasts what happened)
+const UNDO_S = 10;
+function undoToast(text, undo) {
+  const box = $('undo-toast'), ring = box.querySelector('circle.ring');
+  $('toast').classList.remove('show');
+  $('undo-text').textContent = text;
+  box.hidden = false;
+  ring.classList.remove('run'); void ring.getBoundingClientRect(); ring.style.animationDuration = UNDO_S + 's'; ring.classList.add('run');
+  const done = () => { box.hidden = true; undoToast.fn = null; };
+  clearTimeout(undoToast._t); undoToast._t = setTimeout(done, UNDO_S * 1000);
+  undoToast.fn = async () => {
+    clearTimeout(undoToast._t); done();
+    try { await undo(); } catch (e) { toast('Couldn\'t undo: ' + e.message); }
+  };
+}
+$('undo-btn').addEventListener('click', () => { if (undoToast.fn) undoToast.fn(); });
 
 // ---------- Home Assistant theme ----------
 // In the HA sidebar the page is an iframe on HA's own origin, so the theme's
@@ -1573,11 +1602,20 @@ function skipButton(ed) {
     ? `<button class="btn small" id="w-skip" data-skip="0" title="Use it on ${esc(day)} after all">Don't skip ${esc(day)}</button>`
     : `<button class="btn small" id="w-skip" data-skip="1" title="Leave it out on ${esc(day)} only; every other week stays">Skip ${esc(day)}</button>`;
 }
-async function skipOccurrence(id, date, skip) {
+// Undo (0.60.0): a schedule change is saved straight away, then the toast offers Undo for UNDO_S
+const clone = (x) => JSON.parse(JSON.stringify(x));
+const jpost = (body) => ({method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+async function undoDone(v, text) { week.edit = null; drawSchedule(v); toast(text); setTimeout(pollState, 800); refreshSchedule(); }
+// (an entry deleted: added again, as it was; one added: deleted; one changed: as it was)
+const undoDelete = (old) => async () => undoDone(await api('schedule', jpost(old)), 'Put back');
+const undoAdd = (id) => async () => undoDone(await api('schedule/' + id, {method: 'DELETE'}), 'Taken out again');
+const undoUpdate = (old) => async () => undoDone(await api('schedule/' + old.id, jpost(old)), 'Put back as it was');
+async function skipOccurrence(id, date, skip, undoing) {
   try {
-    const v = await api(`schedule/${id}/skip`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({date, skip})});
+    const v = await api(`schedule/${id}/skip`, jpost({date, skip}));
     week.edit = null; drawSchedule(v);
-    toast(skip ? `Skipped ${new Date(date + 'T12:00').toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'short'})}` : 'Not skipped');
+    const text = skip ? `Skipped ${new Date(date + 'T12:00').toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'short'})}` : 'Not skipped';
+    if (undoing) toast(text); else undoToast(text, () => skipOccurrence(id, date, !skip, true));
     setTimeout(pollState, 800);
   } catch (e) { const el = $('w-err'); if (el) el.textContent = e.message; else toast('Failed: ' + e.message); }
 }
@@ -1591,10 +1629,15 @@ async function saveEditor(del) {
     low: f.sets === 'low' || f.sets === 'both' ? num0(f.low) : null, label: f.label, enabled: f.enabled, only: way ? f.sets : f.only || null};
   if (!del && !way && ((f.sets !== 'low' && body.high == null) || (f.sets !== 'high' && body.low == null))) { const el = $('w-err'); if (el) el.textContent = 'Give the limit a value'; return; }
   if (f.kind === 'weekly') body.days = f.days; else body.date = f.date;
+  const old = ed.id ? clone(week.entries.find((x) => x.id === ed.id) || null) : null, had = new Set(week.entries.map((x) => x.id));
   try {
     const v = del ? await api('schedule/' + ed.id, {method: 'DELETE'})
-      : await api(ed.id ? 'schedule/' + ed.id : 'schedule', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    week.edit = null; drawSchedule(v); toast(del ? 'Deleted' : ed.id ? 'Saved' : 'Added to the schedule'); setTimeout(pollState, 800);
+      : await api(ed.id ? 'schedule/' + ed.id : 'schedule', jpost(body));
+    week.edit = null; drawSchedule(v); setTimeout(pollState, 800);
+    const added = !ed.id && (v.entries || []).find((x) => !had.has(x.id));
+    const undo = del && old ? undoDelete(old) : ed.id && old ? undoUpdate(old) : added ? undoAdd(added.id) : null;
+    if (undo) undoToast(del ? 'Deleted' : ed.id ? 'Saved' : 'Added to the schedule', undo);
+    else toast(del ? 'Deleted' : ed.id ? 'Saved' : 'Added to the schedule');
   } catch (e) { const el = $('w-err'); if (el) el.textContent = e.message; }
 }
 $('w-grid').addEventListener('click', (ev) => {
@@ -2018,7 +2061,8 @@ $('hold-now').addEventListener('click', (ev) => $('o-sched-now').onclickUnhold(e
 $('o-sched-now').onclickUnhold = async (ev) => {
   const a = ev.target.closest('a.unhold'); if (!a) return;
   ev.preventDefault();
-  try { await api('schedule/' + a.dataset.id, {method: 'DELETE'}); toast('Ended'); setTimeout(pollState, 800); refreshSchedule(); }
+  const was = clone((week.entries || []).find((x) => x.id === a.dataset.id) || null);
+  try { await api('schedule/' + a.dataset.id, {method: 'DELETE'}); if (was) undoToast('Ended', undoDelete(was)); else toast('Ended'); setTimeout(pollState, 800); refreshSchedule(); }
   catch (e) { toast('Failed: ' + e.message); }
 };
 $('o-sched-now').addEventListener('click', async (ev) => {
@@ -2026,7 +2070,8 @@ $('o-sched-now').addEventListener('click', async (ev) => {
   if (sk) { ev.preventDefault(); await skipOccurrence(sk.dataset.id, sk.dataset.date, true); refreshSchedule(); return; }
   const a = ev.target.closest('a.unhold'); if (!a) return;
   ev.preventDefault();
-  try { await api('schedule/' + a.dataset.id, {method: 'DELETE'}); toast('Ended'); setTimeout(pollState, 800); refreshSchedule(); }
+  const was = clone((week.entries || []).find((x) => x.id === a.dataset.id) || null);
+  try { await api('schedule/' + a.dataset.id, {method: 'DELETE'}); if (was) undoToast('Ended', undoDelete(was)); else toast('Ended'); setTimeout(pollState, 800); refreshSchedule(); }
   catch (e) { toast('Failed: ' + e.message); }
 });
 $('o-low').addEventListener('change', () => setLimit('low'));

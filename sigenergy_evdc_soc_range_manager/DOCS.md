@@ -371,6 +371,11 @@ uses that instead. **Now** shows the limits in use and where each comes from.
 On the page the high limit is called **Maximum charge** and the low limit
 **Keep at least**.
 
+Each change to the schedule (an entry added, saved, deleted or skipped, or
+a hold ended) is saved straight away, and the message at the bottom has
+**Undo** for 10 seconds (the ring counts down), which puts it back as it
+was.
+
 The schedule below changes the high and/or low limit for a while, every
 week or once, or makes the charger work one way only. Each entry is one
 of **Maximum charge**, **Keep at least**, **Both**, or:
