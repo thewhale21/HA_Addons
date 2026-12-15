@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.58.0 — Pausing tried again after it didn't work
+
+- **Improvement:** when a pause with the power limits didn't stop the charger (it kept going at
+  0.4 kW with its limits at 0), it pressed Stop and used Stop until the add-on restarted. Now it
+  uses Stop only until the charger has stopped (or the car's unplugged); the next time it stops
+  the charger it tries pausing with the limits again, and the warning goes once a pause works.
+
 ## 0.57.0 — Car and home battery switches removed
 
 - **Change:** Settings › Car and home battery is gone, with its two switches ("The car can

@@ -939,10 +939,31 @@ def test_a_pause_that_doesnt_stop_it_presses_stop_instead(tmp_path):
     _run(m.step(_charging(car_kw="2.5"), ent, st, now=1075.0))
     assert p.pressed == ["button.sigen_inverter_dc_charger_stop_charging"] and m.log[-1]["rule"] == "pause_failed"
     assert m.pause_failed and "2.5 kW" in m.pause_failed and p.values[-2:] == [(CL, 8.0), (DL, 8.0)]
-    assert m.paused_at is None
-    # From then on it uses Stop
+    assert m.paused_at is None and "tries pausing again" in m.pause_failed
+    # Until the charger's stopped it uses Stop (it hasn't responded yet: Stop again, not a pause)
     _run(m.step(_charging(car_kw="3", soc="85"), ent, st, now=1200.0))
-    assert m.paused_at is None
+    assert m.paused_at is None and p.pressed[-1] == "button.sigen_inverter_dc_charger_stop_charging"
+    assert len(p.values) == 4
+
+
+def test_after_a_pause_that_didnt_work_the_next_stop_tries_pausing_again(tmp_path):
+    """0.58.0 (owner): it used to use Stop until the add-on restarted."""
+    p = Limits()
+    m = Manager(str(tmp_path), press=p.press, set_value=p.set_value)
+    ent, st = _entities(), _settings(pause_with_limits=True)
+    _run(m.step(_charging(car_kw="3"), ent, st, now=1000.0))
+    _run(m.step(_charging(car_kw="2.5"), ent, st, now=1010.0))
+    _run(m.step(_charging(car_kw="2.5"), ent, st, now=1075.0))
+    assert m.log[-1]["rule"] == "pause_failed" and m.pause_failed
+    # The Stop button stops it
+    _run(m.step(_states(running="Idle", lc=1100.0), ent, st, now=1100.0))
+    assert not m._pause_blocked
+    # Started again later, then over the high limit: paused with the limits again
+    m.active = True
+    pressed = len(p.pressed)
+    _run(m.step(_charging(car_kw="3", soc="85"), ent, st, now=5000.0))
+    assert len(p.pressed) == pressed and p.values[-2:] == [(CL, 0.0), (DL, 0.0)]
+    assert m.paused_at == 5000.0 and m.log[-1]["paused"] and m.pause_failed is None
 
 
 def test_watching_only_doesnt_touch_the_limits(tmp_path):

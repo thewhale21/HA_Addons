@@ -178,7 +178,8 @@ class Manager:
         # discharging limits to 0 instead of pressing Stop; resumed by putting them back
         self.paused_at: Optional[float] = None
         self.pause_power_since: Optional[float] = None  # still moving power while paused, since then
-        self.pause_failed: Optional[str] = None  # why pausing didn't work (it presses Stop until a restart)
+        self.pause_failed: Optional[str] = None  # why pausing didn't work last time (shown until a pause works)
+        self._pause_blocked = False  # ...and Stop is used until the charger's stopped (the next stop tries again)
         self._restore = False  # the limits need putting back (paused, then unplugged or stopped)
         self.schedule = None  # src.schedule.Schedule: limits changed for a while
         self.was_discharging = False  # what the charger was doing while it last ran
@@ -274,6 +275,11 @@ class Manager:
                     self._dropout(now)
                 else:
                     self._elsewhere("stop", now)
+        # A pause that didn't stop it: once the charger's stopped (or the car's unplugged), the next
+        # stop tries pausing again
+        if self._pause_blocked and (not plugged or not active):
+            self._pause_blocked = False
+            logger.info("Pause with the power limits: the charger's stopped; the next stop tries pausing again")
         # Paused with the power limits: the charger still reads Charging or Discharging at 0 W
         if self.paused_at is not None and (not plugged or not active or alarm):
             logger.info("Pause over: %s; the power limits go back", "the car was unplugged" if not plugged
@@ -570,7 +576,8 @@ class Manager:
 
     async def _pause_not_working(self, entities: dict, settings: dict, now: float) -> bool:
         """Paused, but the charger still charges or discharges (more than 0.3 kW for the check
-        time): press Stop instead, and use Stop from now on (until the add-on restarts)."""
+        time): press Stop instead, and use Stop until the charger's stopped (the next stop tries
+        pausing again)."""
         car = self.readings.get("car_kw")
         if car is None or abs(car) <= 0.3:
             self.pause_power_since = None
@@ -579,7 +586,7 @@ class Manager:
         if now - self.pause_power_since < float(settings.get("pause_check_s", 60)):
             return False
         self.pause_failed = (f"The charger kept going at {abs(car):.1f} kW with its power limits at 0, so it's "
-                             "stopped with the Stop button instead (until the add-on restarts).")
+                             "stopped with the Stop button instead. It tries pausing again the next time it stops it.")
         logger.warning("Pause with the power limits: %s", self.pause_failed)
         if self.notify is not None:
             try:
@@ -587,6 +594,7 @@ class Manager:
             except Exception:
                 logger.debug("Couldn't send the notification", exc_info=True)
         self.paused_at, self.pause_power_since, self._restore = None, None, True
+        self._pause_blocked = True
         await self._put_limits_back(entities, settings, now)
         await self.act("stop", "pause_failed", self.pause_failed, entities, settings, now)
         return True
@@ -605,7 +613,7 @@ class Manager:
         limits = [entities.get("charge_limit") or "", entities.get("discharge_limit") or ""]
         resume = action == "start" and self.paused_at is not None
         pause = (action == "stop" and rule != "manual" and bool(settings.get("pause_with_limits")) and all(limits)
-                 and not self.pause_failed and bool(self.active) and bool(self.plugged) and self.paused_at is None)
+                 and not self._pause_blocked and bool(self.active) and bool(self.plugged) and self.paused_at is None)
         if pause or resume:
             entry["paused" if pause else "resumed"] = True
             value = 0.0 if pause else self._top_rate(settings)
@@ -622,6 +630,7 @@ class Manager:
                     self.unanswered = 0
                     if pause:
                         self.paused_at, self.pause_power_since, self.was_discharging = now, None, False
+                        self.pause_failed = None  # (worked this time)
                         if rule in CHARGE_STOP_RULES:
                             self.charge_stopped_at = now
                     else:
