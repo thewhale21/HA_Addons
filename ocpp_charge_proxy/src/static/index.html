@@ -178,6 +178,18 @@
   .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #323232; color: #fff;
     padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10; }
   .toast.show { opacity: 1; }
+  /* A change with Undo: saved straight away, Undo for UNDO_S (the ring counts down) */
+  .undo-toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 11; display: flex; align-items: center;
+    gap: 12px; background: #323232; color: #fff; border-radius: 12px; padding: 8px 8px 8px 14px; font-size: 13px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.3); width: max-content; max-width: calc(100vw - 24px); }
+  .undo-toast #undo-text { flex: 1; min-width: 0; }
+  .undo-toast[hidden] { display: none; }
+  .undo-toast svg { flex: none; transform: rotate(-90deg); }
+  .undo-toast circle.run { animation: undo-ring linear forwards; }
+  @keyframes undo-ring { to { stroke-dashoffset: 56.5; } }
+  .undo-toast button { font: inherit; font-weight: 600; letter-spacing: .04em; color: #81d4fa; background: none; border: 0;
+    padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+  .undo-toast button:hover { background: rgba(255,255,255,.1); }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--divider); vertical-align: top; }
   th { font-weight: 500; color: var(--text2); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
@@ -1419,6 +1431,7 @@
   </section>
 </main>
 <div class="toast" id="toast"></div>
+<div class="undo-toast" id="undo-toast" role="status" aria-live="polite" hidden><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="#555" stroke-width="2.5"/><circle class="ring" cx="10" cy="10" r="9" fill="none" stroke="#81d4fa" stroke-width="2.5" stroke-dasharray="56.5" stroke-dashoffset="0"/></svg><span id="undo-text"></span><button type="button" id="undo-btn">UNDO</button></div>
 
 <script>
 document.addEventListener('click', (e) => {
@@ -1497,6 +1510,22 @@ function toast(text) {
   const t = $('toast'); t.textContent = text; t.classList.add('show');
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2500);
 }
+// A change that's been saved, with Undo for UNDO_S: `undo` puts it back (async; it toasts what happened)
+const UNDO_S = 10;
+function undoToast(text, undo) {
+  const box = $('undo-toast'), ring = box.querySelector('circle.ring');
+  $('toast').classList.remove('show');
+  $('undo-text').textContent = text;
+  box.hidden = false;
+  ring.classList.remove('run'); void ring.getBoundingClientRect(); ring.style.animationDuration = UNDO_S + 's'; ring.classList.add('run');
+  const done = () => { box.hidden = true; undoToast.fn = null; };
+  clearTimeout(undoToast._t); undoToast._t = setTimeout(done, UNDO_S * 1000);
+  undoToast.fn = async () => {
+    clearTimeout(undoToast._t); done();
+    try { await undo(); } catch (e) { toast('Couldn\'t undo: ' + e.message); }
+  };
+}
+$('undo-btn').addEventListener('click', () => { if (undoToast.fn) undoToast.fn(); });
 
 // ---------- Home Assistant theme ----------
 // In the HA sidebar the page is an iframe on HA's own origin, so the theme's
@@ -4793,6 +4822,7 @@ async function saveEditor(del, anyway = false) {
     return askOver(`That takes a day over ${limitText()} of smart charging (${hmDur(after.worst.total * 60)}). Make it shorter, or save it anyway.`);
   }
   const btn = $(del ? 'w-del' : 'w-save'); if (btn) btn.disabled = true;
+  const undoTo = clone(auto.entries);  // (for Undo)
   try {
     const res = await api('automation/schedule', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({entries, ...(anyway ? {allow_over: true} : {}),
       // (the ids it had: a time the add-on put in since, e.g. the automatic schedule planning again, is kept)
@@ -4804,10 +4834,27 @@ async function saveEditor(del, anyway = false) {
     // (a time of yours it put in: not one the add-on had that this page hadn't caught up with)
     const had = new Set([...entries, ...auto.entries].map((e) => e.id));
     const split = res && res.schedule && res.schedule.entries.some((e) => !had.has(e.id) && !e.source) && limitReset();
-    toast(del ? 'Deleted' : ed.moving ? (typeof ed.moving === 'string' ? ed.moving : 'Moved') : ed.skipOver ? 'Schedule saved: skipped where it would go over' : extra.length ? 'Schedule saved: skipped where it overlaps' : split ? `Schedule saved: split at ${limitReset()}, where the daily limit resets` : 'Schedule saved');
+    const added = [...extra, ...(skipOld ? [skipOld] : [])].map((k) => ({entry_id: k.entry_id, date: k.date}));
+    undoToast(del ? 'Deleted' : ed.moving ? (typeof ed.moving === 'string' ? ed.moving : 'Moved') : ed.skipOver ? 'Schedule saved: skipped where it would go over' : extra.length ? 'Schedule saved: skipped where it overlaps' : split ? `Schedule saved: split at ${limitReset()}, where the daily limit resets` : 'Schedule saved',
+      () => undoEntries(undoTo, added));
     week.edit = null;
     await refreshAutomation(true);
   } catch (e) { if (!anyway && isOverErr(e.message)) askOver(e.message); else fail(e.message); if (btn) btn.disabled = false; }
+}
+// Undo of a change in the editor: the slots as they were (a time the add-on put in since, e.g. the
+// automatic schedule planning again, is kept), and the skips that change made taken off again
+async function undoEntries(before, addedSkips) {
+  await api('automation/schedule', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({entries: before,
+    allow_over: true, seen: auto.entries.map((e) => ({id: e.id, date: e.date, time: e.time, action: e.action, source: e.source}))})});
+  if (addedSkips.length) await api('automation/skip', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({times: addedSkips, skip: false, allow_over: true})});
+  toast('Put back as it was'); week.edit = null; await refreshAutomation(true);
+}
+// Undo of a skip (or putting one back): the other way round
+async function undoSkip(times, skip) {
+  await api('automation/skip', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({times, skip, allow_over: true})});
+  toast(skip ? 'Skipped again' : 'Back on'); week.edit = null; await refreshAutomation(false);
 }
 // A slot's plug-in and unplug on the day, to skip (with their times: one of the automatic
 // schedule's, planned again since with another id, is still found)
@@ -4836,7 +4883,9 @@ $('w-grid').addEventListener('click', async (ev) => {
     const o = week.occ[ed.k], s = week.model.slots[o.i];
     const times = slotTimes(s, o);
     t.disabled = true;
-    if (await post('automation/skip', {times, skip: true, allow_over: true})) { toast('Skipped this one'); week.edit = null; await refreshAutomation(false); }
+    if (await post('automation/skip', {times, skip: true, allow_over: true})) {
+      undoToast('Skipped this one', () => undoSkip(times, false)); week.edit = null; await refreshAutomation(false);
+    }
     else t.disabled = false;
     return;
   }
@@ -4887,7 +4936,7 @@ $('w-grid').addEventListener('click', async (ev) => {
     try {
       await api('automation/skip', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(t.id === 'w-skip-any' ? {times, skip: false, allow_over: true} : {times, skip: !o.skipped})});
-      toast(o.skipped ? 'Slot back on' : 'Skipped this once'); week.edit = null; await refreshAutomation(false);
+      undoToast(o.skipped ? 'Slot back on' : 'Skipped this once', () => undoSkip(times, !o.skipped)); week.edit = null; await refreshAutomation(false);
     } catch (e) {
       t.disabled = false;
       // Over the daily limit by the add-on's count (e.g. with another day already over, which the
@@ -5544,8 +5593,9 @@ async function checkLimitClash(patch, before) {
   $('sup-clash-clear').onclick = async () => {
     try {
       // Only the charging slots: off-peak times stay
+      const before = clone(auto.entries);
       auto.data = await api('automation/schedule', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({entries: []})});
-      toast('Schedule cleared'); box.hidden = true; await refreshAutomation(true);
+      undoToast('Schedule cleared', () => undoEntries(before, [])); box.hidden = true; await refreshAutomation(true);
     } catch (e) { toast('Failed: ' + e.message); }
   };
   $('sup-clash-undo').onclick = async () => {

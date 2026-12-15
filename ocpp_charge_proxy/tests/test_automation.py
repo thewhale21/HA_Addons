@@ -2606,3 +2606,26 @@ def test_a_slot_ended_by_a_change_unplugs():
 
     _run(run())
     assert calls == [("unplug", "schedule")] and not c.ended_now
+
+
+def test_undo_puts_the_slots_back_as_they_were():
+    """2.137.0: the page's Undo sends the slots it had before a change (with the ones it has now
+    as seen): a deleted slot of yours comes back with its id, an edit goes back."""
+    a, _ = _automation()
+    a.set_schedule(enabled=True, entries=[
+        {"id": "n1", "time": "18:00", "days": [0, 1, 2, 3, 4, 5, 6], "action": "plug"},
+        {"id": "n2", "time": "19:00", "days": [0, 1, 2, 3, 4, 5, 6], "action": "unplug"},
+        {"id": "n3", "time": "22:00", "days": [0, 1, 2, 3, 4, 5, 6], "action": "plug"},
+        {"id": "n4", "time": "23:00", "days": [0, 1, 2, 3, 4, 5, 6], "action": "unplug"}])
+    before = [dict(e) for e in a.entries]
+    seen = lambda: [{"id": e["id"], "date": e.get("date"), "time": e["time"], "action": e["action"], "source": e.get("source")} for e in a.entries]
+    # Deleted, then undone
+    a.set_schedule(entries=[e for e in before if e["id"] not in ("n3", "n4")], seen_ids=seen())
+    assert {e["id"] for e in a.entries} == {"n1", "n2"}
+    a.set_schedule(entries=before, allow_over=True, seen_ids=seen())
+    assert a.entries == before
+    # Edited (18:00 to 18:30), then undone
+    a.set_schedule(entries=[dict(e, time="18:30") if e["id"] == "n1" else e for e in before], seen_ids=seen())
+    assert next(e for e in a.entries if e["id"] == "n1")["time"] == "18:30"
+    a.set_schedule(entries=before, allow_over=True, seen_ids=seen())
+    assert a.entries == before

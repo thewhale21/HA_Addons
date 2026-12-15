@@ -654,7 +654,11 @@ Turning the card off puts back anything its events changed.
   (**Every week**) or its date (**Once**), turn it off (**Active**), delete it
   (a weekly slot asks: every week, or just this one), or skip it once (its
   plug-in and unplug both don't run; it shows hatched, and **Undo skip** puts
-  it back). Slots can't overlap: the car would unplug at the first one's
+  it back). Each change is saved straight away, and the message at the bottom
+  has **Undo** for 10 seconds (the ring counts down): it puts the slots, and
+  any skips that change made, back as they were. A block of the automatic
+  schedule's that you deleted isn't put back by Undo: it plans again
+  instead. Slots can't overlap: the car would unplug at the first one's
   end, ending both, so saving one that would is refused. A weekly slot that
   only overlaps on some days (e.g. a one-off already there today) offers
   **Save, skipping it today** (or on those days): it's saved for the rest,

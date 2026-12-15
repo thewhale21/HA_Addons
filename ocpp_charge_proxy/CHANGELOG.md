@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.137.0 — Undo for schedule changes
+
+- **Feature:** a change on the schedule (a slot saved, moved, deleted or skipped, a skip taken off,
+  or the schedule cleared) is saved straight away as before, and the message at the bottom has
+  **Undo** for 10 seconds, with a ring counting down. Undo puts the slots, and any skips the change
+  made, back as they were.
+
 ## 2.136.0 — Fix buttons, a tidier Settings tab and easier to read
 
 - **Feature:** problems say how to fix them, with a button next to each: **Pick one** (the ready
