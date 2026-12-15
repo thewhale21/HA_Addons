@@ -71,6 +71,15 @@ Some recipes:
   tab, under a `section-title`, then a line for it in that list in
   `setupRows()` in `src/static/index.html` (`t`: the h2's text, an `id`,
   an `icon` from `ROW_ICON`, and `sum`: what its row says while folded).
+  **Everyday** is for what people change now and then; **Advanced** is
+  folded (`foldRows`) for what's set once.
+- **Say how to fix a problem:** in `currentIssues()`, give an issue a third
+  item, its fix: `{label, go: 'settings:<row id>'}` opens that setting,
+  `{label, post: '<api path>', body}` does it with a POST, `{label, href}`
+  opens a Home Assistant page (`fixButton()`).
+- **Colours for text:** use `var(--link)`, `--ok-t`, `--warn-t`, `--err-t`
+  and `--info-t` for text in the accent colours (a darker shade in light
+  mode, readable on a white card); `--primary`, `--ok`... for fills.
 - **Do something in Home Assistant:**
   `await link.call_service("light", "turn_on", target={"entity_id": "light.hall"})`.
 - **Post another sensor:** add it to `SENSORS` in `src/ha_entities.py` and

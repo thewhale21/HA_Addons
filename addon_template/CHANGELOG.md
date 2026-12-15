@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.17 — Everyday and Advanced settings, fix buttons, easier to read
+
+- **Change:** the Settings tab is two lists: **Everyday** (Appearance, Seasonal look) and
+  **Advanced**, folded (the example entity and "Show all entities"), with `foldRows()` for an
+  add-on's own.
+- **Feature:** an issue in `currentIssues()` can say how to fix it: a button next to it opens the
+  setting, does it, or opens a Home Assistant page (`fixButton()`).
+- **Improvement:** easier to read: `--link`, `--ok-t`, `--warn-t`, `--err-t` and `--info-t` for text
+  in the accent colours (darker in light mode); in the grey dark mode, grey text is a little
+  lighter. A keyboard shows where it is, and with **Reduce motion** on nothing pulses or slides.
+
 ## 0.1.16 — A garland and a wreath for Christmas
 
 - **Change:** at Christmas the cards have a fir garland with coloured lights along the top edge

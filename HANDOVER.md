@@ -5,7 +5,7 @@ subscription. `CLAUDE.md` has the working rules; this file has the
 background: what each add-on does, how the owner uses them, what was
 decided and why, and what's still open.
 
-**Last updated:** 15 Dec 2026 (sigenergy_evdc_soc_range_manager 0.61.0).
+**Last updated:** 15 Dec 2026 (addon_template 0.1.17).
 
 **Keep this file current.** Whoever changes the repository (any AI agent
 or person) updates this file in the same commit when the change affects
@@ -66,7 +66,7 @@ anything below, and bumps the "Last updated" line.
 | `tigo_solar` | 0.7.0 | Tigo panel data: roof view (reclaimed in brackets), drag-to-select chart, quick-select per string, per-panel estimates every minute (system power shared by interpolated reading shares), backfill of real 15-minute per-panel readings via Tigo's `lastvalue` (`resourceId=lastValue-{date}-{pin|reclaimedPower}-{HH:MM}`, about 2 requests per slot, 3 s apart; trusted after 3 answers within 35%/30 W of system power, off after 3 misses), fixed scale, hover tooltip, reclaimed %, "By the time of day" and "Through the year" heatmap / 3D surface with Month/Year and 3D zoom. 22 tests. |
 | `neighbourhood_view` | 0.26.0 | New (26 Nov 2026): an isometric SVG drawing of the streets (150 m by default, a setting) around your home from OpenStreetMap (postcodes.io for the postcode, Overpass for buildings/roads/areas/trees and the house-number lookup), as the add-on's page and a dashboard card. See "Neighbourhood View" below. |
 | `heat_loss_calculator`, `predbat_dashboard`, `stellantis_ev_stats` | 0.7.1, 0.3.2, 0.3.2 | Not worked on recently. |
-| `addon_template` | 0.1.16 | Start new add-ons with `python scripts/new_addon.py`. |
+| `addon_template` | 0.1.17 | Start new add-ons with `python scripts/new_addon.py`. 0.1.17: Settings Everyday / Advanced (foldRows), fixButton/goRow and currentIssues' 3rd item, text colour vars, focus ring, reduced motion (as OCPP 2.136.0). |
 
 ## OCPP Charge Proxy: how it fits together
 
