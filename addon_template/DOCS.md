@@ -6,7 +6,8 @@ settings and diagnostics, so a new add-on only needs its own work adding.
 
 ## Using it
 
-1. Install the add-on and start it. Open it from the sidebar.
+1. Install the add-on and start it. Open it from the sidebar. On a phone (up
+   to 640 px wide) the tabs are in a bar along the bottom.
 2. **Overview** shows what it's doing in a banner at the top: its status,
    the example entity's reading and the example option. Each tab has one;
    Settings › **Appearance** switches them to plain cards (**Basic**), and has

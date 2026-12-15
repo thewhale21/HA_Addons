@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.19 — Tabs along the bottom on a phone
+
+- **Improvement:** on a phone (up to 640 px wide, as in the Home Assistant app) the tabs are in a
+  bar along the bottom of the screen, within reach of your thumb, the tab you're on picked out
+  behind its icon; buttons are bigger to tap, and messages sit above the bar. Wider screens keep the
+  tabs at the top.
+
 ## 0.1.18 — Undo
 
 - **Feature:** `undoToast(text, undo)`: a message with **Undo** for 10 seconds, with a ring
