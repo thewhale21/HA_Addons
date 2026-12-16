@@ -95,6 +95,27 @@ class ReadyNudge:
     def active(self) -> bool:
         return self.state is not None
 
+    def shown_slots(self, slots: list) -> list:
+        """The supplier's slots as the schedule's plan check should see them: while nudged, one
+        that ends after the original ready time, up to the moved one (the supplier planning to the
+        moved time, as asked), as if it ended at the original (2.139.1: it was reported as past
+        the schedule's unplug)."""
+        st = self.state or {}
+        try:
+            orig = datetime.datetime.fromisoformat(st["original_at"])
+            moved = datetime.datetime.fromisoformat(st["set_at"])
+        except (KeyError, TypeError, ValueError):
+            return slots
+        out = []
+        for s in slots or []:
+            try:
+                end = datetime.datetime.fromisoformat(str(s.get("end")).replace("Z", "+00:00"))
+            except ValueError:
+                out.append(s)
+                continue
+            out.append({**s, "end": orig.isoformat()} if orig < end <= moved else s)
+        return out
+
     def shown_ready(self, value):
         """The supplier's ready time as the schedule's plan check should see it: while nudged,
         the one it was (so the nudge isn't reported as the ready time changed in its app)."""
@@ -126,8 +147,11 @@ class ReadyNudge:
         if moved is None or moved == original:
             logger.info("Supplier stopped mid-plan: it accepts no ready time later than %s, so it isn't moved", original)
             return None
+        moved_at = next_at(moved, at - datetime.timedelta(minutes=1))
         self.state = {"original": original, "set": moved, "at": self._clock(), "sig": self._sig(),
-                      "tries": 0, "next_try": 0}
+                      "tries": 0, "next_try": 0,
+                      # (when each falls: the plan check takes a slot to the moved one as to the original)
+                      "original_at": at.isoformat(), "set_at": moved_at.isoformat()}
         self._save()
         logger.info("Supplier stopped mid-plan: ready time moved from %s to %s so it plans again; "
                     "put back once its plan changes", original, moved)

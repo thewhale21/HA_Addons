@@ -187,3 +187,22 @@ def test_stop_watch_notes_go_on_the_latest_stop(tmp_path):
     assert sw.stops[-1]["followups"] == [{"ready_time": "moved from 11:30 to 12:00"}]
     assert StopWatch(str(tmp_path)).stops[-1]["followups"][-1]["ready_time"] == "moved from 11:30 to 12:00"
     assert sw.info()["ready_moved"] is None
+
+
+def test_the_plan_check_takes_slots_to_the_moved_time_as_to_the_original(tmp_path):
+    """2.139.1 (16 Dec): moved to 11:30, Octopus planned 09:01–11:30 and the plan check said it was past
+    the schedule's 11:00 unplug. While moved, a slot ending after the original time, up to the moved
+    one, is shown to it as ending at the original; one past the moved time isn't."""
+    local = datetime.datetime(2026, 12, 16, 10, 2, 43).astimezone()
+    clock, sup = Clock(local.timestamp()), Supplier(ready="11:00")
+    n = sup.nudge(tmp_path, clock)
+    _run(n.stopped())
+    assert sup.ready == "11:30"
+    at = lambda h, m: local.replace(hour=h, minute=m, second=0).isoformat()
+    slots = [{"start": at(9, 1), "end": at(10, 0)}, {"start": at(10, 5), "end": at(11, 30)}, {"start": at(11, 30), "end": at(12, 0)}]
+    shown = n.shown_slots(slots)
+    assert shown[0] == slots[0] and shown[2] == slots[2]
+    assert datetime.datetime.fromisoformat(shown[1]["end"]) == local.replace(hour=11, minute=0, second=0)
+    clock.t += ready_nudge.HOLD_MAX_S
+    _run(n.tick())
+    assert not n.active and n.shown_slots(slots) == slots

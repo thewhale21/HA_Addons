@@ -69,3 +69,14 @@ def test_secrets_are_hidden():
     from src.activity import hide_secrets
     assert hide_secrets("wss://abc:pa55@host/x") == "wss://abc:***@host/x"
     assert hide_secrets("failed: token=abc123, api_key: xyz") == "failed: token=***, api_key: ***"
+
+
+def test_log_lines_get_a_short_title():
+    """2.139.1: "Home Assistant link lost (502, ...); reconnecting" was titled just "Warning"."""
+    from src.activity import log_title
+    assert log_title("Ready time not set: Home Assistant refused it") == ("Ready time not set", "Home Assistant refused it")
+    t = "Home Assistant link lost (502, message='Invalid response status', url='ws://supervisor/core/websocket'); reconnecting"
+    assert log_title(t) == ("Home Assistant link lost", t)
+    assert log_title("Home Assistant link lost (Home Assistant closed the connection); reconnecting")[0] == "Home Assistant link lost"
+    assert log_title("Short one") == ("Short one", "")
+    assert log_title("x" * 200)[0] == "Warning" and log_title("x" * 200, logging.ERROR)[0] == "Error"

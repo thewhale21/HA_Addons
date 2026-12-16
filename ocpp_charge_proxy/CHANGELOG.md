@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.139.1 — No false alarm from the ready time nudge
+
+- **Fix:** while the ready time was moved after a mid-plan stop (11:00 to 11:30 this morning),
+  Octopus planned to the moved time, as asked, and the schedule check warned that its slot ran
+  past the schedule's 11:00 unplug (a notification too, with warnings sent to your phone). While
+  it's moved, a slot ending up to the moved time is checked as ending at the original one.
+- **Improvement:** a warning from the add-on's log in What it did and why gets a short title
+  ("Home Assistant link lost", not just "Warning"), with the whole line under it.
+
 ## 2.139.0 — What it did and why
 
 - **Feature:** a **What it did and why** card on the Overview (under What happens next), and

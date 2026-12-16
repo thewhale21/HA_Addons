@@ -75,6 +75,21 @@ class ActivityLog:
         return list(reversed(out[-limit:]))
 
 
+def log_title(text: str, levelno: int = logging.WARNING) -> tuple:
+    """A log line as (title, why): "Ready time not set: refused..." -> its part before ": "; else
+    its start up to a bracket, ";" or ".", e.g. "Home Assistant link lost (502, ...); reconnecting"
+    -> "Home Assistant link lost" (with the whole line as the why); else "Warning" or "Error"."""
+    head, _, rest = text.partition(": ")
+    if rest and len(head) <= 80:
+        return head, rest
+    m = re.match(r"(.{6,80}?)(?: \(|; | - |\. |, )", text)
+    if m:
+        return m.group(1), text
+    if len(text) <= 80:
+        return text, ""
+    return ("Error" if levelno >= logging.ERROR else "Warning"), text
+
+
 class LogEvents(logging.Handler):
     """The add-on's warnings and errors (from src.*) as events. Loggers in `skip` add their own."""
 
@@ -97,9 +112,7 @@ class LogEvents(logging.Handler):
             self._last[text] = now
             if len(self._last) > 500:
                 self._last = dict(list(self._last.items())[-250:])
-            head, _, rest = text.partition(": ")
-            short = head if rest and len(head) <= 80 else ("Error" if record.levelno >= logging.ERROR else "Warning")
-            self.activity.add(short, rest if rest and len(head) <= 80 else text, cat=("problems",),
-                              who="The add-on's log", level="warn")
+            title, why = log_title(text, record.levelno)
+            self.activity.add(title, why, cat=("problems",), who="The add-on's log", level="warn")
         except Exception:  # (never let the log fail)
             pass
