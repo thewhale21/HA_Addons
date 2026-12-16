@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.4 — A little slower
+
+- **Improvement:** the seasonal surprises take their time a little more.
+
 ## 0.63.3 — Smoother seasonal surprises
 
 - **Improvement:** the seasonal surprises move more smoothly and naturally, the icon reacts when you
