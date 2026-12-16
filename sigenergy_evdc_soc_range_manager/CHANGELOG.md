@@ -1,11 +1,12 @@
 # Changelog
 
+## 0.63.1 — Keeping the surprise
+
+- **Docs:** the 0.63.0 changelog entry no longer says what happens.
+
 ## 0.63.0 — Seasonal easter eggs
 
-- **Feature:** click the seasonal icon on a banner for a little animation over the page (fireworks,
-  hearts, petals, an egg hatching, a bee, a butterfly, a wave and crab, shooting stars, falling
-  apples, a ghost and bat, rockets and Catherine wheels, Santa's sleigh); 5 quick clicks for a bigger
-  version. With reduced motion on the device, the icon just nods.
+- **Feature:** try clicking the seasonal icon on a banner. And then a few times quickly.
 - **Fix:** the picture on a card's top edge no longer covers what's at the right of its heading.
 - **Change:** Settings › Seasonal look's **Banner only** button is gone: it was the same as unticking
   the extras.
