@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.24 — Seasonal touches
+
+- **Improvement:** a couple of the seasonal surprises tweaked.
+
 ## 0.1.23 — A little slower
 
 - **Improvement:** the seasonal surprises take their time a little more.
