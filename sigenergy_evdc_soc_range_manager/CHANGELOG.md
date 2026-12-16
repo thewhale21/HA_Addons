@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.63.5 — Phone schedule and a lighter page
+
+- **Change:** on a phone the schedule is just the list (today as a timeline, a line for each other
+  day): the week grid isn't shown there any more.
+- **Fix:** on a touch screen, touching the week grid no longer starts selecting a stretch of time
+  (it couldn't be dragged with a finger and stopped the page scrolling); a tap on a day still adds
+  an entry there, and resizing an entry's ends is left to a mouse or pen.
+- **Improvement:** the page asks for less: the Schedule tab's history now fetches only what's new
+  every 10 seconds (all of it every 5 minutes) instead of all 500 entries each time, and redraws
+  only when something changed; the live state carries the latest 5 starts and stops instead of 30.
+- **Change:** code no longer used taken out.
+
 ## 0.63.4 — A little slower
 
 - **Improvement:** the seasonal surprises take their time a little more.

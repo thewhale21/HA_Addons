@@ -869,7 +869,7 @@ class Manager:
             "presses_today": self.presses_today,
             "paused": self.paused_at is not None, "paused_at": _iso(self.paused_at), "pause_failed": self.pause_failed,
             "last_action": next((x for x in reversed(self.log) if x.get("action") in ("start", "stop")), None),
-            "log": [x for x in self.log if x.get("action") != "limits"][-30:][::-1],
+            "log": [x for x in self.log if x.get("action") != "limits"][-5:][::-1],  # (the Overview shows 3; the rest via /api/history)
             "energy": self.energy(),
             "rates": self.rates(),
             "flow": self.power_flow(),

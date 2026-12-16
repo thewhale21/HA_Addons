@@ -96,10 +96,6 @@ async def make_capacity_helper(link, kwh: float) -> str:
     return entity_id
 
 
-def slugify(name: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
-
-
 OCTOPUS_RATE = re.compile(r"^sensor\.octopus_energy_electricity_.+_current_rate$")
 
 

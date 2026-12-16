@@ -344,11 +344,14 @@ async def handle_soc_history(request: web.Request) -> web.Response:
 
 
 async def handle_history(request: web.Request) -> web.Response:
-    """Every start, stop (or would-be one, watching only), dropout and change of limits, newest first."""
+    """Every start, stop (or would-be one, watching only), dropout and change of limits, newest first;
+    ?since=<ISO time>: only those at or after it (the page asks for what's new)."""
     runner = request.app["runner"]
     if runner is None:
         return _unavailable()
-    return web.json_response({"entries": list(runner.manager.log)[::-1]}, dumps=_dumps)
+    since = request.query.get("since") or ""
+    entries = [x for x in runner.manager.log if not since or str(x.get("at") or "") >= since]
+    return web.json_response({"entries": entries[::-1]}, dumps=_dumps)
 
 
 async def handle_stats(request: web.Request) -> web.Response:

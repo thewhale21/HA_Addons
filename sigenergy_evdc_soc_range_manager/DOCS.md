@@ -373,8 +373,9 @@ recorder:
 The **Schedule** tab sets the limits. **Limits now** at the top shows the
 limits in force and where they come from. On a phone the schedule is a list
 first: today as a timeline (the entry on now picked out, a line at now), then a
-line for each other day; tap one to change it. The week grid is below it,
-scrolling sideways. **Default limits** below it (a
+line for each other day; tap one to change it (or **+ Add** for a new one). The week grid
+isn't shown on a phone; on a touch screen a tap on a day adds an entry there (no dragging, so the
+page scrolls). **Default limits** below it (a
 slider with a handle for each, or type the numbers) are
 used whenever the schedule doesn't set a limit, and whenever nothing's
 on; they're the limit helpers, so a dashboard or automation can change

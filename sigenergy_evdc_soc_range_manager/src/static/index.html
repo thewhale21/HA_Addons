@@ -241,7 +241,7 @@
   .zoom-reset { position: absolute; top: 16px; right: 10px; z-index: 5; box-shadow: 0 1px 4px rgba(0,0,0,.18); }
   .zoom-reset[hidden] { display: none; }
   .socchart { touch-action: pan-y; }  /* (across and pinch: the chart's own, see chartTouch) */
-  .week .track { position: relative; height: 66px; border-radius: 10px; background: var(--hover); overflow: hidden; touch-action: pan-y; cursor: copy; }
+  .week .track { position: relative; height: 66px; border-radius: 10px; background: var(--hover); overflow: hidden; touch-action: manipulation; cursor: copy; -webkit-user-select: none; user-select: none; }
   .week .track.today { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent); }
   /* Three lanes a day: the maximum charge on top, charge or discharge only in the middle, keep at least below */
   .week .lane { position: absolute; left: 0; right: 0; height: 33.333%; pointer-events: none; }
@@ -308,11 +308,13 @@
   .slot-pop { grid-column: 1 / -1; padding: 8px 10px; border-radius: 8px; background: var(--hover); }
   /* The week on a phone: a list above the grid (which scrolls sideways, at a readable width) */
   .wphone { display: none; }
+  .on-phone { display: none; }
+  @media (max-width: 640px) { .on-phone { display: inline; } }
   @media (max-width: 640px) {
     .wphone { display: block; margin-bottom: 14px; }
-    .week-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px 6px; }
-    .week-scroll .week { min-width: 680px; }
-    .week-scroll .slot-pop { position: sticky; left: 0; max-width: calc(100vw - 56px); }
+    #w-grid > :not(.slot-pop), .wlegend { display: none; }
+    .on-wide { display: none; }
+    #w-grid { display: block; }
   }
   .wp-day { padding: 8px 0; border-top: 1px solid var(--divider); }
   .wp-day:first-child { border-top: 0; }
@@ -743,10 +745,10 @@
     </div>
     <div class="card">
       <h2>Schedule<span class="spacer"></span><button class="btn small primary" id="w-add">+ Add</button></h2>
-      <div class="note" style="margin:0 0 14px">Change the maximum charge and/or keep-at-least for a while, or make it charge only or discharge only, every week or once. Click or drag across a day to add an entry, click one to change it. <details class="more"><summary>More</summary><div>For example, Tue and Thu 23:00–08:00 maximum charge 50%, tomorrow 06:00–10:00 keep at least 95%, or weekdays 16:00–19:00 discharge only. Each day shows the maximum charge's entries on top, charge or discharge only in the middle, and the keep-at-least's below. A limit and a charge or discharge only entry can overlap, e.g. keep at least 50% and charge only at the same time. <b>Charge only</b>: it's only started when there's spare power to charge from, and stopped if it discharges. <b>Discharge only</b>: only started when the house needs power, and stopped if it charges. Either way it stays between the limits. Any limit an entry doesn't set, and any time nothing's on, uses the defaults. Where entries overlap, the one that started last wins.</div></details></div>
+      <div class="note" style="margin:0 0 14px">Change the maximum charge and/or keep-at-least for a while, or make it charge only or discharge only, every week or once. <span class="on-wide">Click or drag across a day to add an entry, click one to change it.</span><span class="on-phone">Tap one to change it, or <b>+ Add</b> for a new one.</span> <details class="more"><summary>More</summary><div>For example, Tue and Thu 23:00–08:00 maximum charge 50%, tomorrow 06:00–10:00 keep at least 95%, or weekdays 16:00–19:00 discharge only. Each day shows the maximum charge's entries on top, charge or discharge only in the middle, and the keep-at-least's below. A limit and a charge or discharge only entry can overlap, e.g. keep at least 50% and charge only at the same time. <b>Charge only</b>: it's only started when there's spare power to charge from, and stopped if it discharges. <b>Discharge only</b>: only started when the house needs power, and stopped if it charges. Either way it stays between the limits. Any limit an entry doesn't set, and any time nothing's on, uses the defaults. Where entries overlap, the one that started last wins.</div></details></div>
       <div class="wphone" id="w-phone"></div>
       <div class="week-scroll"><div class="week" id="w-grid"></div></div>
-      <div class="legend" style="margin-top:12px"><span><b class="band" style="background:var(--w-high)"></b>Maximum charge (top)</span><span><b class="band" style="background:var(--w-low)"></b>Keep at least (bottom)</span><span><b class="band" style="background:#7e57c2"></b>Charge or discharge only (middle)</span><span><b class="band" style="background:var(--text2);opacity:.3"></b>Paused</span><span><b class="band" style="background:repeating-linear-gradient(45deg,var(--w-high) 0 3px,transparent 3px 5px);opacity:.6"></b>Skipped this once</span><span><b class="band" style="background:var(--err);width:2px"></b>Now</span><span id="w-defaults"></span></div>
+      <div class="legend wlegend" style="margin-top:12px"><span><b class="band" style="background:var(--w-high)"></b>Maximum charge (top)</span><span><b class="band" style="background:var(--w-low)"></b>Keep at least (bottom)</span><span><b class="band" style="background:#7e57c2"></b>Charge or discharge only (middle)</span><span><b class="band" style="background:var(--text2);opacity:.3"></b>Paused</span><span><b class="band" style="background:repeating-linear-gradient(45deg,var(--w-high) 0 3px,transparent 3px 5px);opacity:.6"></b>Skipped this once</span><span><b class="band" style="background:var(--err);width:2px"></b>Now</span><span id="w-defaults"></span></div>
       <h2 style="margin-top:22px">All entries</h2>
       <div class="entries" id="o-sched"></div>
     </div>
@@ -1563,7 +1565,7 @@ async function refreshSchedule() {
 }
 
 // ---------- History: every action and change of limits (newest first) ----------
-const hist = {entries: [], filter: 'all', shown: 15};
+const hist = {entries: [], fullAt: 0, filter: 'all', shown: 15};
 const HIST_FILTERS = {
   all: () => true,
   actions: (x) => ((x.action === 'start' || x.action === 'stop') && !x.observe_only) || (x.action || '').startsWith('elsewhere_'),
@@ -1571,8 +1573,18 @@ const HIST_FILTERS = {
   limits: (x) => x.action === 'limits',
   problems: (x) => x.action === 'dropout' || x.action === 'alarm' || x.action === 'alarm_cleared' || !!x.error,
 };
+// Every 10 s just what's new (from the newest kept, as times are whole seconds; any already here dropped),
+// redrawn only when there is something; all of it again every 5 minutes
 async function refreshHistory() {
-  try { hist.entries = (await api('history')).entries || []; } catch (e) { return; }
+  const newest = hist.entries[0], inc = newest && Date.now() - hist.fullAt < 300000;
+  let got;
+  try { got = (await api(inc ? 'history?since=' + encodeURIComponent(newest.at) : 'history')).entries || []; } catch (e) { return; }
+  if (inc) {
+    const key = (x) => x.at + '|' + x.action + '|' + x.rule + '|' + x.high + '|' + x.low, have = new Set(hist.entries.slice(0, 50).map(key));
+    got = got.filter((x) => !have.has(key(x)));
+    if (!got.length) return;
+    hist.entries = got.concat(hist.entries).slice(0, 500);
+  } else { hist.entries = got; hist.fullAt = Date.now(); }
   drawHistory();
 }
 function drawHistory() {
@@ -1842,7 +1854,7 @@ $('w-add').addEventListener('click', () => {
 // editor (an every-week entry changes every week); if it can't be, the editor shows why
 const rdrag = {on: false};
 $('w-grid').addEventListener('pointerdown', (ev) => {
-  const h = ev.target.closest('.rh'); if (!h || ev.button !== 0) return;
+  const h = ev.target.closest('.rh'); if (!h || ev.button !== 0 || ev.pointerType === 'touch') return;  // (resizing: mouse or pen)
   const bar = h.closest('.wbar[data-entry]'), track = bar.closest('.track'), e = week.entries[Number(bar.dataset.entry)];
   ev.stopPropagation(); ev.preventDefault();
   const row = Number(track.dataset.row), s0 = tmin(e.start), e0 = tmin(e.end), night = e0 <= s0;
@@ -1889,11 +1901,15 @@ const wdrag = {on: false};
 $('w-grid').addEventListener('pointerdown', (ev) => {
   const track = ev.target.closest('.track');
   if (!track || ev.target.closest('.wbar') || ev.button !== 0) return;
-  Object.assign(wdrag, {on: true, track, rect: track.getBoundingClientRect(), x0: ev.clientX, x1: ev.clientX, row: Number(track.dataset.row)});
-  track.setPointerCapture(ev.pointerId);
+  // (on a touch screen just a tap: no dragging across to choose the times, so the page can be scrolled)
+  const touch = ev.pointerType === 'touch';
+  Object.assign(wdrag, {on: true, touch, track, rect: track.getBoundingClientRect(), x0: ev.clientX, x1: ev.clientX, y0: ev.clientY, moved: false, row: Number(track.dataset.row)});
+  if (!touch) track.setPointerCapture(ev.pointerId);
 });
+$('w-grid').addEventListener('pointercancel', () => { wdrag.on = false; });  // (the browser took it over: a scroll)
 $('w-grid').addEventListener('pointermove', (ev) => {
   if (!wdrag.on) return;
+  if (wdrag.touch) { if (Math.hypot(ev.clientX - wdrag.x0, ev.clientY - wdrag.y0) > 8) wdrag.moved = true; return; }
   wdrag.x1 = ev.clientX;
   let g = wdrag.track.querySelector('.ghost');
   if (!g) { g = document.createElement('div'); g.className = 'wbar ghost'; wdrag.track.appendChild(g); }
@@ -1903,6 +1919,7 @@ $('w-grid').addEventListener('pointermove', (ev) => {
 $('w-grid').addEventListener('pointerup', () => {
   if (!wdrag.on) return;
   wdrag.on = false;
+  if (wdrag.touch && wdrag.moved) return;  // (a swipe, not a tap)
   const toMin = (x) => Math.max(0, Math.min(DAY_MIN, (x - wdrag.rect.left) / wdrag.rect.width * DAY_MIN));
   let a = Math.round(toMin(Math.min(wdrag.x0, wdrag.x1)) / 30) * 30, b = Math.round(toMin(Math.max(wdrag.x0, wdrag.x1)) / 30) * 30;
   if (Math.abs(wdrag.x1 - wdrag.x0) < 6) { a = Math.floor(toMin(wdrag.x0) / 30) * 30; b = a + 60; }
@@ -2925,7 +2942,6 @@ function oneLine(html) {
 const chk = (id) => !!($(id) && $(id).checked);
 const segOn = (id) => { const b = $(id) && $(id).querySelector('button[aria-pressed="true"], button.on, button.active'); return b ? esc(b.textContent.trim()) : ''; };
 const val = (id) => $(id) ? $(id).value : '';
-const txt = (id) => $(id) ? oneLine($(id).innerHTML) : '';
 // The first few number fields in a box, as "Label 10 s · ..."
 function fieldsLine(id, n = 3) {
   const box = $(id); if (!box) return '';
@@ -2936,7 +2952,6 @@ function fieldsLine(id, n = 3) {
   }).join(' · ');
 }
 const onOff = (on, yes = 'On', no = 'Off') => on ? `<span class="chip ok">${yes}</span>` : `<span class="chip">${no}</span>`;
-const firstNote = (card) => { const n = card.querySelector(':scope > .note, .note'); return n ? esc(n.textContent.replace(/\bMore\b[\s\S]*$/, '').trim()) : ''; };
 // Make `title` a list of rows from cards in `section` (found by their h2), where its group was
 // (a section title of that name, or the first card's place); rows: [{t: h2 text, id, icon, sum: (card) => html}]
 function rowList(section, title, rows, intro) {
