@@ -97,6 +97,18 @@ async def make_capacity_helper(link, kwh: float) -> str:
 
 
 OCTOPUS_RATE = re.compile(r"^sensor\.octopus_energy_electricity_.+_current_rate$")
+# The mySigen integration's DC charging mode: its select (disabled until you turn it on), else its sensor
+MYSIGEN_MODE = (re.compile(r"^select\.(.+_)?dc_charging_mode_mysigen(_\d+)?$"),
+                re.compile(r"^sensor\.(.+_)?current_dc_charging_mode_mysigen(_\d+)?$"))
+
+
+def find_mysigen_mode(states: dict) -> Optional[str]:
+    """The mySigen integration's DC charging mode entity, if it's there (and not unavailable)."""
+    for pattern in MYSIGEN_MODE:
+        for entity_id in sorted(e for e in states if pattern.match(e or "")):
+            if str((states.get(entity_id) or {}).get("state", "")).lower() not in ("unavailable", ""):
+                return entity_id
+    return None
 
 
 def automatic(key: str, entity_id: str) -> bool:
@@ -108,6 +120,8 @@ def automatic(key: str, entity_id: str) -> bool:
         return False
     if DEFAULT_ENTITIES.get(key) == entity_id:
         return True
+    if key == "v2x_mode" and any(p.match(entity_id) for p in MYSIGEN_MODE):
+        return True  # (the mySigen integration's, found by the add-on)
     if key in HELPERS:
         return entity_id.startswith(own_id(key))  # e.g. ..._2 if the ID was taken
     if key in ("import_rate", "export_rate"):
@@ -240,6 +254,13 @@ async def ensure_helpers(link, notes: Optional[list] = None) -> list[str]:
         await link.update_settings(found_old)
         missing = [key for key in missing if key not in found_old]
     renamed = await rename_legacy(link, states)
+    # The mySigen integration's DC charging mode, when it's there: used for the charging mode instead of a
+    # helper of the add-on's own (an empty picker, or the add-on's helper; one you picked yourself stays)
+    mysigen = find_mysigen_mode(states)
+    current = link.settings.get("v2x_mode") or ""
+    if mysigen and current != mysigen and (not current or current.startswith(own_id("v2x_mode")) or current in LEGACY["v2x_mode"]):
+        await link.update_settings({"v2x_mode": mysigen})
+        renamed.append(f"Charging mode: using {mysigen} (mySigen)" + (f" instead of {current}, which can be deleted" if current else ""))
     missing = [key for key in missing if not link.settings.get(key)]
     make = set()
     for key in OWNED:  # "ok" / "yaml": an empty picker is filled with it below, as for the others

@@ -2496,7 +2496,7 @@ const PICKERS = [
   ['Home power', 'grid_power', 'Grid power', 'Positive while importing. W or kW.', 'sensor'],
   ['Home power', 'export_power', 'Grid export power', 'Spare power to charge the car from. Optional.', 'sensor'],
   ['Home power', 'ems_mode', 'EMS control mode', 'In a "Command Discharging" mode export isn\'t used for charging. Optional.', 'select,input_select,sensor'],
-  ['Mode and limits', 'v2x_mode', 'V2X mode', 'It only manages the charger while this is V2X (a select) or on (a switch).', 'input_select,select,input_boolean,switch,binary_sensor'],
+  ['Mode and limits', 'v2x_mode', 'V2X mode', 'It only manages the charger while this is V2X (a select) or on (a switch). The mySigen integration\'s DC charging mode is found and used by itself.', 'input_select,select,input_boolean,switch,binary_sensor,sensor'],
   ['Mode and limits', 'soc_high', 'Maximum charge (high limit)', 'Helper: an input number (%).', 'input_number,number'],
   ['Mode and limits', 'soc_low', 'Keep at least (low limit)', 'Helper: an input number (%).', 'input_number,number'],
   ['Mode and limits', 'capacity', 'Battery capacity', "The car's usable kWh, for the energy sensors. Optional.", 'input_number,number,sensor'],

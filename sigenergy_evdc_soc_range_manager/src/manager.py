@@ -96,6 +96,23 @@ def _text(st: Optional[dict]) -> Optional[str]:
     return None if value is None or str(value).lower() in UNKNOWN else str(value)
 
 
+# The mySigen integration's DC charging mode (its select shows these labels; its "Current DC charging mode"
+# sensor, the keys): read as the add-on's own names, so the checks, the Overview, the rate sensors and the
+# "<mode> Plugged In" binary sensors work as with the add-on's helper (and keep their entity IDs)
+MYSIGEN_MODES = {
+    "Charge and let the car supply power (V2X)": "V2X", "bidirectional": "V2X",
+    "Charge on solar surplus only": "Solar Surplus", "solar_surplus": "Solar Surplus",
+    "Charge now at full power": "Fast Charging", "fast_charging": "Fast Charging",
+}
+
+
+def mode_name(value: Optional[str]) -> Optional[str]:
+    """A charging mode as the add-on names it (mySigen's labels and keys: see MYSIGEN_MODES)."""
+    if value is None:
+        return None
+    return next((name for label, name in MYSIGEN_MODES.items() if _norm(label) == _norm(value)), value)
+
+
 def _norm(value: str) -> str:
     """A state, to match: without regard to case, or to underscores, dashes or spaces between
     words (the Sigenergy integration's running state can come as "Preparing Comm" or as
@@ -327,7 +344,7 @@ class Manager:
         self._limits_changed(scheduled, high, low, now)
 
         mode_st = get("v2x_mode")
-        mode = _text(mode_st)
+        mode = mode_name(_text(mode_st))
         mode_on = None if mode is None else _in(mode, lists["mode_states"])
 
         export = power_kw(get("export_power"))
@@ -370,8 +387,8 @@ class Manager:
             "capacity_kwh": _float(get("capacity")), "capacity_entity": entities.get("capacity") or None, "mode": mode,
             "mode_entity": entities.get("v2x_mode") or None,  # (the Overview's Mode opens it, to change it)
             # Its options (a select's): a "<mode> Plugged In" binary sensor each (src/ha_entities.py)
-            "mode_options": [str(o) for o in ((mode_st or {}).get("attributes") or {}).get("options") or []
-                             if isinstance(o, str) and o.strip()],
+            "mode_options": list(dict.fromkeys(mode_name(str(o)) for o in ((mode_st or {}).get("attributes") or {}).get("options") or []
+                                               if isinstance(o, str) and o.strip())),
             "energy_mode": plugged and _in(mode, lists["energy_mode_states"]),
             "fast_mode": plugged and _in(mode, lists["fast_mode_states"]),
             "available_kw": power_kw(get("available_power")),

@@ -1022,3 +1022,75 @@ def test_the_timer_while_paused_is_the_pause_not_forever(tmp_path):
     _run(m.step(_charging(), ent, st, now=1400.0))
     snap = m.snapshot(1400.0)
     assert m.inputs.inactive_for == 400 and snap["paused"] and snap["paused_at"]
+
+
+MYSIGEN_SELECT = "select.alleyway_sigen_plant_dc_charging_mode_mysigen"
+MYSIGEN_OPTIONS = ["Charge now at full power", "Charge on solar surplus only", "Charge and let the car supply power (V2X)"]
+
+
+def test_the_mysigen_charging_mode_is_used_instead_of_a_helper(tmp_path):
+    """With the mySigen integration's DC charging mode there, no charging mode helper is made: it's used."""
+    from src.helpers import automatic, ensure_helpers
+
+    h = _HelperLink({MYSIGEN_SELECT: ("Charge and let the car supply power (V2X)", {"options": MYSIGEN_OPTIONS})}, tmp_path / "a")
+    done = _run(ensure_helpers(h.link))
+    assert h.settings["v2x_mode"] == MYSIGEN_SELECT
+    assert "input_select.sigen_dc_charger_charging_mode" not in h.made()
+    assert any("mySigen" in line for line in done)
+    assert automatic("v2x_mode", MYSIGEN_SELECT)  # (shown as found by the add-on, not picked by hand)
+
+    # The add-on's own helper picked before: moved to mySigen's (the helper can be deleted)
+    own = _HelperLink({MYSIGEN_SELECT: "Charge on solar surplus only",
+                       "input_select.sigen_dc_charger_charging_mode": ("V2X", {"options": ["V2X", "Solar Surplus", "Fast Charging"]})}, tmp_path / "b")
+    _run(own.link.update_settings({"v2x_mode": "input_select.sigen_dc_charger_charging_mode"}))
+    done = _run(ensure_helpers(own.link))
+    assert own.settings["v2x_mode"] == MYSIGEN_SELECT
+    assert any("can be deleted" in line for line in done)
+
+    # One you picked yourself stays; so does the helper when mySigen's select is unavailable (and no sensor)
+    mine = _HelperLink({MYSIGEN_SELECT: "Charge now at full power", "input_boolean.my_v2x": "on"}, tmp_path / "c")
+    _run(mine.link.update_settings({"v2x_mode": "input_boolean.my_v2x"}))
+    _run(ensure_helpers(mine.link))
+    assert mine.settings["v2x_mode"] == "input_boolean.my_v2x"
+    off = _HelperLink({MYSIGEN_SELECT: "unavailable"}, tmp_path / "d")
+    _run(ensure_helpers(off.link))
+    assert off.settings["v2x_mode"] == "input_select.sigen_dc_charger_charging_mode"
+
+    # Its select off (disabled by default) but its sensor there: the sensor's used
+    sensor = _HelperLink({"sensor.alleyway_sigen_plant_current_dc_charging_mode_mysigen": "bidirectional"}, tmp_path / "e")
+    _run(ensure_helpers(sensor.link))
+    assert sensor.settings["v2x_mode"] == "sensor.alleyway_sigen_plant_current_dc_charging_mode_mysigen"
+
+
+def test_mysigen_charging_modes_read_as_the_add_ons_own():
+    """mySigen's labels (its select) and keys (its sensor) are read as V2X, Solar Surplus and Fast Charging, so the
+    checks, the rate sensors and the "<mode> Plugged In" binary sensors (and their entity IDs) carry on as before."""
+    from src.manager import LIST_DEFAULTS, _in, mode_name
+
+    assert mode_name("Charge and let the car supply power (V2X)") == "V2X" and mode_name("bidirectional") == "V2X"
+    assert mode_name("Charge on solar surplus only") == "Solar Surplus" and mode_name("solar_surplus") == "Solar Surplus"
+    assert mode_name("Charge now at full power") == "Fast Charging" and mode_name("fast_charging") == "Fast Charging"
+    assert mode_name("V2X") == "V2X" and mode_name("on") == "on" and mode_name(None) is None
+    assert _in(mode_name("Charge and let the car supply power (V2X)"), LIST_DEFAULTS["mode_states"])
+    assert not _in(mode_name("Charge on solar surplus only"), LIST_DEFAULTS["mode_states"])
+    assert _in(mode_name("Charge on solar surplus only"), LIST_DEFAULTS["energy_mode_states"])
+    assert _in(mode_name("Charge now at full power"), LIST_DEFAULTS["fast_mode_states"])
+
+
+def test_the_mysigen_select_manages_the_charger_as_the_helper_did(tmp_path):
+    """Read from mySigen's select: V2X manages the charger, the others leave it; the options as the add-on's names
+    (so the "V2X Plugged In" binary sensors keep their IDs)."""
+    from src.ha_entities import mode_sensors
+
+    m = Manager(str(tmp_path))
+    st = _settings()
+    ent = _entities(v2x_mode=MYSIGEN_SELECT)
+
+    def states(label):
+        return {**_states(), MYSIGEN_SELECT: {"state": label, "attributes": {"options": MYSIGEN_OPTIONS}}}
+    assert _run(m.step(states("Charge on solar surplus only"), ent, st, now=1.0)).rule == "not_v2x"
+    assert _run(m.step(states("Charge now at full power"), ent, st, now=2.0)).rule == "not_v2x"
+    assert _run(m.step(states("Charge and let the car supply power (V2X)"), ent, st, now=3.0)).rule != "not_v2x"
+    snap = m.snapshot()
+    r = snap.get("readings") or snap
+    assert r["mode"] == "V2X" and r["mode_options"] == ["Fast Charging", "Solar Surplus", "V2X"]

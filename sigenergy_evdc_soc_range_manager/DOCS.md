@@ -97,7 +97,22 @@ The differences:
      otherwise 0 (set it to see the energy sensors).
    - **SigEnergy DC Charger Charging Mode** (`input_select.sigen_dc_charger_charging_mode`:
      V2X, Solar Surplus, Fast Charging), unless you already have it (e.g. in
-     your YAML). It only manages the charger in V2X.
+     your YAML), or the charger's real mode is there from the
+     [mySigen integration](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen)
+     (below). It only manages the charger in V2X.
+
+   **The mySigen integration's charging mode:** with it installed, its **DC
+   charging mode (mySigen)** select (`select.…_dc_charging_mode_mysigen`; it's
+   disabled until you turn it on), or else its **Current DC charging mode
+   (mySigen)** sensor, is found and used for the charging mode, in place of the
+   add-on's helper (an empty picker, or the add-on's own helper, is moved to it
+   when the add-on connects to Home Assistant; one you picked yourself is left).
+   Its modes are read as the add-on's own: *Charge and let the car supply power
+   (V2X)* as V2X, *Charge on solar surplus only* as Solar Surplus and *Charge
+   now at full power* as Fast Charging, so the `<mode>` binary sensors below
+   keep their names. The add-on's old helper isn't used then, and can be
+   deleted. **Mode** on the Overview opens the mySigen select, to change the
+   charger's real mode.
 
    The two limits are the add-on's own helpers, so you can change them
    anywhere in Home Assistant (a dashboard, an automation). It checks for

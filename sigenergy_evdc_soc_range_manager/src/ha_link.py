@@ -52,7 +52,7 @@ ENTITY_KEYS = {
     "export_power": ("sensor",),
     "ems_mode": ("select", "input_select", "sensor"),
     "charge_signal": ("binary_sensor", "input_boolean", "switch"),
-    "v2x_mode": ("input_select", "select", "input_boolean", "switch", "binary_sensor"),
+    "v2x_mode": ("input_select", "select", "input_boolean", "switch", "binary_sensor", "sensor"),
     "soc_high": ("input_number", "number"),
     "soc_low": ("input_number", "number"),
     "capacity": ("input_number", "number", "sensor"),

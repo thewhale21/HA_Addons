@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.64.0 — The charger's real charging mode, from mySigen
+
+- **Feature:** with the [mySigen integration](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen)
+  installed, its DC charging mode select (or, if that's turned off, its Current DC charging mode
+  sensor) is found and used as the charging mode, instead of the add-on's own Charging Mode helper.
+  An empty picker, or the add-on's own helper, is moved to it when the add-on connects to Home
+  Assistant; one you picked yourself is left as it is.
+- **Improvement:** mySigen's modes are read as the add-on's own (V2X, Solar Surplus, Fast Charging),
+  so the battery rate sensors and the "<mode> Plugged In" / "<mode> Charging" binary sensors carry
+  on with the same entity IDs. The charging mode picker also takes a sensor now.
+
 ## 0.63.7 — Seasonal touches
 
 - **Improvement:** one of the seasonal surprises grows more naturally, and only one of the big
