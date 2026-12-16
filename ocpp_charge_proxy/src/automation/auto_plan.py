@@ -244,8 +244,11 @@ class AutoPlanMixin:
                 and cur.get("limit") == limit and all(cur.get(k) == v for k, v in how.items()) \
                 and [h for h in cur.get("highs") or [] if _parse_iso(h) + planner.HH > now] == highs:
             return False
+        # Why it plans again (for What it did and why): what's changed since it last did
+        why = self._replan_reasons(cur, blocks, future, known, limit, how, highs, now)
         for a, b in (cur.get("charge") or []) + ((cur.get("changes") or {}).get("moved") or []):
             if _parse_iso(a) <= now < _parse_iso(b):
+                self._replan_held = _parse_iso(b).strftime("%H:%M")  # (as text: kept over a preview)
                 return False  # (one of its blocks, or time it moved, is going: not changed under it; planned again after)
         # (also one of its blocks going as the schedule has it: e.g. you moved its start earlier, to
         # before now; its unplug still to come would otherwise be taken out, leaving it plugged in)
@@ -254,7 +257,13 @@ class AutoPlanMixin:
             starts = {t for t, e, skipped in self.timeline(now.date() - datetime.timedelta(days=1), 2)
                       if not skipped and e["action"] == "plug" and e["id"] in mine_now and t <= now}
             if any(a in starts and a <= now < b for a, b in self.windows(None, now)):
+                self._replan_held = ""
                 return False
+        held = getattr(self, "_replan_held", None)
+        if held is not None:
+            why.append("it waited for its block going to end" + (f" ({held})" if held else ""))
+        self._replan_held = None
+        self._replan_why = why
         loc, fixed = self._localize, _fixed(self.limit_reset)
         # What it's done already stays as it was: its blocks that are over (counted in their limit
         # day, or a day could go over) and the changes it made to the schedule before now
@@ -479,6 +488,68 @@ class AutoPlanMixin:
             return None
         return lambda t: prof[t.hour * 2 + t.minute // 30]
 
+    def _replan_reasons(self, cur: dict, blocks: int, future: dict, known: dict, limit: list, how: dict,
+                        highs: list, now: datetime.datetime) -> list:
+        """What's changed since it last planned, in words, e.g. ["the export rates for Thu came out",
+        "your house's load re-read (0.39 → 0.40 kW)"]. (2.139.2)"""
+        if not cur:
+            return ["it hadn't planned yet (just turned on, or the add-on started fresh)"]
+        out = []
+        if cur.get("v") != AUTO_PLAN_VERSION:
+            out.append("the add-on was updated with new planning rules")
+        if cur.get("key") is None:
+            out.append(cur.get("replan_why") or "the schedule changed around it")
+        elif cur.get("key") != self._schedule_key():
+            out.append("the schedule changed (a slot, a skip or a charge)")
+        if cur.get("blocks") != blocks:
+            out.append(f"the half hours a day changed ({cur.get('blocks')} → {blocks})")
+        kinds = {"e": "export", "i": "import"}
+        new_days: dict = {}
+        changed = {"e": 0, "i": 0}
+        for (kind, at), price in future.items():
+            if (kind, at) not in known:
+                t = _parse_iso(at)
+                if t is not None:
+                    new_days.setdefault(kind, set()).add(t.astimezone(now.tzinfo).date())
+            elif known[(kind, at)] != price:
+                changed[kind] = changed.get(kind, 0) + 1
+        for kind, days in sorted(new_days.items()):
+            names = ", ".join(("today" if d == now.date() else "tomorrow" if d == now.date() + datetime.timedelta(days=1)
+                               else d.strftime("%a")) for d in sorted(days))
+            out.append(f"the {kinds.get(kind, kind)} rates for {names} came in")
+        for kind, n in changed.items():
+            if n:
+                out.append(f"{n} of the {kinds.get(kind, kind)} rates changed")
+        if cur.get("limit") != limit:
+            out.append("the daily limit changed")
+        for k, v in how.items():
+            was = cur.get(k)
+            if was == v:
+                continue
+            if k == "house" and was and v:
+                avg = lambda prof: sum(prof) / len(prof) if prof else 0
+                if was[0] != v[0]:
+                    out.append(f"your house's load was re-read ({avg(was[0]):.2f} → {avg(v[0]):.2f} kW on average)")
+                if was[1] != v[1]:
+                    out.append(f"the battery size changed ({was[1]} → {v[1]} kWh)")
+                if was[2] != v[2]:
+                    out.append("how the house runs the battery down changed")
+            elif k == "est":
+                read = (self.future_status or {}).get("read_at")
+                planned = _parse_iso(cur.get("planned_at"))
+                fresh = isinstance(read, (int, float)) and planned is not None and read > planned.timestamp()
+                out.append("the estimate for the rates not out yet changed"
+                           + (" (new day-ahead wholesale prices read)" if fresh else " (a new day, or new wholesale prices)"))
+            else:
+                out.append({"mode": "the plan mode changed", "copies": "which days' rates are copied changed",
+                            "ready": "Force schedule on supplier was turned " + ("on" if v else "off"),
+                            "charge_cap": "the battery rates changed", "discharge_cap": "the battery rates changed",
+                            "look_back": "how far it looks back changed", "house": "your house's load is used now" if v else
+                            "your house's load isn't used now", "axle": "Axle Energy's events changed"}.get(k, f"{k} changed"))
+        if [h for h in cur.get("highs") or [] if _parse_iso(h) and _parse_iso(h) + datetime.timedelta(minutes=30) > now] != highs:
+            out.append("the high export times changed")
+        return list(dict.fromkeys(out)) or ["it was asked to plan again"]
+
     def _house_key(self) -> Optional[list]:
         """What the house load adds to the plan, to plan again when it changes (to 0.05 kW: not on every
         small change in the average)."""
@@ -620,6 +691,7 @@ class AutoPlanMixin:
             return f"{m // 60}h{f' {m % 60:02d}m' if m % 60 else ''}"
 
         now = self._now()
+        why = list(getattr(self, "_replan_why", None) or [])
         lines = [f"Automatic schedule planned ({blocks} half hours a day"
                  + {"before": ", before the high export times", "value": ", where it earns the most"}.get(
                      (self.auto_plan or {}).get("mode"), ", where exporting pays least")
@@ -628,6 +700,8 @@ class AutoPlanMixin:
                  f"  High exports (marked): {runs((_parse_iso(h[0]), _parse_iso(h[1])) for h in self.high_rates if _parse_iso(h[1]) > now)}",
                  f"  Off-peak (import): {runs(res['offpeak'])}"]
         lines += [f"  Note: {n}" for n in notes]
+        if why:
+            lines.insert(1, "  Why now: " + "; ".join(why))
         days = sorted({per(a) for a, _ in res.get("known") or []} | {per(now)})
         plugged = self._as_if_on()[0]
         until = day_end(days[-1])
@@ -647,11 +721,13 @@ class AutoPlanMixin:
             try:
                 today = [(a, b) for a, b in charge if a.date() == now.date()]
                 later = [(a, b) for a, b in charge if a.date() != now.date()]
-                why = (f"{len(today)} block{'' if len(today) == 1 else 's'} still to come today"
+                plan_line = (f"{len(today)} block{'' if len(today) == 1 else 's'} still to come today"
                        + (f", {len(later)} after" if later else "") + ", where "
                        + {"before": "it's before the high export times", "value": "it earns the most"}.get(
                            (self.auto_plan or {}).get("mode"), "exporting pays least") + ".")
-                self.on_activity("Automatic schedule planned", why,
+                because = (why[0][:1].upper() + why[0][1:] + "".join("; " + w for w in why[1:]) + ". ") if why else ""
+                self.on_activity("Automatic schedule planned again" if why and not why[0].startswith("it hadn't") else
+                                 "Automatic schedule planned", because + plan_line,
                                  [["Charging", runs(charge)]] + [["Note", n] for n in notes]
                                  + [["Plugged in per day", "; ".join(totals)]])
             except Exception:
@@ -820,6 +896,7 @@ class AutoPlanMixin:
         going (not changed under it: at its end), else None (straight away)."""
         if self.auto_plan is not None:
             self.auto_plan["key"] = None
+            self.auto_plan["replan_why"] = "you asked it to plan again"
         self._preview_key = None
         self.replan_asked = True
         logger.info("Automatic schedule: plan again asked for on the page")

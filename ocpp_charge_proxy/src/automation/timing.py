@@ -90,6 +90,7 @@ class TimingMixin:
             if key not in yours:
                 yours.append(key)
             self.auto_plan["key"] = None  # (planned again around it)
+            self.auto_plan["replan_why"] = "you changed one of your slots so it's going now"
 
     def _yours_unskipped(self, keys: list) -> None:
         """Times you un-skipped yourself: no longer anything else's skip (or one taken out would
@@ -107,6 +108,7 @@ class TimingMixin:
             yours = self.auto_plan.setdefault("yours", [])
             yours += [dict(k) for k in keys if k not in yours]
             self.auto_plan["key"] = None  # (planned again)
+            self.auto_plan["replan_why"] = "you put back a slot it had skipped"
 
     def cancel_charge(self, source: str = CHARGE_NOW_SOURCE) -> int:
         """Take a charge (Charge now, by default) that's going or still to come out of the

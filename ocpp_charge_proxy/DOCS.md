@@ -825,7 +825,10 @@ under it; **All activity** opens the whole list on the Sessions tab (the last
 - your supplier starting or stopping a session (with its slot, or how long
   and how much); a mid-plan stop (see below) is a warning;
 - the ready time set by the schedule, moved after a stop and put back;
-- the automatic schedule planning again (how many blocks, and its notes);
+- the automatic schedule planning again: what made it (e.g. the export
+  rates for tomorrow came in, your house's load was re-read, you changed the
+  schedule, or it waited for one of its blocks to end), how many blocks, and
+  its notes;
 - the add-on starting (an update, a restart, Home Assistant starting);
 - the add-on's own warnings and errors from its log, the same one at most
   once an hour, with anything like a password, token or the connection key

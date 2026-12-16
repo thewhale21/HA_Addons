@@ -1660,3 +1660,40 @@ def test_each_plan_is_in_what_it_did_and_why():
     assert seen and seen[0][0] == "Automatic schedule planned"
     assert "still to come today" in seen[0][1] and "exporting pays least" in seen[0][1]
     assert "12:30" in seen[0][2]["Charging"]
+
+
+def test_each_plan_says_why_it_planned_again():
+    """2.139.2: "Automatic schedule planned again" says what changed: new rates, a changed rate, the
+    half hours a day, the house's load (in value mode), your asking, or that it waited for a block."""
+    a, clock = _auto(at(12, 25))
+    seen = []
+    a.on_activity = lambda title, why, details: seen.append((title, why))
+    a.sync_auto_schedule([], user_exp(), 12)
+    assert seen[-1][0] == "Automatic schedule planned" and seen[-1][1].startswith("It hadn't planned yet")
+    # Tomorrow's export rates come in
+    a.sync_auto_schedule([], user_exp(days=2), 12)
+    assert seen[-1][0] == "Automatic schedule planned again"
+    assert "The export rates for tomorrow came in" in seen[-1][1]
+    # One rate changes, and the half hours a day
+    exp = user_exp(days=2)
+    exp[-1] = (exp[-1][0], exp[-1][1], exp[-1][2] + 5, exp[-1][3])
+    a.sync_auto_schedule([], exp, 10)
+    assert "1 of the export rates changed" in seen[-1][1] and "The half hours a day changed (12 → 10)" in seen[-1][1]
+    # Asked on the page
+    a.request_replan()
+    a.sync_auto_schedule([], exp, 10)
+    assert seen[-1][1].startswith("You asked it to plan again")
+
+
+def test_a_plan_held_for_a_block_says_so():
+    a, clock = _auto(at(12, 25))
+    seen = []
+    a.on_activity = lambda title, why, details: seen.append(why)
+    a.sync_auto_schedule([], user_exp(), 12)
+    first = [A._when(x) for x, _ in a.auto_plan["charge"]][0]
+    clock.dt = first + datetime.timedelta(minutes=10)  # (one of its blocks going)
+    n = len(seen)
+    assert not a.sync_auto_schedule([], user_exp(days=2), 12) and len(seen) == n
+    clock.dt = A._when(a.auto_plan["charge"][0][1]) + datetime.timedelta(minutes=1)
+    a.sync_auto_schedule([], user_exp(days=2), 12)
+    assert "came in" in seen[-1] and "it waited for its block going to end (" in seen[-1]

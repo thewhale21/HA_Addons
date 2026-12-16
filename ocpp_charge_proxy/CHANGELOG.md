@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.139.2 — Why the automatic schedule planned again
+
+- **Improvement:** each **Automatic schedule planned again** line in What it did and why (and the
+  plan in the log, "Why now:") says what changed since it last planned: the export or import rates
+  for a day came in, some rates changed, the estimate of the rates not out yet changed (e.g. new
+  day-ahead wholesale prices), your house's load was re-read (with the average before and after),
+  the battery size, the half hours a day, the daily limit or a setting changed, the schedule
+  changed, a saving session changed, or you asked it to; and if it waited for one of its blocks to
+  end first.
+
 ## 2.139.1 — No false alarm from the ready time nudge
 
 - **Fix:** while the ready time was moved after a mid-plan stop (11:00 to 11:30 this morning),

@@ -98,6 +98,7 @@ class SessionsMixin:
             self._auto_mend(was_end)
         if changed and self.auto_plan:
             self.auto_plan["key"] = None  # (planned again around them, they come first)
+            self.auto_plan["replan_why"] = "a saving session (or the charge before one) changed"
         if changed:
             self._save()
         return changed
