@@ -842,7 +842,7 @@
 
   <!-- ============ Sessions ============ -->
   <section id="tab-sessions" class="stack" hidden>
-    <div class="bnr solo">
+    <div class="bnr solo" data-season-hero>
       <div class="hero-top"><span class="hero-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg>Sessions</span></div>
       <div class="stats" id="s-totals"></div>
     </div>
@@ -863,7 +863,7 @@
   <!-- ============ Automations (tab id "automation") ============ -->
   <section id="tab-automation" class="stack" hidden>
     <div class="card sched-card">
-      <div class="bnr" id="a-hero">
+      <div class="bnr" id="a-hero" data-season-hero>
         <div class="hero-top">
           <span class="hero-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm0-18a10 10 0 1 1 0 20 10 10 0 0 1 0-20Zm.5 5v5.25l4.5 2.67-.75 1.23L11 13V7h1.5Z"/></svg>Schedule</span>
           <span class="spacer"></span>
@@ -1174,7 +1174,7 @@
 
   <!-- ============ Settings ============ -->
   <section id="tab-settings" class="stack" hidden>
-    <div class="bnr solo">
+    <div class="bnr solo" data-season-hero>
       <div class="hero-top" style="margin-bottom:10px"><span class="hero-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>Settings</span></div>
       <div class="hero-sub">How the simulated charger behaves, and how it works with <span class="supn" data-f="your supplier">your supplier</span> and Home Assistant.</div>
     </div>
@@ -1433,7 +1433,7 @@
   </section>
 
   <section id="tab-health" class="stack" hidden>
-    <div class="bnr solo ok-state" id="h-bnr">
+    <div class="bnr solo ok-state" id="h-bnr" data-season-hero>
       <div class="hero-top"><span class="hero-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Diagnostics</span></div>
       <div class="hero-next" id="h-bnr-next"></div>
     </div>
@@ -6545,19 +6545,25 @@ document.addEventListener('keydown', (e) => {
         svg += `<g color="${c}"><rect x="${x - 1.5}" y="7.5" width="3" height="2.6" fill="#555"/><ellipse cx="${x}" cy="14" rx="3" ry="4.8" fill="${c}"/></g>`; }
       header.insertAdjacentHTML('beforeend', `<div class="season-lights">${svg}</svg></div>`);
     }
-    const hero = document.querySelector('[data-season-hero]');
-    if (hero) {
+    // Every tab's banner gets the look; the hat only goes on the first (the overview's ring)
+    const heroes = [...document.querySelectorAll('[data-season-hero]')], lastSize = new Map();
+    heroes.forEach((hero, n) => {
       const title = hero.querySelector('.ttl, .hero-title');
       if (title) title.insertAdjacentHTML('beforeend', `<span class="season-sprig" aria-hidden="true">${s.sprig}</span>`);
       const ring = hero.querySelector('.ring');
-      if (s.hat && ring) {
+      if (s.hat && ring && n === 0) {
         if (getComputedStyle(ring).position === 'static') ring.style.position = 'relative';
         ring.style.overflow = 'visible';
         ring.insertAdjacentHTML('beforeend', '<svg class="season-hat" viewBox="0 0 54 40" aria-hidden="true"><path d="M8 30C14 8 32 0 44 10C40 14 38 22 40 30z" fill="#d9202f"/><rect x="4" y="27" width="40" height="9" rx="4.5" fill="#fff"/><circle cx="46" cy="10" r="5" fill="#fff"/></svg>');
       }
-      let last = '';
-      ro = new ResizeObserver(() => { const k = hero.clientWidth + 'x' + hero.clientHeight; if (k !== last) { last = k; drawFx(hero, s); } });
-      ro.observe(hero);
+    });
+    if (heroes.length) {
+      // (a hidden tab's banner has no size: it's drawn when it's first shown)
+      ro = new ResizeObserver((list) => list.forEach(({target: hero}) => {
+        const k = hero.clientWidth + 'x' + hero.clientHeight;
+        if (hero.clientWidth && k !== lastSize.get(hero)) { lastSize.set(hero, k); drawFx(hero, s); }
+      }));
+      heroes.forEach((hero) => ro.observe(hero));
     }
   }
   window.seasonApply = apply;

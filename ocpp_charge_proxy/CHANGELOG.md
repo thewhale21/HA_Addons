@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.140.0 — Seasonal look on every tab
+
+- **Improvement:** the seasonal colours, falling picture and sprig are on every tab's banner
+  (Sessions, Automations, Settings, Diagnostics), not just the Overview's; the hat stays on the
+  Overview's ring, and Diagnostics keeps its warning or error colour when there's a problem.
+
 ## 2.139.2 — Why the automatic schedule planned again
 
 - **Improvement:** each **Automatic schedule planned again** line in What it did and why (and the
