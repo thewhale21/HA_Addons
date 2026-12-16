@@ -1308,9 +1308,9 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   Each result says where it is, e.g. Settings › Everyday › Ready time.
 - **Header:** after the add-on is updated, an open page says so with a
   **Reload** button (the page itself is the old version until reloaded).
-- **Overview:** state, power, current, SoC and **This session** (its kWh,
-  since when, how long and the average kW; the last session's when none is
-  going; hover for the peak, transaction, ID tag and the meter) (with a **Check**
+- **Overview:** state, power, current, SoC (only when there's a SoC sensor or test value) and
+  **This session** (its kWh, since when, how long and the average kW; the last session's when none
+  is going; hover for the peak, transaction and ID tag; the charger's lifetime meter isn't shown) (with a **Check**
   chip when something's wrong with your supplier's integration or the
   supplier defaults: hover for what, click for Diagnostics › Health);
   **What happens next**: now, then each thing coming in the next 16 hours

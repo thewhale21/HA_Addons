@@ -98,6 +98,7 @@
   .issues { margin: 0; padding-left: 18px; } .issues li { margin: 4px 0; }
   main { max-width: 1100px; margin: 0 auto; padding: 16px; }
   section[hidden] { display: none; }
+  .ov-stats > .stat[hidden] { display: none; }
   .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
   .grid.tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .card {
@@ -802,7 +803,7 @@
         <div class="ov-stats">
           <div class="stat"><div class="label">Power</div><div class="big" id="o-power">—</div><div class="sub" id="o-power-sub"></div></div>
           <div class="stat"><div class="label">Current</div><div class="big" id="o-amps">—</div><div class="sub" id="o-amps-sub"></div></div>
-          <div class="stat"><div class="label">Car SoC</div><div class="big" id="o-soc">—</div><div class="sub" id="o-soc-sub"></div></div>
+          <div class="stat" id="o-soc-tile"><div class="label">Car SoC</div><div class="big" id="o-soc">—</div><div class="sub" id="o-soc-sub"></div></div>
           <div class="stat"><div class="label" id="o-sess-l">This session</div><div class="big" id="o-sess">—</div><div class="sub" id="o-sess-sub"></div></div>
         </div>
       </div>
@@ -2018,7 +2019,9 @@ function renderState(s) {
     (s.current_amps_provider_limit != null ? ` · supplier ${num(s.current_amps_provider_limit, 0)} A` : '');
   if (s.soc_percent === null || s.soc_percent === undefined) {
     $('o-soc').textContent = '—'; $('o-soc-sub').textContent = 'Not set';
+    $('o-soc-tile').hidden = true;  // (no SoC set: no tile)
   } else {
+    $('o-soc-tile').hidden = false;
     $('o-soc').textContent = Math.round(s.soc_percent) + '%';
     $('o-soc-sub').textContent = s.soc_percent >= 100 ? 'Full' : (s.plugged_in ? `Reported to ${sup('your supplier')}` : 'Reported when plugged in');
   }
@@ -2141,21 +2144,21 @@ async function refreshSessionCard() {
 }
 // The banner's This session tile: the session so far, or the last one (the meter register under it)
 function drawSessionCard() {
-  const c = sessionsData && sessionsData.current, meter = state ? `Meter ${num(state.energy_kwh, 1)} kWh` : '';
+  const c = sessionsData && sessionsData.current;
   const mins = (sec) => sec == null ? '—' : sec < 3600 ? `${Math.max(1, Math.round(sec / 60))} min` : `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min`;
   if (!c) {
     const last = sessionsData && (sessionsData.history || []).find((x) => x.type !== 'no_session');
     $('o-sess-l').textContent = last ? 'Last session' : 'This session';
     $('o-sess').textContent = last ? `${num(last.energy_kwh, 1)} kWh` : '—';
-    $('o-sess-sub').textContent = last ? `${dateTime(last.start)} · ${mins(last.duration_s)}` : state && state.plugged_in ? `Waiting for ${sup('your supplier')} to start one` : meter;
-    $('o-sess-sub').title = meter;
+    $('o-sess-sub').textContent = last ? `${dateTime(last.start)} · ${mins(last.duration_s)}` : state && state.plugged_in ? `Waiting for ${sup('your supplier')} to start one` : 'None yet';
+    $('o-sess-sub').title = '';
     return;
   }
   const avg = c.duration_s > 0 ? c.energy_kwh / (c.duration_s / 3600) : null;
   $('o-sess-l').textContent = 'This session';
   $('o-sess').textContent = `${num(c.energy_kwh, 1)} kWh`;
   $('o-sess-sub').textContent = `Since ${hm(c.start)} · ${mins(c.duration_s)}${avg != null ? ` · ${num(avg, 1)} kW average` : ''}`;
-  $('o-sess-sub').title = `Peak ${num(c.peak_power_kw, 1)} kW · transaction #${c.transaction_id} · ID tag ${c.id_tag} · ${meter}`;
+  $('o-sess-sub').title = `Peak ${num(c.peak_power_kw, 1)} kW · transaction #${c.transaction_id} · ID tag ${c.id_tag}`;
 }
 
 // ---------- chart ----------

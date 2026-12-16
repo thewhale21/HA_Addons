@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.141.1 — No empty Car SoC tile
+
+- **Improvement:** the Overview's banner leaves out the Car SoC tile when no SoC is set, and the
+  charger's lifetime meter reading is gone from the This session tile (it says "None yet" before the
+  first session).
+
 ## 2.141.0 — A tidier Overview, Sessions and Diagnostics
 
 - **Improvement:** the Overview's Current session card is gone: the banner's **This session**
