@@ -253,10 +253,13 @@
   .week .wbar { position: absolute; height: calc(33.333% - 4px); border-radius: 6px; cursor: pointer; color: #fff; font-size: 11px; font-weight: 500;
     line-height: 19px; padding: 0 7px; overflow: hidden; white-space: nowrap; box-sizing: border-box; box-shadow: 0 1px 2px rgba(0,0,0,.15); z-index: 1;
     display: flex; align-items: center; gap: 3px; }
-  .week .wbar.hi { top: 2px; background: linear-gradient(135deg, #29b6f6, var(--w-high)); }
-  .week .wbar.lo { bottom: 2px; background: linear-gradient(135deg, #ffb74d, var(--w-low)); color: #3e2723; }
+  .week .wbar.hi { top: 2px; background: color-mix(in srgb, var(--w-high) 24%, var(--card)); color: color-mix(in srgb, var(--w-high) 60%, var(--text));
+    box-shadow: inset 3px 0 0 var(--w-high); }
+  .week .wbar.lo { bottom: 2px; background: color-mix(in srgb, var(--w-low) 24%, var(--card)); color: color-mix(in srgb, var(--w-low) 60%, var(--text));
+    box-shadow: inset 3px 0 0 var(--w-low); }
   /* Charge only or discharge only: the middle lane */
-  .week .wbar.way { top: calc(33.333% + 2px); background: linear-gradient(135deg, #9575cd, #6a45b0); }
+  .week .wbar.way { top: calc(33.333% + 2px); background: color-mix(in srgb, #7e57c2 24%, var(--card)); color: color-mix(in srgb, #7e57c2 65%, var(--text));
+    box-shadow: inset 3px 0 0 #7e57c2; }
   .lim.way i { background: #7e57c2; }
   .week .wbar.off { opacity: .35; filter: grayscale(.6); }
   .week .wbar.skipped { opacity: .45; text-decoration: line-through; background-image: repeating-linear-gradient(45deg, transparent 0 4px, rgba(255,255,255,.45) 4px 6px); }
@@ -303,6 +306,30 @@
   @media (max-width: 760px) { .entry { grid-template-columns: 6px 1fr auto; } .entry .lims { grid-column: 2; } .entry .status { grid-column: 3; grid-row: 1; }
     .entry .acts { grid-column: 2 / -1; justify-content: flex-start; } }
   .slot-pop { grid-column: 1 / -1; padding: 8px 10px; border-radius: 8px; background: var(--hover); }
+  /* The week on a phone: a list above the grid (which scrolls sideways, at a readable width) */
+  .wphone { display: none; }
+  @media (max-width: 640px) {
+    .wphone { display: block; margin-bottom: 14px; }
+    .week-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -4px; padding: 0 4px 6px; }
+    .week-scroll .week { min-width: 680px; }
+    .week-scroll .slot-pop { position: sticky; left: 0; max-width: calc(100vw - 56px); }
+  }
+  .wp-day { padding: 8px 0; border-top: 1px solid var(--divider); }
+  .wp-day:first-child { border-top: 0; }
+  .wp-h { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text2); margin-bottom: 4px; }
+  .wp-day.today .wp-h { color: var(--link); }
+  .wp-item { display: flex; gap: 10px; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--hover); border: 0;
+    border-radius: 10px; padding: 10px 12px; margin: 4px 0; cursor: pointer; align-items: baseline; }
+  .wp-item.on { background: color-mix(in srgb, var(--ok) 14%, var(--card)); box-shadow: inset 3px 0 0 var(--ok); }
+  .wp-item.past { opacity: .55; } .wp-item.off, .wp-line.off { opacity: .5; }
+  .wp-item .wp-t { font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
+  .wp-item .wp-w { color: var(--text2); } .wp-item .wp-w b { color: var(--text); font-weight: 500; }
+  .wp-now { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--err-t); font-size: 12px; font-weight: 500; }
+  .wp-now::before, .wp-now::after { content: ''; height: 2px; background: var(--err); flex: 1; }
+  .wp-now::before { flex: 0 0 12px; }
+  .wp-line { display: block; width: 100%; text-align: left; font: inherit; font-size: 13.5px; color: inherit; background: none; border: 0; padding: 4px 0; cursor: pointer; }
+  .wp-line .wp-t { font-variant-numeric: tabular-nums; color: var(--text2); }
+  .wp-none { color: var(--text2); font-size: 13px; }
   .slot-pop.top { margin-bottom: 4px; }
   .slot-pop .ed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
   .slot-pop .ed .acts { display: flex; gap: 6px; margin-left: auto; }
@@ -326,6 +353,7 @@
   .flow svg { display: block; width: 100%; height: auto; max-width: 460px; margin: 0 auto; }
   .flow .ln { fill: none; stroke-width: 1.5; opacity: .22; }
   .flow .ln.on { opacity: 1; }
+  .flow .idle { opacity: .35; }  /* a circle doing nothing, faded like its lines */
   .flow .node { fill: var(--card); stroke-width: 3; }
   .flow text { fill: var(--text); font-size: 12px; text-anchor: middle; }
   .flow text.lbl { fill: var(--text2); font-size: 12.5px; }
@@ -420,6 +448,28 @@
   .bnr .ring { width: 54px; height: 54px; flex: none; border-radius: 50%; display: grid; place-items: center;
     background: rgba(255,255,255,.18); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
   .bnr .ring svg { width: 26px; height: 26px; }
+  .legend > [hidden], .ctl > [hidden] { display: none !important; }
+  /* What it did and why (the Overview): one line each */
+  .card.act { padding: 0; overflow: hidden; }
+  .card.act > h2 { padding: 16px 16px 8px; margin: 0; gap: 8px; }
+  .act-all { font-size: 12.5px; font-weight: 500; color: var(--link); text-decoration: none; white-space: nowrap; }
+  .act-ev { display: grid; grid-template-columns: 58px 30px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 16px;
+    border-top: 1px solid var(--divider); }
+  .act-ev .tm { font-variant-numeric: tabular-nums; color: var(--text2); font-size: 13px; padding-top: 5px; white-space: nowrap; }
+  .act-ev .ic { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; }
+  .act-ev .ic svg { width: 16px; height: 16px; }
+  .act-ev .ic.ok { background: #43a047; } .act-ev .ic.stop { background: #78909c; } .act-ev .ic.add { background: #1e88e5; }
+  .act-ev .ic.warn { background: #ef8a00; } .act-ev .ic.err { background: #e53935; } .act-ev .ic.other { background: #b0bec5; }
+  .act-ev .h { font-weight: 500; } .act-ev .why { color: var(--text2); font-size: 12.8px; margin-top: 2px; }
+  .act-ev .who { font-size: 12px; color: var(--text2); white-space: nowrap; padding-top: 5px; }
+  @media (max-width: 640px) { .act-ev { grid-template-columns: 50px 28px minmax(0, 1fr); padding: 9px 12px; } .act-ev .who { display: none; } }
+  /* The Overview's ring in the state's colour (the banner may be in the season's): charging green,
+     discharging blue, idle grey, an alarm red */
+  #o-ring.st-chg { background: #43a047; box-shadow: 0 0 0 3px rgba(255,255,255,.55); color: #fff; }
+  #o-ring.st-dis { background: #1e88e5; box-shadow: 0 0 0 3px rgba(255,255,255,.55); color: #fff; }
+  #o-ring.st-idle { background: #78909c; box-shadow: 0 0 0 3px rgba(255,255,255,.45); color: #fff; }
+  #o-ring.st-off { background: rgba(255,255,255,.18); }
+  #o-ring.st-alarm { background: #e53935; box-shadow: 0 0 0 3px rgba(255,255,255,.55); color: #fff; }
   .bnr .k { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
   .bnr .hb { font-size: 28px; font-weight: 500; line-height: 1.15; margin: 2px 0 4px; }
   .bnr .sm { font-size: 12.5px; opacity: .9; line-height: 1.45; }
@@ -467,6 +517,18 @@
   #tab-stats .masonry > .card > .label { font-size: 15px; font-weight: 500; color: var(--text); text-transform: none; letter-spacing: .1px; }
   #tab-stats .masonry > .card > .big { display: none; }
   #tab-stats .masonry > .card > .sub { margin-top: 4px; }
+  .t-steps { display: grid; gap: 12px; margin-top: 12px; }
+  .t-step-h { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+  .t-step-h b { font-weight: 500; } .t-step-h .muted { font-size: 12.5px; text-align: right; }
+  .t-tick { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--divider); display: inline-grid; place-items: center; font-size: 11px; flex: none; }
+  .t-step.done .t-tick { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .t-bar { height: 6px; border-radius: 3px; background: var(--hover); margin-top: 6px; overflow: hidden; }
+  .t-bar i { display: block; height: 100%; background: var(--link); border-radius: 3px; transition: width .4s; }
+  .t-step.done .t-bar i { background: var(--ok); }
+  details.more.how { display: block; margin-top: 10px; }
+  details.more.how > summary, details.more.how[open] > summary { display: inline-block; font-size: 12.5px; color: var(--text2); }
+  details.more.how > summary::before { content: '▸ '; } details.more.how[open] > summary::before { content: '▾ '; }
+  details.more.how > div { display: block; margin-top: 6px; }
   /* Debug: long log lines wrap */
   .logs { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* Default limits: three fields side by side */
@@ -475,6 +537,21 @@
   .deflims .fld .head { font-weight: 500; }
   .deflims .fld .in { display: flex; align-items: center; gap: 6px; }
   .deflims .fld .note { margin: 0; }
+  .deflims .fld.wide { grid-column: span 2; }
+  @media (max-width: 640px) { .deflims .fld.wide { grid-column: auto; } }
+  /* The default limits: one range with a handle at each end (two range inputs on one track) */
+  .dual { position: relative; height: 34px; }
+  .dual-track { position: absolute; left: 10px; right: 10px; top: 14px; height: 6px; border-radius: 3px; background: var(--divider); }
+  .dual-win { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--w-low), var(--w-high)); }
+  .dual input[type=range] { position: absolute; inset: 0; width: 100%; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; height: 34px; }
+  .dual input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 22px; height: 22px; border-radius: 50%;
+    background: var(--card); border: 3px solid var(--w-low); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; }
+  .dual input[type=range]::-moz-range-thumb { pointer-events: auto; width: 16px; height: 16px; border-radius: 50%; background: var(--card);
+    border: 3px solid var(--w-low); box-shadow: 0 1px 3px rgba(0,0,0,.3); cursor: grab; }
+  .dual #o-high-r::-webkit-slider-thumb { border-color: var(--w-high); } .dual #o-high-r::-moz-range-thumb { border-color: var(--w-high); }
+  .dual input[type=range]::-webkit-slider-runnable-track { background: none; } .dual input[type=range]::-moz-range-track { background: none; }
+  .dual-in { justify-content: space-between; flex-wrap: wrap; gap: 8px 16px !important; }
+  .dual-in label { display: inline-flex; align-items: center; gap: 6px; }
 
   /* The basic theme (Settings › Appearance): the banners as plain cards */
   .basic .bnr, .basic .bnr.warn, .basic .bnr.err, .basic .bnr.good, .basic .bnr.charging, .basic .bnr.idle { background: var(--card); color: var(--text);
@@ -566,7 +643,7 @@
     <div class="card" id="o-note" hidden><h2><span class="chip warn">Check</span> Setting up</h2><div class="note" style="margin:0" id="o-note-text"></div></div>
     <div class="bnr" id="o-bnr" data-season-hero>
       <div class="top"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21Z"/></svg>Right now</span><span class="spacer"></span>
-        <span class="ctl"><button class="btn small" id="o-start">Start charger</button><button class="btn small" id="o-stop">Stop charger</button></span></div>
+</div>
       <div class="main">
         <div class="lead">
           <div class="ring" id="o-ring"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21Z"/></svg></div>
@@ -575,6 +652,7 @@
             <div class="hb" id="o-status">—</div>
             <div class="sm" id="o-reason"></div>
             <div class="row" style="margin-top:10px;gap:6px" id="o-chips"></div>
+            <div class="ctl" id="o-ctl" style="margin-top:12px"><button class="btn small" id="o-start">Start charger</button><button class="btn small" id="o-stop">Stop charger</button></div>
           </div>
         </div>
         <div class="side">
@@ -598,6 +676,7 @@
             <div class="sub" id="o-vb-sub"></div>
             <div class="meter" id="o-vb-meter" role="meter" aria-label="Virtual battery charge" aria-valuemin="0" aria-valuemax="100"><div id="o-vb-fill"></div></div>
             <dl class="kv" id="o-energy" style="margin-top:14px"></dl>
+            <details class="more vb-more" style="display:block;margin-top:6px"><summary>Details</summary><dl class="kv" id="o-energy-more" style="margin-top:8px"></dl></details>
             <div class="note" id="o-energy-note"></div>
           </div>
         </div>
@@ -607,7 +686,7 @@
       <h2>Car SoC<span class="spacer"></span><span class="seg" role="group" aria-label="Period" id="sc-hours"><button data-h="1" aria-pressed="false">1h</button><button data-h="3" aria-pressed="false">3h</button><button data-h="6" aria-pressed="false">6h</button><button data-h="12" aria-pressed="false">12h</button><button data-h="24" aria-pressed="true">24h</button><button data-h="48" aria-pressed="false">48h</button></span></h2>
       <div class="chart-box"><button class="btn small zoom-reset" id="sc-reset" hidden title="Back to the period picked">Reset zoom</button>
       <div class="chart socchart" id="o-socchart" role="img" aria-label="The car's SoC over time, with the limits, charge or discharge only, and the starts and stops"></div></div>
-      <div class="legend">
+      <div class="legend" id="o-soc-legend">
         <span><i class="ln-soc"></i>SoC</span><span><i class="ln-lim"></i>Limits</span>
         <span><b class="band" style="background:var(--s-charge);height:4px;opacity:.85"></b>Charge only</span><span><b class="band" style="background:var(--s-dis);height:4px;opacity:.85"></b>Discharge only</span>
         <span><b class="band" style="background:var(--s-charge);opacity:.3"></b>Charging</span><span><b class="band" style="background:var(--s-dis);opacity:.3"></b>Discharging</span><span><b class="band" style="background:repeating-linear-gradient(135deg, var(--text2) 0 2px, transparent 2px 4px);opacity:.5"></b>Unplugged</span><span><b class="band" style="background:var(--err);opacity:.3"></b>Charger alarm</span>
@@ -615,19 +694,15 @@
         <span><svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 1L9 9H1Z" style="fill:none;stroke:var(--text2);stroke-width:1.5"/></svg> Would (watch only)</span><span><svg width="10" height="10" viewBox="0 0 10 10"><path d="M5 0L10 5L5 10L0 5Z" style="fill:var(--warn)"/></svg> Dropped out</span><span><svg width="10" height="10" viewBox="0 0 10 10"><circle cx="5" cy="5" r="3.5" style="fill:none;stroke:var(--text2);stroke-dasharray:2 1.5"/></svg> Started or stopped elsewhere</span><span style="margin-left:auto">Drag or scroll to zoom · double-click to reset</span>
       </div>
     </div>
-    <div class="card">
-      <h2>Recent starts and stops<span class="spacer"></span><span class="chip" id="o-presses"></span></h2>
-      <div class="table-wrap capped" id="o-log-wrap"><table>
-        <thead><tr><th>When</th><th>What and why</th><th class="num">SoC</th></tr></thead>
-        <tbody id="o-log"></tbody>
-      </table></div>
-      <div class="showall" id="o-log-more" hidden><button class="btn small" id="o-log-toggle"></button></div>
+    <div class="card act" id="o-act-card">
+      <h2>What it did and why<span class="spacer"></span><span class="chip" id="o-presses"></span><a href="#schedule" class="act-all" id="o-act-all">All history ›</a></h2>
+      <div id="o-act"><div class="empty" style="padding:12px 16px">Nothing yet</div></div>
     </div>
   </section>
 
   <!-- ============ Schedule: the limits and when they change (src/schedule.py) ============ -->
   <section id="tab-schedule" class="stack" hidden>
-    <div class="bnr" id="sc-bnr">
+    <div class="bnr" id="sc-bnr" data-season-hero>
       <div class="top"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-2 .9-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11zM7 11h5v5H7z"/></svg>Limits now</span></div>
       <div class="main">
         <div class="lead" style="align-items:center">
@@ -656,20 +731,26 @@
       <h2>Default limits</h2>
       <div class="note" style="margin:0">Used whenever the schedule doesn't set a limit. They're helpers in Home Assistant, so a dashboard or automation can change them too.</div>
       <div class="deflims">
-        <div class="fld"><div class="head">Keep at least</div><div class="in"><input type="number" id="o-low" min="20" max="98" step="1" aria-label="Keep at least (%)"> %</div><div class="note" id="o-low-note">Stops discharging here</div></div>
-        <div class="fld"><div class="head">Maximum charge</div><div class="in"><input type="number" id="o-high" min="21" max="99" step="1" aria-label="Maximum charge (%)"> %</div><div class="note" id="o-high-note">Stops charging here</div></div>
+        <div class="fld wide"><div class="head">Keep the car between</div>
+          <div class="dual" id="o-dual"><div class="dual-track"><div class="dual-win" id="o-dual-win"></div></div>
+            <input type="range" id="o-low-r" min="0" max="100" step="1" aria-label="Keep at least (%)">
+            <input type="range" id="o-high-r" min="0" max="100" step="1" aria-label="Maximum charge (%)"></div>
+          <div class="in dual-in"><label>Keep at least <input type="number" id="o-low" min="20" max="98" step="1" aria-label="Keep at least (%)"> %</label>
+            <label>Maximum charge <input type="number" id="o-high" min="21" max="99" step="1" aria-label="Maximum charge (%)"> %</label></div>
+          <div class="note"><span id="o-low-note">It stops discharging at the first</span> and <span id="o-high-note">charging at the second</span>. Drag either end, or type a number.</div></div>
         <div class="fld"><div class="head">Car battery capacity</div><div class="in"><input type="number" id="o-cap" min="1" max="200" step="0.1" aria-label="Car battery capacity (kWh)"> kWh</div><div class="note" id="o-cap-note">Usable kWh, for the virtual battery sensors</div></div>
       </div>
     </div>
     <div class="card">
       <h2>Schedule<span class="spacer"></span><button class="btn small primary" id="w-add">+ Add</button></h2>
       <div class="note" style="margin:0 0 14px">Change the maximum charge and/or keep-at-least for a while, or make it charge only or discharge only, every week or once. Click or drag across a day to add an entry, click one to change it. <details class="more"><summary>More</summary><div>For example, Tue and Thu 23:00–08:00 maximum charge 50%, tomorrow 06:00–10:00 keep at least 95%, or weekdays 16:00–19:00 discharge only. Each day shows the maximum charge's entries on top, charge or discharge only in the middle, and the keep-at-least's below. A limit and a charge or discharge only entry can overlap, e.g. keep at least 50% and charge only at the same time. <b>Charge only</b>: it's only started when there's spare power to charge from, and stopped if it discharges. <b>Discharge only</b>: only started when the house needs power, and stopped if it charges. Either way it stays between the limits. Any limit an entry doesn't set, and any time nothing's on, uses the defaults. Where entries overlap, the one that started last wins.</div></details></div>
-      <div class="week" id="w-grid"></div>
+      <div class="wphone" id="w-phone"></div>
+      <div class="week-scroll"><div class="week" id="w-grid"></div></div>
       <div class="legend" style="margin-top:12px"><span><b class="band" style="background:var(--w-high)"></b>Maximum charge (top)</span><span><b class="band" style="background:var(--w-low)"></b>Keep at least (bottom)</span><span><b class="band" style="background:#7e57c2"></b>Charge or discharge only (middle)</span><span><b class="band" style="background:var(--text2);opacity:.3"></b>Paused</span><span><b class="band" style="background:repeating-linear-gradient(45deg,var(--w-high) 0 3px,transparent 3px 5px);opacity:.6"></b>Skipped this once</span><span><b class="band" style="background:var(--err);width:2px"></b>Now</span><span id="w-defaults"></span></div>
       <h2 style="margin-top:22px">All entries</h2>
       <div class="entries" id="o-sched"></div>
     </div>
-    <div class="card">
+    <div class="card" id="h-card">
       <h2>History<span class="spacer"></span>
         <span class="seg" role="group" aria-label="Show" id="h-filter"><button data-f="all" aria-pressed="true">All</button><button data-f="actions" aria-pressed="false">Starts and stops</button><button data-f="watch" aria-pressed="false">Watch only</button><button data-f="limits" aria-pressed="false">Limits</button><button data-f="problems" aria-pressed="false">Problems</button></span>
       </h2>
@@ -684,9 +765,14 @@
 
   <!-- ============ Statistics: the car's battery (src/stats.py) ============ -->
   <section id="tab-stats" class="stack" hidden>
-    <div class="bnr">
+    <div class="bnr" data-season-hero>
       <div class="top"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>The car's battery</span><span class="spacer"></span><span class="sm" id="t-bnr-since"></span></div>
       <div class="stats" id="t-tiles"></div>
+    </div>
+    <div class="card t-start" id="t-start" hidden>
+      <h2>Still learning your car</h2>
+      <div class="note" style="margin-top:0">The figures fill in as the car charges and discharges. So far:</div>
+      <div class="t-steps" id="t-steps"></div>
     </div>
     <div class="masonry">
       <div class="card">
@@ -694,7 +780,7 @@
         <div class="big" id="t-cap">—</div>
         <div class="sub" id="t-cap-sub"></div>
         <div class="row" style="margin-top:10px;gap:6px"><span class="chip" id="t-size">Battery size: —</span></div>
-        <div class="note">Usable capacity: the kWh at the charger to go from 0 to 100%, from charges and discharges that move the SoC 10% or more, so the car's own charging losses are in it. Battery size: 100% of the battery itself, between that and the kWh you get back out of it (from the round trip, taking the losses as about even each way).</div>
+        <details class="more how"><summary>How it's worked out</summary><div class="note">Usable capacity: the kWh at the charger to go from 0 to 100%, from charges and discharges that move the SoC 10% or more, so the car's own charging losses are in it. Battery size: 100% of the battery itself, between that and the kWh you get back out of it (from the round trip, taking the losses as about even each way).</div></details>
       </div>
       <div class="card">
         <div class="label">Round-trip losses: last 30 days</div>
@@ -702,21 +788,21 @@
         <div class="sub" id="t-loss-sub"></div>
         <div class="chart" id="t-loss-chart" role="img" aria-label="Car conversion loss per day"></div>
         <dl class="kv" id="t-eff" style="margin-top:12px"></dl>
-        <div class="note" id="t-loss-note">From the SoC: the kWh it takes to put 1% into the car against the kWh you get back for 1% out, added up over the latest charges and discharges (short ones too, up to 60% of SoC each way, last 30 days). That's the charger and the car; the inverter's own AC ↔ DC loss is on top (see Is it paying?).</div>
+        <details class="more how" id="t-loss-note"><summary>How it's worked out</summary><div class="note">From the SoC: the kWh it takes to put 1% into the car against the kWh you get back for 1% out, added up over the latest charges and discharges (short ones too, up to 60% of SoC each way, last 30 days). That's the charger and the car; the inverter's own AC ↔ DC loss is on top (see Is it paying?).</div></details>
       </div>
       <div class="card">
         <div class="label">Is it paying? Last 30 days</div>
         <div class="big" id="t-money">—</div>
         <div class="sub" id="t-money-sub"></div>
         <dl class="kv" id="t-money-kv" style="margin-top:12px"></dl>
-        <div class="note">Charging costs the import rate when importing, otherwise the export rate you gave up; discharging is worth the import rate it saves, or the export rate when exporting. Prices from your rate sensors (Settings), the inverter's AC ↔ DC efficiency from Settings › Statistics.</div>
+        <details class="more how"><summary>How it's worked out</summary><div class="note">Charging costs the import rate when importing, otherwise the export rate you gave up; discharging is worth the import rate it saves, or the export rate when exporting. Prices from your rate sensors (Settings), the inverter's AC ↔ DC efficiency from Settings › Statistics.</div></details>
       </div>
       <div class="card">
         <div class="label">Discharge dropouts</div>
         <div class="big" id="t-drop">—</div>
         <div class="sub" id="t-drop-sub"></div>
         <div class="chart" id="t-drop-chart" role="img" aria-label="Discharge dropouts per day"></div>
-        <div class="note">Times the car stopped discharging without being told to (not a stop from here, not unplugging). A sudden rise can mean a change in the car or its software.</div>
+        <details class="more how"><summary>How it's worked out</summary><div class="note">Times the car stopped discharging without being told to (not a stop from here, not unplugging). A sudden rise can mean a change in the car or its software.</div></details>
       </div>
     </div>
     <div class="card">
@@ -731,7 +817,7 @@
 
   <!-- ============ Settings ============ -->
   <section id="tab-settings" class="stack" hidden>
-    <div class="bnr">
+    <div class="bnr" data-season-hero>
       <div class="top" style="margin-bottom:8px"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>Settings</span></div>
       <div class="sm" style="margin-left:26px">The ones you change most first; the Home Assistant entities and the rest under Advanced. Changes are saved as you make them.</div>
     </div>
@@ -751,7 +837,7 @@
         <div class="note" style="margin:0">A theme for each month on the Overview's banner, with a chip in the title bar (some have lights too). Pick the month each one shows in, or Off. <details class="more"><summary>More</summary><div>Saved with the add-on, so every browser shows the same. Two in the same month: the first in the list shows. Nothing moves, so it's light on older devices. With the Basic theme (Appearance) only the chip shows. A banner showing a problem keeps its own colour.</div></details></div>
         <div class="season-grid" id="season-grid"></div>
         <div class="row" style="margin-top:12px"><div class="grow">Preview<div class="note" style="margin:0">Shows one now in this browser, until the page is reloaded</div></div><span class="ctl"><select id="season-try" aria-label="Preview a seasonal theme"></select></span></div>
-        <div class="season-parts"><span class="grow">Extras</span><label><input type="checkbox" id="season-cards"> On the cards</label><label><input type="checkbox" id="season-scene"> A scene at the bottom of the page</label></div>
+        <div class="season-parts"><span class="grow">Extras</span><label><input type="checkbox" id="season-cards"> On the cards</label><label><input type="checkbox" id="season-scene"> A scene at the bottom of the page</label><button type="button" class="btn small" id="season-light" title="Just the banners: no pictures on the cards and no scene">Banner only</button></div>
       </div>
       <div class="card">
         <h2>Timing and levels</h2>
@@ -864,7 +950,7 @@
 
   <!-- ============ Diagnostics › Health ============ -->
   <section id="tab-health" class="stack" hidden>
-    <div class="bnr good" id="h-bnr">
+    <div class="bnr good" id="h-bnr" data-season-hero>
       <div class="top"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Diagnostics</span></div>
       <div class="lead" id="h-bnr-lead"></div>
     </div>
@@ -912,6 +998,7 @@ function drawBannerTint(s) {
   const off = /unplug|starting|no reading/.test(st) || i.plugged_in === false;
   $('o-bnr').className = 'bnr ' + (kind === 'alarm' ? 'err' : kind === 'chg' ? 'charging' : kind === 'idle' && off ? 'idle' : '');
   $('o-ring').innerHTML = RING[kind];
+  $('o-ring').className = 'ring st-' + (kind === 'idle' && off ? 'off' : kind);
 }
 const $ = (id) => document.getElementById(id);
 let state = null;          // latest /api/state
@@ -1124,7 +1211,32 @@ const RULES = {
   dropout: 'Stopped discharging by itself', schedule: 'Schedule', alarm: 'Charger',
   elsewhere_start: 'Started by something else', elsewhere_stop: 'Stopped by something else',
 };
-const kw = (v) => v === null || v === undefined ? '—' : `${num(Math.abs(v), 2)} kW`;
+const kw = (v) => v === null || v === undefined ? '—' : `${num(Math.abs(v), 1)} kW`;
+// One line of What it did and why (the Overview's latest three): its time, an icon in a colour
+// for what it was, what and why
+const ACT_ICONS = {
+  start: 'M8 5v14l11-7z', stop: 'M6 6h12v12H6z', pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
+  warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z', ok: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+  other: 'M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z',
+  limits: 'M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z'};
+function actLine(x) {
+  const a = x.action || '';
+  const [cls, icon, what] = a === 'alarm' ? ['err', 'warn', 'Charger alarm'] : a === 'alarm_cleared' ? ['ok', 'ok', 'Alarm cleared']
+    : a === 'dropout' ? ['warn', 'warn', 'Dropped out'] : a === 'limits' ? ['add', 'limits', 'Limits changed']
+    : a.startsWith('elsewhere_') ? ['other', 'other', a === 'elsewhere_start' ? 'Started elsewhere' : 'Stopped elsewhere']
+    : x.error ? ['err', 'warn', `Couldn't ${a}`]
+    : x.observe_only ? ['other', a === 'start' ? 'start' : 'stop', `Would ${x.paused ? 'pause' : x.resumed ? 'resume' : a}`]
+    : x.paused ? ['add', 'pause', 'Paused'] : x.resumed ? ['ok', 'start', 'Resumed']
+    : a === 'start' ? ['ok', 'start', 'Started'] : ['stop', 'stop', 'Stopped'];
+  const rule = a === 'limits' || a === 'dropout' || a.startsWith('alarm') ? '' : (RULES[x.rule] || x.rule || '');
+  const d = new Date(x.at), today = d.toDateString() === new Date().toDateString();
+  const t = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+  return `<div class="act-ev"><span class="tm">${today ? t : `${d.toLocaleDateString([], {weekday: 'short'})} ${t}`}</span>`
+    + `<span class="ic ${cls}"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${ACT_ICONS[icon]}"/></svg></span>`
+    + `<div><div class="h">${esc(what)}${rule ? ': ' + esc(rule.charAt(0).toLowerCase() + rule.slice(1)) : ''}</div>`
+    + `<div class="why">${esc(x.error || x.reason || '')}</div></div>`
+    + `<span class="who">${x.soc == null ? '' : `Car ${num(x.soc, 0)}%`}</span></div>`;
+}
 function renderState(s) {
   state = s;
   const i = s.inputs || {}, t = s.timers || {}, e = s.energy || {}, r = s.readings || {};
@@ -1137,8 +1249,11 @@ function renderState(s) {
   if (r.mode != null) chips.push(r.mode_entity
     ? `<a href="#" class="chip link ${i.mode_on ? 'ok' : ''}" data-entity="${esc(r.mode_entity)}" title="Change the charging mode (${esc(r.mode_entity)})">Mode: ${esc(r.mode)} <span aria-hidden="true">›</span></a>`
     : `<span class="chip ${i.mode_on ? 'ok' : ''}">Mode: ${esc(r.mode)}</span>`);
-  if (i.running_state) chips.push(`<span class="chip ${i.alarm ? 'err' : i.active ? 'info' : ''}">Charger: ${esc(i.running_state)}</span>`);
+  // (the state's already the headline: only an alarm says what the charger reports)
+  if (i.running_state && i.alarm) chips.push(`<span class="chip err">Charger: ${esc(i.running_state)}</span>`);
   $('o-chips').innerHTML = chips.join('');
+  // Only the button that does something now: Stop while it runs, Start while it doesn't
+  $('o-start').hidden = !!i.active; $('o-stop').hidden = !i.active;
   $('o-note').hidden = !s.setup_note; $('o-note-text').textContent = s.setup_note || '';
 
   // The car
@@ -1153,6 +1268,7 @@ function renderState(s) {
     const base = r['base_' + k] !== undefined ? r['base_' + k] : i[k];
     if (document.activeElement !== $('o-' + k)) $('o-' + k).value = base == null ? '' : base;
   }
+  drawDual();
   const capEnt = r.capacity_entity || '', capEditable = /^(input_number|number)\./.test(capEnt);
   if (document.activeElement !== $('o-cap')) $('o-cap').value = r.capacity_kwh == null ? '' : r.capacity_kwh;
   $('o-cap-note').textContent = capEditable ? `Usable kWh, for the virtual battery sensors (${capEnt})`
@@ -1190,7 +1306,7 @@ function renderState(s) {
   const flowKw = i.active && r.car_kw != null ? Math.abs(r.car_kw) : null;
   let flow = '<span class="muted">Idle</span>', eta = null;
   if (flowKw != null && flowKw > 0.05) {
-    flow = `${i.discharging ? 'Discharging' : 'Charging'} ${num(flowKw, 2)} kW`;
+    flow = `${i.discharging ? 'Discharging' : 'Charging'} ${num(flowKw, 1)} kW`;
     if (inUse) {
       const left = i.discharging ? stored : e.window_kwh - stored;
       if (left > 0.05) eta = `${i.discharging ? 'Empty' : 'Full'} in about ${dur(left / flowKw * 3600)}`;
@@ -1198,9 +1314,12 @@ function renderState(s) {
   } else if (i.active) flow = esc(i.running_state || 'Running');
   $('o-energy').innerHTML = kv([
     ['Now', flow + (eta ? `<div class="sub">${eta}</div>` : '') + (s.paused ? `<div class="sub">Paused ${s.paused_at ? dur((Date.now() - new Date(s.paused_at)) / 1000) + ' ago' : ''}: its power limits are at 0</div>` : !i.active && off != null && i.running_state ? `<div class="sub">Charger ${esc(i.running_state.toLowerCase())}, stopped ${dur(off)} ago</div>` : '')],
-    ['Max rate', rt.car_kw != null && inUse ? `${num(rt.car_kw, 2)} kW <span class="muted">· home battery ${num(rt.house_kw, 2)} · plant ${num(rt.rate_kw, 2)}</span>` : '—'],
-    ['Today', st.today_in_kwh != null ? `${num(st.today_in_kwh, 1)} kWh in · ${num(st.today_out_kwh, 1)} kWh out` : '—'],
     ['Car battery', cap ? `${num(cap, 1)} kWh` + (st.health_pct ? ` <span class="muted">· ${num(st.health_pct, 0)}% health</span>` : '') : '<span class="muted">Not set</span>'],
+  ]);
+  // (the rest is what Predbat sees: folded under Details)
+  $('o-energy-more').innerHTML = kv([
+    ['Max rate', rt.car_kw != null && inUse ? `${num(rt.car_kw, 1)} kW <span class="muted">· home battery ${num(rt.house_kw, 1)} · plant ${num(rt.rate_kw, 1)}</span>` : '—'],
+    ['Today', st.today_in_kwh != null ? `${num(st.today_in_kwh, 1)} kWh in · ${num(st.today_out_kwh, 1)} kWh out` : '—'],
     ['Spare power', i.export_kw == null ? '<span class="muted">Export not set</span>' : !(i.export_kw > 0.005) && !t.export_held_s && !i.charge_signal ? '<span class="muted">None (not exporting)</span>' : `Exporting ${kw(i.export_kw)}` + (t.export_held_s ? ` <span class="muted">· for ${dur(t.export_held_s)}</span>` : '')
       + (i.charge_signal ? ' · <span class="chip ok">charge signal</span>' : '')],
     ['EMS mode', i.ems_mode ? esc(i.ems_mode) + (i.ems_blocked ? ' <span class="chip warn">no charging from export</span>' : '') : '<span class="muted">—</span>'],
@@ -1210,21 +1329,9 @@ function renderState(s) {
   // Log
   $('o-presses').textContent = `${s.presses_today || 0} button press${s.presses_today === 1 ? '' : 'es'} today`;
   const log = s.log || [];
-  $('o-log-more').hidden = log.length <= 6;
-  $('o-log-toggle').textContent = $('o-log-wrap').classList.contains('capped') ? `Show all ${log.length}` : 'Show fewer';
   drawBannerTint(s);
   updateStatus();
-  $('o-log').innerHTML = log.length ? log.map((x) => {
-    const what = x.action === 'alarm' ? '<span class="chip err">Charger alarm</span>'
-      : x.action === 'alarm_cleared' ? '<span class="chip ok">Alarm cleared</span>'
-      : x.action === 'dropout' ? '<span class="chip warn">Dropped out</span>'
-      : x.action.startsWith('elsewhere_') ? `<span class="chip">${x.action === 'elsewhere_start' ? 'Started' : 'Stopped'} elsewhere</span>`
-      : x.error ? `<span class="chip err">Failed to ${esc(x.action)}</span>`
-      : x.observe_only ? `<span class="chip warn">Would ${x.paused ? 'pause' : x.resumed ? 'resume' : esc(x.action)}</span>`
-      : `<span class="chip ${x.action === 'start' ? 'ok' : ''}">${x.paused ? 'Paused' : x.resumed ? 'Resumed' : x.action === 'start' ? 'Started' : 'Stopped'}</span>`;
-    return `<tr><td style="white-space:nowrap">${dateTime(x.at)}</td><td>${what} ${esc(RULES[x.rule] || x.rule)}<div class="sub">${esc(x.error || x.reason)}</div></td>
-      <td class="num">${x.soc == null ? '—' : num(x.soc, 0) + '%'}</td></tr>`;
-  }).join('') : '<tr><td colspan="3" class="empty">Nothing yet</td></tr>';
+  $('o-act').innerHTML = log.length ? log.slice(0, 3).map(actLine).join('') : '<div class="empty" style="padding:12px 16px">Nothing yet: starts, stops and pauses show here, with why</div>';
 }
 // ---------- Power flow diagram (src/flow.py does the sums) ----------
 const ICONS = {
@@ -1256,7 +1363,7 @@ function reversePath(d) {
   const pts = d.match(/-?\d+(\.\d+)?,-?\d+(\.\d+)?/g);
   return d.includes('C') ? `M${pts[3]} C${pts[2]} ${pts[1]} ${pts[0]}` : `M${pts[1]} L${pts[0]}`;
 }
-const kwShort = (v) => v == null ? '—' : Math.abs(v) < 1 ? `${Math.round(Math.abs(v) * 1000)} W` : `${num(Math.abs(v), 1)} kW`;
+const kwShort = (v) => v == null ? '—' : `${num(Math.abs(v), 1)} kW`;  // (kW to one decimal, everywhere)
 // ---- The power flow drawing: the same in the add-on's page and the dashboard card ----
 // Off the house, in a column to its right: the car on the DC charger first, then your devices
 // (a car charger, a heat pump...)
@@ -1332,9 +1439,10 @@ function flowParts(f) {
   }
   // An optional reading above the icon, the flows below it
   // (mainId: the entity the circle opens; topId: the one the reading above the icon opens)
-  const node = (key, colour, label, labelAbove, rows2, top, mainId, topId) => {
+  const node = (key, colour, label, labelAbove, rows2, top, mainId, topId, idle) => {
     const [x, y] = nodesAt[key], rr = 38;
-    let out = `<circle class="node" cx="${x}" cy="${y}" r="${rr}" style="stroke:var(${colour})"/>`;
+    let out = idle ? '<g class="idle">' : '';
+    out += `<circle class="node" cx="${x}" cy="${y}" r="${rr}" style="stroke:var(${colour})"/>`;
     out += `<text class="lbl" x="${x}" y="${labelAbove ? y - rr - 8 : y + rr + 17}">${label}</text>`;
     let iconTop = y - (rows2.length > 1 ? 27 : 17);
     if (top) {
@@ -1346,15 +1454,17 @@ function flowParts(f) {
     rows2.forEach(([text, c, cls], k) => {
       out += `<text x="${x}" y="${iconTop + 33 + k * 13}" class="${cls === true ? 'big' : cls || ''}" ${c ? `style="fill:var(${c})"` : ''}>${text}</text>`;
     });
-    return tap(mainId, out);
+    return tap(mainId, out + (idle ? '</g>' : ''));
   };
   const grid = f.grid_kw, batt = f.battery_kw;
-  let nodes = node('solar', '--f-solar', 'Solar', true, [[kwShort(f.pv_kw), null, true]], null, ents.pv);
-  // ← sent to the grid, → taken from it
+  // (one doing nothing, under 50 W, is faded like its lines)
+  const still = (v) => v == null || Math.abs(v) < 0.05;
+  let nodes = node('solar', '--f-solar', 'Solar', true, [[kwShort(f.pv_kw), null, true]], null, ents.pv, undefined, still(f.pv_kw));
+  // One reading with the way it's going: ← sent to the grid, → taken from it
   // (and its phase A voltage above the icon, when there's a reading)
   nodes += node('grid', '--f-export', 'Grid', false, [
-    [`← ${kwShort(grid != null && grid < 0 ? grid : 0)}`, '--f-export'], [`→ ${kwShort(grid != null && grid > 0 ? grid : 0)}`, '--f-import']],
-    f.grid_v == null ? null : `${num(f.grid_v, 0)} V`, ents.grid, ents.grid_v);
+    still(grid) ? [kwShort(0), null] : grid < 0 ? [`← ${kwShort(grid)}`, '--f-export'] : [`→ ${kwShort(grid)}`, '--f-import']],
+    f.grid_v == null ? null : `${num(f.grid_v, 0)} V`, ents.grid, ents.grid_v, still(grid));
   // With devices off it, the house shows what's left, and the whole below
   const homeLabel = tight && n === 2 ? '' : 'Home';
   nodes += f.home_kw != null
@@ -1362,10 +1472,10 @@ function flowParts(f) {
     : node('home', '--f-home', homeLabel, false, [[kwShort(f.house_kw), null, true]], null, ents.home);
   // A device below the house: its name goes below to the left, clear of the line down
   if (!homeLabel) nodes += '<text class="lbl" x="326" y="226" style="text-anchor:end">Home</text>';
-  // ↓ into the battery, ↑ out of it
+  // One reading with the way it's going: ↓ into the battery, ↑ out of it
   nodes += node('battery', '--f-bout', 'Battery', false, [
-    [`↓ ${kwShort(batt != null && batt > 0 ? batt : 0)}`, '--f-bin'], [`↑ ${kwShort(batt != null && batt < 0 ? batt : 0)}`, '--f-bout']],
-    f.home_soc == null ? null : `${num(f.home_soc, 0)}%`, ents.battery, ents.home_soc);
+    still(batt) ? [kwShort(0), null] : batt > 0 ? [`↓ ${kwShort(batt)}`, '--f-bin'] : [`↑ ${kwShort(batt)}`, '--f-bout']],
+    f.home_soc == null ? null : `${num(f.home_soc, 0)}%`, ents.battery, ents.home_soc, still(batt));
   // Each one like the others: its icon and power in a circle in its colour, its name below. The
   // car shows its SoC above the icon, and ← into the house while discharging, → while charging.
   devs.forEach((d, k) => {
@@ -1373,11 +1483,11 @@ function flowParts(f) {
     const max = zig ? 12 : 16, name = String(d.name || '').length > max ? String(d.name).slice(0, max - 1) + '…' : String(d.name || '');
     const esc2 = (s) => s.replace(/[&<>"]/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
     const soc = d.car && f.car_soc != null, iconTop = soc ? y - 12 : y - 17;
-    nodes += tap(d.car ? ents.car : d.entity, `<circle class="node" cx="${x}" cy="${y}" r="${r}" style="stroke:${c}"/>`
+    nodes += tap(d.car ? ents.car : d.entity, (still(d.kw) ? '<g class="idle">' : '') + `<circle class="node" cx="${x}" cy="${y}" r="${r}" style="stroke:${c}"/>`
       + (soc ? tap(ents.car_soc, `<text x="${x}" y="${y - 15}" class="big">${num(f.car_soc, 0)}%</text>`) : '')
       + `<g transform="translate(${x - 10},${iconTop}) scale(0.84)"><path d="${DEV_ICONS[d.icon] || DEV_ICONS.plug}" style="fill:${c}"/></g>`
-      + `<text x="${x}" y="${iconTop + 33}" class="${d.car ? '' : 'big'}" ${d.car ? `style="fill:${c}"` : ''}>${d.car ? `${car < 0 ? '←' : '→'} ` : ''}${kwShort(d.kw)}</text>`
-      + `<text class="lbl" x="${x}" y="${above['dev' + k] ? y - r - 8 : y + r + 17}">${esc2(name)}</text>`);
+      + `<text x="${x}" y="${iconTop + 33}" class="${d.car ? '' : 'big'}" ${d.car ? `style="fill:${c}"` : ''}>${d.car && !still(d.kw) ? `${car < 0 ? '←' : '→'} ` : ''}${kwShort(d.kw)}</text>`
+      + `<text class="lbl" x="${x}" y="${above['dev' + k] ? y - r - 8 : y + r + 17}">${esc2(name)}</text>` + (still(d.kw) ? '</g>' : ''));
   });
   const vb = tight ? '0 -16 420 362' : zig ? '0 -50 680 470' : '0 -16 568 362';
   return {vb, lines: svg, nodes, sig};
@@ -1500,9 +1610,9 @@ $('h-filter').addEventListener('click', (ev) => {
   $('h-filter').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.f === f));
   drawHistory();
 });
-$('o-log-toggle').addEventListener('click', () => {
-  const w = $('o-log-wrap'); w.classList.toggle('capped');
-  $('o-log-toggle').textContent = w.classList.contains('capped') ? `Show all ${(state && state.log || []).length}` : 'Show fewer';
+$('o-act-all').addEventListener('click', (e) => {
+  e.preventDefault(); showTab('schedule');
+  setTimeout(() => $('h-card').scrollIntoView({block: 'start', behavior: 'smooth'}), 120);
 });
 $('h-more').addEventListener('click', () => { hist.shown += 50; drawHistory(); });
 
@@ -1537,10 +1647,13 @@ function drawWeek() {
   const label = (d) => d === 0 ? 'Today' : `${dateAt(d).toLocaleDateString([], {weekday: 'short'})} ${dateAt(d).getDate()}`;
   const lanes = '<div class="lane hi"></div><div class="lane way"></div><div class="lane lo"></div>' + [3, 6, 9, 12, 15, 18, 21].map((h) => `<div class="g3" style="left:${h / 24 * 100}%"></div>`).join('');
   let html = ed && ed.top ? '<div class="slot-pop top" id="w-pop"></div>' : '';
+  const named = new Set();  // (an entry's name shows the first time it's wide enough, not on every day)
   for (let d = 0; d < 7; d++) {
     let bars = '';
     week.entries.forEach((e, n) => {
       for (const [a, b, occ] of occOn(e, d)) {
+        const showName = !named.has(e.id) && (b - a) / 14.4 > 20;
+        if (showName) named.add(e.id);
         const skipped = e.kind === 'weekly' && (e.skips || []).includes(occ);
         const w = (b - a) / 14.4, left = a / 14.4, picked = ed && ed.id === e.id && (!ed.occ || ed.occ === occ);
         const when = `${label(d)} ${hhmm(a)}–${b >= DAY_MIN ? '24:00' : hhmm(b)}`;
@@ -1551,12 +1664,12 @@ function drawWeek() {
         const handles = skipped ? '' : (own ? '<i class="rh l" data-edge="l" title="Drag to change when it starts"></i>' : '')
           + ((own ? !night || e0 === 0 : night && e0 > 0) ? '<i class="rh r" data-edge="r" title="Drag to change when it ends"></i>' : '');
         // as much of a label as fits: "Max 50% · Cheap night", "50%", or nothing
-        const text = (kind, v) => w > 20 && e.label ? `${kind} ${num(v, 0)}% · ${esc(e.label)}` : w > 9 ? `${kind} ${num(v, 0)}%` : w > 3.5 ? `${num(v, 0)}%` : '';
+        const text = (kind, v) => showName && e.label ? `${kind} ${num(v, 0)}% · ${esc(e.label)}` : w > 9 ? `${kind} ${num(v, 0)}%` : w > 3.5 ? `${num(v, 0)}%` : '';
         if (e.high != null) bars += `<div class="wbar hi ${cls}" data-entry="${n}" data-row="${d}" data-occ="${occ}" style="left:${left}%;width:${w}%" title="${esc(title(`maximum charge ${num(e.high, 0)}%`))}">${text('Max', e.high)}${handles}</div>`;
         if (e.low != null) bars += `<div class="wbar lo ${cls}" data-entry="${n}" data-row="${d}" data-occ="${occ}" style="left:${left}%;width:${w}%" title="${esc(title(`keep at least ${num(e.low, 0)}%`))}">${text('At least', e.low)}${handles}</div>`;
         if (e.only) {
           const what = e.only === 'charge' ? 'Charge only' : 'Discharge only', arrow = e.only === 'charge' ? '⇧' : '⇩';
-          bars += `<div class="wbar way ${cls}" data-entry="${n}" data-row="${d}" data-occ="${occ}" style="left:${left}%;width:${w}%" title="${esc(title(what.toLowerCase()))}">${w > 20 && e.label ? `${arrow} ${what} · ${esc(e.label)}` : w > 9 ? `${arrow} ${what}` : w > 3.5 ? arrow : ''}${handles}</div>`;
+          bars += `<div class="wbar way ${cls}" data-entry="${n}" data-row="${d}" data-occ="${occ}" style="left:${left}%;width:${w}%" title="${esc(title(what.toLowerCase()))}">${showName && e.label ? `${arrow} ${what} · ${esc(e.label)}` : w > 9 ? `${arrow} ${what}` : w > 3.5 ? arrow : ''}${handles}</div>`;
         }
       }
     });
@@ -1569,7 +1682,48 @@ function drawWeek() {
   $('w-grid').innerHTML = html;
   drawDefaultsNote();
   drawEditor();
+  drawPhoneWeek();
 }
+// On a phone: today as a timeline (each entry, the one on now picked out, a line at now), then a
+// line for each of the next 6 days; tap one to change it (the editor opens above the week below)
+function drawPhoneWeek() {
+  const box = $('w-phone'); if (!box) return;
+  const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+  const what = (e) => [e.high != null && e.low != null ? `${num(e.low, 0)}–${num(e.high, 0)}%` : e.high != null ? `max ${num(e.high, 0)}%` : e.low != null ? `at least ${num(e.low, 0)}%` : '',
+    e.only ? (e.only === 'charge' ? 'charge only' : 'discharge only') : ''].filter(Boolean).join(' · ');
+  const occs = (d) => week.entries.flatMap((e) => occOn(e, d).map(([a, b, occ]) => ({e, a, b, occ,
+    skipped: e.kind === 'weekly' && (e.skips || []).includes(occ)}))).sort((x, y) => x.a - y.a);
+  const r = (state && state.readings) || {};
+  const defaults = r.base_high != null ? `the defaults, ${num(r.base_low, 0)}–${num(r.base_high, 0)}%` : 'the defaults';
+  let html = `<div class="wp-day today"><div class="wp-h">Today</div>`;
+  const today = occs(0);
+  let nowDrawn = false;
+  const nowLine = `<div class="wp-now"><span>Now ${hhmm(nowMin)}</span></div>`;
+  for (const o of today) {
+    if (!nowDrawn && o.a > nowMin) { html += nowLine; nowDrawn = true; }
+    const on = o.a <= nowMin && nowMin < o.b && o.e.enabled && !o.skipped, past = o.b <= nowMin;
+    html += `<button type="button" class="wp-item ${on ? 'on' : ''} ${past ? 'past' : ''} ${o.e.enabled && !o.skipped ? '' : 'off'}" data-wp="${o.e.id}" data-row="0" data-occ="${o.occ}">`
+      + `<span class="wp-t">${hhmm(o.a)}–${o.b >= DAY_MIN ? '24:00' : hhmm(o.b)}</span><span class="wp-w"><b>${esc(o.e.label || 'Entry')}</b> ${esc(what(o.e))}`
+      + `${on ? ' <span class="pill ok"><span class="pdot"></span>On now</span>' : o.skipped ? ' <span class="pill none">Skipped</span>' : !o.e.enabled ? ' <span class="pill none">Paused</span>' : ''}</span></button>`;
+  }
+  if (!nowDrawn) html += nowLine;
+  if (!today.length) html += `<div class="wp-none">Nothing scheduled: ${defaults} all day</div>`;
+  html += '</div>';
+  for (let d = 1; d < 7; d++) {
+    const list = occs(d), name = d === 1 ? 'Tomorrow' : dateAt(d).toLocaleDateString([], {weekday: 'short', day: 'numeric'});
+    html += `<div class="wp-day"><div class="wp-h">${name}</div>${list.length ? list.map((o) => `<button type="button" class="wp-line ${o.e.enabled && !o.skipped ? '' : 'off'}" data-wp="${o.e.id}" data-row="${d}" data-occ="${o.occ}">`
+      + `${esc(o.e.label || 'Entry')} <span class="wp-t">${hhmm(o.a)}–${o.b >= DAY_MIN ? '24:00' : hhmm(o.b)}</span> · ${esc(what(o.e))}${o.skipped ? ' (skipped)' : ''}</button>`).join('')
+      : `<span class="wp-none">${defaults}</span>`}</div>`;
+  }
+  box.innerHTML = html;
+}
+$('w-phone').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-wp]'), e = b && week.entries.find((x) => x.id === b.dataset.wp);
+  if (!e) return;
+  openEditor(Number(b.dataset.row), e, undefined, undefined, b.dataset.occ);
+  week.edit.top = true; drawWeek();
+  setTimeout(() => { const p = $('w-pop'); if (p) p.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }, 50);
+});
 const timeOptions = (val) => {
   const list = Array.from({length: 96}, (_, k) => hhmm(k * 15));
   if (val && !list.includes(val)) list.unshift(val);
@@ -1817,6 +1971,26 @@ $('sc-hours').addEventListener('click', (ev) => {
   $('sc-hours').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.h) === h));
   refreshSocChart(true);
 });
+// The chart's key: only what's in it (the SoC always; the rest when the period has one)
+function socLegend(d) {
+  const pts = (d && d.points) || [], evs = (d && d.events) || [];
+  const has = {
+    'Limits': pts.some((p) => p[2] != null || p[3] != null),
+    'Charge only': pts.some((p) => p[5] === 'charge'), 'Discharge only': pts.some((p) => p[5] === 'discharge'),
+    'Charging': pts.some((p) => p[4] === 'charge'), 'Discharging': pts.some((p) => p[4] === 'discharge'),
+    'Unplugged': pts.some((p) => p[4] === 'unplugged'),
+    'Charger alarm': pts.some((p) => p[4] === 'alarm') || evs.some((e) => e.action === 'alarm'),
+    'Started': evs.some((e) => e.action === 'start' && !e.observe_only),
+    'Stopped': evs.some((e) => e.action === 'stop' && !e.observe_only),
+    'Would (watch only)': evs.some((e) => e.observe_only),
+    'Dropped out': evs.some((e) => e.action === 'dropout'),
+    'Started or stopped elsewhere': evs.some((e) => (e.action || '').startsWith('elsewhere_')),
+  };
+  document.querySelectorAll('#o-soc-legend > span').forEach((el) => {
+    const t = el.textContent.trim();
+    if (t in has) el.hidden = !has[t];
+  });
+}
 function drawSocChart() {
   const box = $('o-socchart'), d = socc.data;
   if (!box || !d) return;
@@ -1831,6 +2005,7 @@ function drawSocChart() {
   const [t0, t1] = socc.zoom || [tStart, tNow];
   $('sc-reset').hidden = !socc.zoom;
   socc.geom = {W, l: P.l, pw, t0, t1, tStart, tMin, tNow};  // (for touch: chartTouch below)
+  socLegend(d);
   const X = (t) => P.l + (t - t0) / (t1 - t0) * pw;  // (drawn clipped to the chart)
   const Y = (v) => P.t + (1 - v / 100) * ph;
   let svg = '';
@@ -2085,6 +2260,26 @@ $('o-sched-now').addEventListener('click', async (ev) => {
 });
 $('o-low').addEventListener('change', () => setLimit('low'));
 $('o-high').addEventListener('change', () => setLimit('high'));
+// The range: its two handles move the numbers (each kept inside its own range, low below high);
+// let go, and the number's change saves it
+function drawDual() {
+  const lo = Number($('o-low').value), hi = Number($('o-high').value);
+  if (!isNaN(lo) && $('o-low').value !== '' && document.activeElement !== $('o-low-r')) $('o-low-r').value = lo;
+  if (!isNaN(hi) && $('o-high').value !== '' && document.activeElement !== $('o-high-r')) $('o-high-r').value = hi;
+  const a = Number($('o-low-r').value), b = Number($('o-high-r').value);
+  $('o-dual-win').style.left = `calc(${a}% - ${a / 100 * 20 - 10}px)`;
+  $('o-dual-win').style.width = `calc(${Math.max(0, b - a)}% - ${(b - a) / 100 * 20}px)`;
+}
+for (const [k, r] of [['low', 'o-low-r'], ['high', 'o-high-r']]) {
+  $(r).addEventListener('input', () => {
+    let v = Number($(r).value);
+    const other = Number($(k === 'low' ? 'o-high-r' : 'o-low-r').value);
+    v = k === 'low' ? Math.max(20, Math.min(v, other - 1, 98)) : Math.min(99, Math.max(v, other + 1, 21));
+    $(r).value = v; $('o-' + k).value = v; drawDual();
+  });
+  $(r).addEventListener('change', () => $('o-' + k).dispatchEvent(new Event('change')));
+  $('o-' + k).addEventListener('input', drawDual);
+}
 async function charger(action) {
   if (await post('charger', {action})) toast(action === 'start' ? 'Start pressed' : 'Stop pressed');
   pollState();
@@ -2555,6 +2750,21 @@ async function refreshStats() {
     : '<tr><td colspan="7" class="empty">No sessions yet</td></tr>';
   const now = t.in_session ? ` A ${t.in_session.direction} is in progress (from ${t.in_session.soc_start ?? '?'}%).` : '';
   $('t-since').textContent = (t.recording_since ? `Recording since ${dateTime(t.recording_since)}.` : '') + (t.since ? ` Data from ${t.since}.` : '') + now;
+  // Still learning: how far each figure has got (shown until capacity and the round trip are known)
+  const step = (done, title, have, need, hint) => {
+    const f = Math.max(0, Math.min(1, need ? have / need : 0));
+    return `<div class="t-step ${done ? 'done' : ''}"><div class="t-step-h"><span class="t-tick">${done ? '✓' : ''}</span><b>${title}</b><span class="spacer"></span><span class="muted">${done ? 'done' : esc(hint)}</span></div>`
+      + `<div class="t-bar"><i style="width:${(done ? 1 : f) * 100}%"></i></div></div>`;
+  };
+  const needP = inP.needs_pct || 10;
+  const learning = !t.capacity_kwh || !rt;
+  $('t-start').hidden = !learning;
+  if (learning) $('t-steps').innerHTML = [
+    step(!!t.capacity_kwh, 'Usable capacity', t.estimate_count ? 1 : 0, 1, 'a charge or discharge that moves the SoC 10% or more'),
+    step(!!inP.kwh, 'kWh per 1% in', inP.pct || 0, needP, `${num(inP.pct || 0, 0)} of ${num(needP, 0)}% charged`),
+    step(!!outP.kwh, 'kWh per 1% out', outP.pct || 0, needP, `${num(outP.pct || 0, 0)} of ${num(needP, 0)}% discharged`),
+    step(!!m, 'Is it paying?', m ? 1 : 0, 1, 'pick the rate sensors in Settings'),
+  ].join('');
   // The banner: the headline of each card
   const tile = (label, big, sub) => `<div class="stat"><div class="label">${label}</div><div class="big">${esc(big)}</div><div class="sub" title="${esc(sub)}">${esc(sub)}</div></div>`;
   $('t-tiles').innerHTML = tile('Usable capacity', $('t-cap').textContent, $('t-size').textContent)
@@ -3256,19 +3466,25 @@ pollStatus();
         svg += `<g color="${c}"><rect x="${x - 1.5}" y="7.5" width="3" height="2.6" fill="#555"/><ellipse cx="${x}" cy="14" rx="3" ry="4.8" fill="${c}"/></g>`; }
       header.insertAdjacentHTML('beforeend', `<div class="season-lights">${svg}</svg></div>`);
     }
-    const hero = document.querySelector('[data-season-hero]');
-    if (hero) {
+    // Every tab's banner gets the look; the hat only goes on the first (the overview's ring)
+    const heroes = [...document.querySelectorAll('[data-season-hero]')], lastSize = new Map();
+    heroes.forEach((hero, n) => {
       const title = hero.querySelector('.ttl, .hero-title');
       if (title) title.insertAdjacentHTML('beforeend', `<span class="season-sprig" aria-hidden="true">${s.sprig}</span>`);
       const ring = hero.querySelector('.ring');
-      if (s.hat && ring) {
+      if (s.hat && ring && n === 0) {
         if (getComputedStyle(ring).position === 'static') ring.style.position = 'relative';
         ring.style.overflow = 'visible';
         ring.insertAdjacentHTML('beforeend', '<svg class="season-hat" viewBox="0 0 54 40" aria-hidden="true"><path d="M8 30C14 8 32 0 44 10C40 14 38 22 40 30z" fill="#d9202f"/><rect x="4" y="27" width="40" height="9" rx="4.5" fill="#fff"/><circle cx="46" cy="10" r="5" fill="#fff"/></svg>');
       }
-      let last = '';
-      ro = new ResizeObserver(() => { const k = hero.clientWidth + 'x' + hero.clientHeight; if (k !== last) { last = k; drawFx(hero, s); } });
-      ro.observe(hero);
+    });
+    if (heroes.length) {
+      // (a hidden tab's banner has no size: it's drawn when it's first shown)
+      ro = new ResizeObserver((list) => list.forEach(({target: hero}) => {
+        const k = hero.clientWidth + 'x' + hero.clientHeight;
+        if (hero.clientWidth && k !== lastSize.get(hero)) { lastSize.set(hero, k); drawFx(hero, s); }
+      }));
+      heroes.forEach((hero) => ro.observe(hero));
     }
   }
   window.seasonApply = apply;
@@ -3309,6 +3525,7 @@ pollStatus();
     else if (t.id === 'season-try') { preview = t.value || null; shown = undefined; apply(); drawCard(); }
   });
   document.addEventListener('click', (e) => {
+    if (e.target.id === 'season-light') { cfg = {...cfg, on: true, cards: false, scene: false}; save(); return; }
     if (!e.target.closest('.season-chip')) return;
     if (typeof showTab === 'function') showTab('settings');
     setTimeout(() => { const c = document.getElementById('season-card') || document.getElementById('season-grid'); if (c) { if (c.tagName === 'DETAILS') c.open = true; c.scrollIntoView({block: 'center', behavior: 'smooth'}); } }, 50);

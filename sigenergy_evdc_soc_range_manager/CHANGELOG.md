@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.62.0 — A calmer, clearer page
+
+- **Improvement:** Right now says the status once and colours its ring by it (green charging, blue
+  discharging, grey idle, red for a problem); only Start or Stop is shown, under the status. The
+  "Charger:" chip only shows for an alarm.
+- **Improvement:** the power flow shows grid and battery as one value with an arrow for which way,
+  and fades devices with nothing moving, like the still lines.
+- **Improvement:** the virtual battery's details (max rate, today, spare power, EMS mode) are under
+  **Details**; the SoC chart's key lists only what's drawn.
+- **Improvement:** **What it did and why** on the Overview (the latest 3, each with its reason)
+  replaces Recent starts and stops, with **All history** to the full list.
+- **Improvement:** on a phone the schedule is a list first: today as a timeline, a line for each
+  other day, tap to change. The week grid below scrolls sideways at a readable width.
+- **Improvement:** the week grid is calmer: lighter bars with a coloured edge, and an entry's name
+  shown once a week, not every day.
+- **Improvement:** the default limits are one slider with a handle for each (or type the numbers).
+- **Improvement:** Statistics shows **Still learning your car** with how far each figure has got
+  until they're known; the explanations are folded under **How it's worked out**.
+- **Improvement:** the seasonal look is on every tab's banner, not just the Overview's; **Banner
+  only** in Settings › Seasonal look turns the card pictures and the scene off.
+- **Change:** power is in kW to 1 decimal everywhere, "—" only when it isn't known.
+
 ## 0.61.0 — Tabs along the bottom on a phone
 
 - **Improvement:** on a phone (up to 640 px wide, as in the Home Assistant app) the tabs are in a

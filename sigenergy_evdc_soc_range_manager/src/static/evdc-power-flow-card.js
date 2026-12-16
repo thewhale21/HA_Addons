@@ -46,6 +46,7 @@ const STYLE = `
   svg { display: block; width: 100%; height: auto; max-width: 460px; margin: 0 auto; }
   .ln { fill: none; stroke-width: 1.5; opacity: .22; }
   .ln.on { opacity: 1; }
+  .idle { opacity: .35; }
   .node { fill: var(--card-background-color, var(--ha-card-background, #fff)); stroke-width: 3; }
   text { fill: var(--primary-text-color); font-size: 12px; text-anchor: middle; font-family: var(--paper-font-body1_-_font-family, inherit); }
   text.lbl { fill: var(--secondary-text-color); font-size: 12.5px; }
@@ -138,9 +139,10 @@ function flowParts(f) {
   }
   // An optional reading above the icon, the flows below it
   // (mainId: the entity the circle opens; topId: the one the reading above the icon opens)
-  const node = (key, colour, label, labelAbove, rows2, top, mainId, topId) => {
+  const node = (key, colour, label, labelAbove, rows2, top, mainId, topId, idle) => {
     const [x, y] = nodesAt[key], rr = 38;
-    let out = `<circle class="node" cx="${x}" cy="${y}" r="${rr}" style="stroke:var(${colour})"/>`;
+    let out = idle ? '<g class="idle">' : '';
+    out += `<circle class="node" cx="${x}" cy="${y}" r="${rr}" style="stroke:var(${colour})"/>`;
     out += `<text class="lbl" x="${x}" y="${labelAbove ? y - rr - 8 : y + rr + 17}">${label}</text>`;
     let iconTop = y - (rows2.length > 1 ? 27 : 17);
     if (top) {
@@ -152,15 +154,17 @@ function flowParts(f) {
     rows2.forEach(([text, c, cls], k) => {
       out += `<text x="${x}" y="${iconTop + 33 + k * 13}" class="${cls === true ? 'big' : cls || ''}" ${c ? `style="fill:var(${c})"` : ''}>${text}</text>`;
     });
-    return tap(mainId, out);
+    return tap(mainId, out + (idle ? '</g>' : ''));
   };
   const grid = f.grid_kw, batt = f.battery_kw;
-  let nodes = node('solar', '--f-solar', 'Solar', true, [[kwShort(f.pv_kw), null, true]], null, ents.pv);
-  // ← sent to the grid, → taken from it
+  // (one doing nothing, under 50 W, is faded like its lines)
+  const still = (v) => v == null || Math.abs(v) < 0.05;
+  let nodes = node('solar', '--f-solar', 'Solar', true, [[kwShort(f.pv_kw), null, true]], null, ents.pv, undefined, still(f.pv_kw));
+  // One reading with the way it's going: ← sent to the grid, → taken from it
   // (and its phase A voltage above the icon, when there's a reading)
   nodes += node('grid', '--f-export', 'Grid', false, [
-    [`← ${kwShort(grid != null && grid < 0 ? grid : 0)}`, '--f-export'], [`→ ${kwShort(grid != null && grid > 0 ? grid : 0)}`, '--f-import']],
-    f.grid_v == null ? null : `${num(f.grid_v, 0)} V`, ents.grid, ents.grid_v);
+    still(grid) ? [kwShort(0), null] : grid < 0 ? [`← ${kwShort(grid)}`, '--f-export'] : [`→ ${kwShort(grid)}`, '--f-import']],
+    f.grid_v == null ? null : `${num(f.grid_v, 0)} V`, ents.grid, ents.grid_v, still(grid));
   // With devices off it, the house shows what's left, and the whole below
   const homeLabel = tight && n === 2 ? '' : 'Home';
   nodes += f.home_kw != null
@@ -168,10 +172,10 @@ function flowParts(f) {
     : node('home', '--f-home', homeLabel, false, [[kwShort(f.house_kw), null, true]], null, ents.home);
   // A device below the house: its name goes below to the left, clear of the line down
   if (!homeLabel) nodes += '<text class="lbl" x="326" y="226" style="text-anchor:end">Home</text>';
-  // ↓ into the battery, ↑ out of it
+  // One reading with the way it's going: ↓ into the battery, ↑ out of it
   nodes += node('battery', '--f-bout', 'Battery', false, [
-    [`↓ ${kwShort(batt != null && batt > 0 ? batt : 0)}`, '--f-bin'], [`↑ ${kwShort(batt != null && batt < 0 ? batt : 0)}`, '--f-bout']],
-    f.home_soc == null ? null : `${num(f.home_soc, 0)}%`, ents.battery, ents.home_soc);
+    still(batt) ? [kwShort(0), null] : batt > 0 ? [`↓ ${kwShort(batt)}`, '--f-bin'] : [`↑ ${kwShort(batt)}`, '--f-bout']],
+    f.home_soc == null ? null : `${num(f.home_soc, 0)}%`, ents.battery, ents.home_soc, still(batt));
   // Each one like the others: its icon and power in a circle in its colour, its name below. The
   // car shows its SoC above the icon, and ← into the house while discharging, → while charging.
   devs.forEach((d, k) => {
@@ -179,17 +183,17 @@ function flowParts(f) {
     const max = zig ? 12 : 16, name = String(d.name || '').length > max ? String(d.name).slice(0, max - 1) + '…' : String(d.name || '');
     const esc2 = (s) => s.replace(/[&<>"]/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
     const soc = d.car && f.car_soc != null, iconTop = soc ? y - 12 : y - 17;
-    nodes += tap(d.car ? ents.car : d.entity, `<circle class="node" cx="${x}" cy="${y}" r="${r}" style="stroke:${c}"/>`
+    nodes += tap(d.car ? ents.car : d.entity, (still(d.kw) ? '<g class="idle">' : '') + `<circle class="node" cx="${x}" cy="${y}" r="${r}" style="stroke:${c}"/>`
       + (soc ? tap(ents.car_soc, `<text x="${x}" y="${y - 15}" class="big">${num(f.car_soc, 0)}%</text>`) : '')
       + `<g transform="translate(${x - 10},${iconTop}) scale(0.84)"><path d="${DEV_ICONS[d.icon] || DEV_ICONS.plug}" style="fill:${c}"/></g>`
-      + `<text x="${x}" y="${iconTop + 33}" class="${d.car ? '' : 'big'}" ${d.car ? `style="fill:${c}"` : ''}>${d.car ? `${car < 0 ? '←' : '→'} ` : ''}${kwShort(d.kw)}</text>`
-      + `<text class="lbl" x="${x}" y="${above['dev' + k] ? y - r - 8 : y + r + 17}">${esc2(name)}</text>`);
+      + `<text x="${x}" y="${iconTop + 33}" class="${d.car ? '' : 'big'}" ${d.car ? `style="fill:${c}"` : ''}>${d.car && !still(d.kw) ? `${car < 0 ? '←' : '→'} ` : ''}${kwShort(d.kw)}</text>`
+      + `<text class="lbl" x="${x}" y="${above['dev' + k] ? y - r - 8 : y + r + 17}">${esc2(name)}</text>` + (still(d.kw) ? '</g>' : ''));
   });
   const vb = tight ? '0 -16 420 362' : zig ? '0 -50 680 470' : '0 -16 568 362';
   return {vb, lines: svg, nodes, sig};
 }
 const num = (v, d) => Number(v).toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
-const kwShort = (v) => v == null ? '—' : Math.abs(v) < 1 ? `${Math.round(Math.abs(v) * 1000)} W` : `${num(Math.abs(v), 1)} kW`;
+const kwShort = (v) => v == null ? '—' : `${num(Math.abs(v), 1)} kW`;  // (kW to one decimal, everywhere)
 
 class EvdcPowerFlowCard extends HTMLElement {
   static getStubConfig() { return {entity: 'sensor.sigen_dc_charger_power_flow'}; }

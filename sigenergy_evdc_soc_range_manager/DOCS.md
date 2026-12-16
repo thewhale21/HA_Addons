@@ -124,21 +124,27 @@ The differences:
    anything, so you can compare. Then turn your automation off and Watch
    only off.
 
-The **Overview** opens with **Right now**: what it's doing and why, the
-car's SoC against the limits (set on the Schedule tab) and Start/Stop.
-Below are the power readings it decides from, the virtual battery, the
+The **Overview** opens with **Right now**: what it's doing and why (the ring's
+colour shows it: green charging, blue discharging, grey idle, red for a problem), the
+car's SoC against the limits (set on the Schedule tab) and Start or Stop under it
+(only the one that applies).
+Below are the power flow (a still line or device is faded; grid and
+battery show one value with an arrow for which way), the virtual battery
+(the details of it under **Details**), the
 car's SoC over time (drag across it or scroll over it to zoom in; double-click
 to go back; on a phone, tap for the reading, move a finger across it to go
 back or forward, pinch to zoom, double tap to go back; zoomed, it can go
-anywhere in the last 48 hours, whatever period is picked) and the recent starts and stops (the latest 6;
-**Show all** for the rest). Each tab has a banner like this at the top;
+anywhere in the last 48 hours, whatever period is picked; the key lists only what's drawn) and
+**What it did and why**: the latest 3 things it did, with **All history** for the
+rest on the Schedule tab. Power is shown in kW to 1 decimal, "—" only when unknown. Each tab has a banner like this at the top;
 Settings › **Appearance** switches them to plain cards (**Basic**), and has **Light or dark**: **Auto** (Home Assistant's theme, or the device's when opened on its own, the default), **Light**, **Dark** or **Sunset** (light by day, dark after sunset, from Home Assistant's sun; opened on its own, as Auto), saved in each browser; with Sunset, **Day and night touches** (on): a sun on the banner by day, a moon and stars at night, and the seasonal scene's sky to match.
-Settings › **Seasonal look** (on) gives the Overview's banner a theme for each
+Settings › **Seasonal look** (on) gives every tab's banner a theme for each
 month (New Year, Valentine's Day, Spring, Easter, Bluebells, Midsummer, Summer
 holidays, Shooting stars, Harvest, Halloween, Bonfire Night, Christmas), with
 a chip in the title bar (it opens the setting) and lights under it for some.
 Two extras, each with its own switch: a picture on each card's top edge (at Christmas, a garland of coloured
-lights with a wreath in the middle) and a scene at the bottom of the page. Each one's month
+lights with a wreath in the middle) and a scene at the bottom of the page;
+**Banner only** turns both off. Each one's month
 can be changed, or turned Off; **Preview** shows one now in
 this browser. Saved with the add-on, so every browser shows the same. Static
 pictures, nothing moves. A banner showing an alarm keeps its red; with Basic
@@ -361,7 +367,11 @@ recorder:
 ## Limit schedule
 
 The **Schedule** tab sets the limits. **Limits now** at the top shows the
-limits in force and where they come from. **Default limits** below it are
+limits in force and where they come from. On a phone the schedule is a list
+first: today as a timeline (the entry on now picked out, a line at now), then a
+line for each other day; tap one to change it. The week grid is below it,
+scrolling sideways. **Default limits** below it (a
+slider with a handle for each, or type the numbers) are
 used whenever the schedule doesn't set a limit, and whenever nothing's
 on; they're the limit helpers, so a dashboard or automation can change
 them too. **Car battery capacity** beside them is the car's usable kWh for
@@ -445,7 +455,9 @@ states count is under Settings › Advanced.
 
 ## Statistics
 
-The **Statistics** tab is about the car's battery.
+The **Statistics** tab is about the car's battery. Until the capacity and the
+round trip are known, **Still learning your car** at the top shows how far each
+figure has got. Each card's explanation is under **How it's worked out**.
 
 **Usable capacity.** Each charge or discharge that moves the SoC at least
 10% gives an estimate: the kWh at the charger divided by the SoC moved.
