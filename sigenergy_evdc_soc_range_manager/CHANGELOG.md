@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.6 — Seasonal touches
+
+- **Improvement:** a couple of the seasonal surprises tweaked.
+
 ## 0.63.5 — Phone schedule and a lighter page
 
 - **Change:** on a phone the schedule is just the list (today as a timeline, a line for each other
