@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21 — Seasonal touches
+
+- **Improvement:** a few of the seasonal surprises have been reworked, and they're smoother.
+
 ## 0.1.20 — Seasonal easter eggs
 
 - **Feature:** try clicking the seasonal icon on a banner. And then a few times quickly.
