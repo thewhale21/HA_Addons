@@ -122,6 +122,10 @@ jobs:
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Set up QEMU (lets the amd64 runner build aarch64 images)
+        if: steps.check.outputs.build_arch == 'true' && matrix.arch != 'amd64'
+        uses: docker/setup-qemu-action@v3
+
       - name: Build ${{ matrix.addon }} add-on
         if: steps.check.outputs.build_arch == 'true'
         uses: home-assistant/builder@2026.02.1
