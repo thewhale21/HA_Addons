@@ -280,6 +280,7 @@
   .week .axis { grid-column: 2; position: relative; height: 14px; font-size: 11px; color: var(--text2); }
   .week .axis span { position: absolute; transform: translateX(-50%); }
   .week .axis span:first-child { transform: none; } .week .axis span:last-child { transform: translateX(-100%); }
+  @media (max-width: 640px) { .week .axis span:nth-child(even) { display: none; } }  /* (every 6 hours on a phone: room for each) */
   /* All entries: one row each */
   .entries { display: grid; gap: 8px; }
   .entry { display: grid; grid-template-columns: 6px minmax(0, 1.4fr) 120px minmax(0, 1fr) 250px; gap: 14px; align-items: center;
@@ -306,32 +307,9 @@
   @media (max-width: 760px) { .entry { grid-template-columns: 6px 1fr auto; } .entry .lims { grid-column: 2; } .entry .status { grid-column: 3; grid-row: 1; }
     .entry .acts { grid-column: 2 / -1; justify-content: flex-start; } }
   .slot-pop { grid-column: 1 / -1; padding: 8px 10px; border-radius: 8px; background: var(--hover); }
-  /* The week on a phone: a list above the grid (which scrolls sideways, at a readable width) */
-  .wphone { display: none; }
+  /* (the intro's wording on a touch-size screen: tapping, not dragging) */
   .on-phone { display: none; }
-  @media (max-width: 640px) { .on-phone { display: inline; } }
-  @media (max-width: 640px) {
-    .wphone { display: block; margin-bottom: 14px; }
-    #w-grid > :not(.slot-pop), .wlegend { display: none; }
-    .on-wide { display: none; }
-    #w-grid { display: block; }
-  }
-  .wp-day { padding: 8px 0; border-top: 1px solid var(--divider); }
-  .wp-day:first-child { border-top: 0; }
-  .wp-h { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--text2); margin-bottom: 4px; }
-  .wp-day.today .wp-h { color: var(--link); }
-  .wp-item { display: flex; gap: 10px; width: 100%; text-align: left; font: inherit; color: inherit; background: var(--hover); border: 0;
-    border-radius: 10px; padding: 10px 12px; margin: 4px 0; cursor: pointer; align-items: baseline; }
-  .wp-item.on { background: color-mix(in srgb, var(--ok) 14%, var(--card)); box-shadow: inset 3px 0 0 var(--ok); }
-  .wp-item.past { opacity: .55; } .wp-item.off, .wp-line.off { opacity: .5; }
-  .wp-item .wp-t { font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
-  .wp-item .wp-w { color: var(--text2); } .wp-item .wp-w b { color: var(--text); font-weight: 500; }
-  .wp-now { display: flex; align-items: center; gap: 8px; margin: 4px 0; color: var(--err-t); font-size: 12px; font-weight: 500; }
-  .wp-now::before, .wp-now::after { content: ''; height: 2px; background: var(--err); flex: 1; }
-  .wp-now::before { flex: 0 0 12px; }
-  .wp-line { display: block; width: 100%; text-align: left; font: inherit; font-size: 13.5px; color: inherit; background: none; border: 0; padding: 4px 0; cursor: pointer; }
-  .wp-line .wp-t { font-variant-numeric: tabular-nums; color: var(--text2); }
-  .wp-none { color: var(--text2); font-size: 13px; }
+  @media (max-width: 640px) { .on-phone { display: inline; } .on-wide { display: none; } }
   .slot-pop.top { margin-bottom: 4px; }
   .slot-pop .ed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
   .slot-pop .ed .acts { display: flex; gap: 6px; margin-left: auto; }
@@ -745,10 +723,9 @@
     </div>
     <div class="card">
       <h2>Schedule<span class="spacer"></span><button class="btn small primary" id="w-add">+ Add</button></h2>
-      <div class="note" style="margin:0 0 14px">Change the maximum charge and/or keep-at-least for a while, or make it charge only or discharge only, every week or once. <span class="on-wide">Click or drag across a day to add an entry, click one to change it.</span><span class="on-phone">Tap one to change it, or <b>+ Add</b> for a new one.</span> <details class="more"><summary>More</summary><div>For example, Tue and Thu 23:00–08:00 maximum charge 50%, tomorrow 06:00–10:00 keep at least 95%, or weekdays 16:00–19:00 discharge only. Each day shows the maximum charge's entries on top, charge or discharge only in the middle, and the keep-at-least's below. A limit and a charge or discharge only entry can overlap, e.g. keep at least 50% and charge only at the same time. <b>Charge only</b>: it's only started when there's spare power to charge from, and stopped if it discharges. <b>Discharge only</b>: only started when the house needs power, and stopped if it charges. Either way it stays between the limits. Any limit an entry doesn't set, and any time nothing's on, uses the defaults. Where entries overlap, the one that started last wins.</div></details></div>
-      <div class="wphone" id="w-phone"></div>
+      <div class="note" style="margin:0 0 14px">Change the maximum charge and/or keep-at-least for a while, or make it charge only or discharge only, every week or once. <span class="on-wide">Click or drag across a day to add an entry, click one to change it.</span><span class="on-phone">Tap a day to add an entry (an hour), tap one to change it, or <b>+ Add</b>.</span> <details class="more"><summary>More</summary><div>For example, Tue and Thu 23:00–08:00 maximum charge 50%, tomorrow 06:00–10:00 keep at least 95%, or weekdays 16:00–19:00 discharge only. Each day shows the maximum charge's entries on top, charge or discharge only in the middle, and the keep-at-least's below. A limit and a charge or discharge only entry can overlap, e.g. keep at least 50% and charge only at the same time. <b>Charge only</b>: it's only started when there's spare power to charge from, and stopped if it discharges. <b>Discharge only</b>: only started when the house needs power, and stopped if it charges. Either way it stays between the limits. Any limit an entry doesn't set, and any time nothing's on, uses the defaults. Where entries overlap, the one that started last wins.</div></details></div>
       <div class="week-scroll"><div class="week" id="w-grid"></div></div>
-      <div class="legend wlegend" style="margin-top:12px"><span><b class="band" style="background:var(--w-high)"></b>Maximum charge (top)</span><span><b class="band" style="background:var(--w-low)"></b>Keep at least (bottom)</span><span><b class="band" style="background:#7e57c2"></b>Charge or discharge only (middle)</span><span><b class="band" style="background:var(--text2);opacity:.3"></b>Paused</span><span><b class="band" style="background:repeating-linear-gradient(45deg,var(--w-high) 0 3px,transparent 3px 5px);opacity:.6"></b>Skipped this once</span><span><b class="band" style="background:var(--err);width:2px"></b>Now</span><span id="w-defaults"></span></div>
+      <div class="legend" style="margin-top:12px"><span><b class="band" style="background:var(--w-high)"></b>Maximum charge (top)</span><span><b class="band" style="background:var(--w-low)"></b>Keep at least (bottom)</span><span><b class="band" style="background:#7e57c2"></b>Charge or discharge only (middle)</span><span><b class="band" style="background:var(--text2);opacity:.3"></b>Paused</span><span><b class="band" style="background:repeating-linear-gradient(45deg,var(--w-high) 0 3px,transparent 3px 5px);opacity:.6"></b>Skipped this once</span><span><b class="band" style="background:var(--err);width:2px"></b>Now</span><span id="w-defaults"></span></div>
       <h2 style="margin-top:22px">All entries</h2>
       <div class="entries" id="o-sched"></div>
     </div>
@@ -1694,48 +1671,8 @@ function drawWeek() {
   $('w-grid').innerHTML = html;
   drawDefaultsNote();
   drawEditor();
-  drawPhoneWeek();
 }
-// On a phone: today as a timeline (each entry, the one on now picked out, a line at now), then a
-// line for each of the next 6 days; tap one to change it (the editor opens above the week below)
-function drawPhoneWeek() {
-  const box = $('w-phone'); if (!box) return;
-  const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
-  const what = (e) => [e.high != null && e.low != null ? `${num(e.low, 0)}–${num(e.high, 0)}%` : e.high != null ? `max ${num(e.high, 0)}%` : e.low != null ? `at least ${num(e.low, 0)}%` : '',
-    e.only ? (e.only === 'charge' ? 'charge only' : 'discharge only') : ''].filter(Boolean).join(' · ');
-  const occs = (d) => week.entries.flatMap((e) => occOn(e, d).map(([a, b, occ]) => ({e, a, b, occ,
-    skipped: e.kind === 'weekly' && (e.skips || []).includes(occ)}))).sort((x, y) => x.a - y.a);
-  const r = (state && state.readings) || {};
-  const defaults = r.base_high != null ? `the defaults, ${num(r.base_low, 0)}–${num(r.base_high, 0)}%` : 'the defaults';
-  let html = `<div class="wp-day today"><div class="wp-h">Today</div>`;
-  const today = occs(0);
-  let nowDrawn = false;
-  const nowLine = `<div class="wp-now"><span>Now ${hhmm(nowMin)}</span></div>`;
-  for (const o of today) {
-    if (!nowDrawn && o.a > nowMin) { html += nowLine; nowDrawn = true; }
-    const on = o.a <= nowMin && nowMin < o.b && o.e.enabled && !o.skipped, past = o.b <= nowMin;
-    html += `<button type="button" class="wp-item ${on ? 'on' : ''} ${past ? 'past' : ''} ${o.e.enabled && !o.skipped ? '' : 'off'}" data-wp="${o.e.id}" data-row="0" data-occ="${o.occ}">`
-      + `<span class="wp-t">${hhmm(o.a)}–${o.b >= DAY_MIN ? '24:00' : hhmm(o.b)}</span><span class="wp-w"><b>${esc(o.e.label || 'Entry')}</b> ${esc(what(o.e))}`
-      + `${on ? ' <span class="pill ok"><span class="pdot"></span>On now</span>' : o.skipped ? ' <span class="pill none">Skipped</span>' : !o.e.enabled ? ' <span class="pill none">Paused</span>' : ''}</span></button>`;
-  }
-  if (!nowDrawn) html += nowLine;
-  if (!today.length) html += `<div class="wp-none">Nothing scheduled: ${defaults} all day</div>`;
-  html += '</div>';
-  for (let d = 1; d < 7; d++) {
-    const list = occs(d), name = d === 1 ? 'Tomorrow' : dateAt(d).toLocaleDateString([], {weekday: 'short', day: 'numeric'});
-    html += `<div class="wp-day"><div class="wp-h">${name}</div>${list.length ? list.map((o) => `<button type="button" class="wp-line ${o.e.enabled && !o.skipped ? '' : 'off'}" data-wp="${o.e.id}" data-row="${d}" data-occ="${o.occ}">`
-      + `${esc(o.e.label || 'Entry')} <span class="wp-t">${hhmm(o.a)}–${o.b >= DAY_MIN ? '24:00' : hhmm(o.b)}</span> · ${esc(what(o.e))}${o.skipped ? ' (skipped)' : ''}</button>`).join('')
-      : `<span class="wp-none">${defaults}</span>`}</div>`;
-  }
-  box.innerHTML = html;
-}
-$('w-phone').addEventListener('click', (ev) => {
-  const b = ev.target.closest('[data-wp]'), e = b && week.entries.find((x) => x.id === b.dataset.wp);
-  if (!e) return;
-  openEditor(Number(b.dataset.row), e, undefined, undefined, b.dataset.occ);
-  week.edit.top = true; drawWeek();
-  setTimeout(() => { const p = $('w-pop'); if (p) p.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }, 50);
-});
+
 const timeOptions = (val) => {
   const list = Array.from({length: 96}, (_, k) => hhmm(k * 15));
   if (val && !list.includes(val)) list.unshift(val);

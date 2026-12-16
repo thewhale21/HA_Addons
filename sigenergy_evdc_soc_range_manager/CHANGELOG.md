@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.64.1 — The week grid back on a phone
+
+- **Change:** on a phone the Schedule tab shows the week grid again (as before 0.62.0), and the day
+  by day list is gone. Touching the grid still doesn't start selecting a stretch of time: a tap on
+  a day adds an entry there, a tap on an entry opens it.
+- **Fix:** the grid's times no longer overlap on a phone (every 6 hours there).
+
 ## 0.64.0 — The charger's real charging mode, from mySigen
 
 - **Feature:** with the [mySigen integration](https://github.com/TypQxQ/Sigenergy-Local-Modbus-mySigen)
