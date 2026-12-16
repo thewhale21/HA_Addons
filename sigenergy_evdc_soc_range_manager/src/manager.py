@@ -96,21 +96,24 @@ def _text(st: Optional[dict]) -> Optional[str]:
     return None if value is None or str(value).lower() in UNKNOWN else str(value)
 
 
-# The mySigen integration's DC charging mode (its select shows these labels; its "Current DC charging mode"
-# sensor, the keys): read as the add-on's own names, so the checks, the Overview, the rate sensors and the
-# "<mode> Plugged In" binary sensors work as with the add-on's helper (and keep their entity IDs)
-MYSIGEN_MODES = {
-    "Charge and let the car supply power (V2X)": "V2X", "bidirectional": "V2X",
-    "Charge on solar surplus only": "Solar Surplus", "solar_surplus": "Solar Surplus",
-    "Charge now at full power": "Fast Charging", "fast_charging": "Fast Charging",
-}
+# Settings › Advanced › Charging mode names: the charging mode entity's states read as the add-on's own names,
+# so the checks, the Overview, the rate sensors and the "<mode> Plugged In" binary sensors work as with the
+# add-on's helper (and keep their entity IDs). It starts with the mySigen integration's DC charging mode: its
+# select shows these labels, its "Current DC charging mode" sensor the keys. [[the entity's state, the name], ...]
+MODE_NAMES_DEFAULT = [
+    ["Charge and let the car supply power (V2X)", "V2X"], ["bidirectional", "V2X"],
+    ["Charge on solar surplus only", "Solar Surplus"], ["solar_surplus", "Solar Surplus"],
+    ["Charge now at full power", "Fast Charging"], ["fast_charging", "Fast Charging"],
+]
 
 
-def mode_name(value: Optional[str]) -> Optional[str]:
-    """A charging mode as the add-on names it (mySigen's labels and keys: see MYSIGEN_MODES)."""
+def mode_name(value: Optional[str], names=None) -> Optional[str]:
+    """A charging mode as the add-on names it (`names`: Settings › Advanced › Charging mode names; None: the
+    defaults, MODE_NAMES_DEFAULT). Anything not in it is used as it is."""
     if value is None:
         return None
-    return next((name for label, name in MYSIGEN_MODES.items() if _norm(label) == _norm(value)), value)
+    pairs = MODE_NAMES_DEFAULT if names is None else names
+    return next((name for state, name in pairs if _norm(state) == _norm(value)), value)
 
 
 def _norm(value: str) -> str:
@@ -344,7 +347,8 @@ class Manager:
         self._limits_changed(scheduled, high, low, now)
 
         mode_st = get("v2x_mode")
-        mode = mode_name(_text(mode_st))
+        names = settings.get("mode_names")
+        mode = mode_name(_text(mode_st), names)
         mode_on = None if mode is None else _in(mode, lists["mode_states"])
 
         export = power_kw(get("export_power"))
@@ -387,8 +391,11 @@ class Manager:
             "capacity_kwh": _float(get("capacity")), "capacity_entity": entities.get("capacity") or None, "mode": mode,
             "mode_entity": entities.get("v2x_mode") or None,  # (the Overview's Mode opens it, to change it)
             # Its options (a select's): a "<mode> Plugged In" binary sensor each (src/ha_entities.py)
-            "mode_options": list(dict.fromkeys(mode_name(str(o)) for o in ((mode_st or {}).get("attributes") or {}).get("options") or []
+            "mode_options": list(dict.fromkeys(mode_name(str(o), names) for o in ((mode_st or {}).get("attributes") or {}).get("options") or []
                                                if isinstance(o, str) and o.strip())),
+            # (as the entity has them: Settings › Advanced shows which aren't given a name)
+            "mode_raw": _text(mode_st),
+            "mode_raw_options": [str(o) for o in ((mode_st or {}).get("attributes") or {}).get("options") or [] if isinstance(o, str) and o.strip()],
             "energy_mode": plugged and _in(mode, lists["energy_mode_states"]),
             "fast_mode": plugged and _in(mode, lists["fast_mode_states"]),
             "available_kw": power_kw(get("available_power")),

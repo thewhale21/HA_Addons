@@ -1094,3 +1094,31 @@ def test_the_mysigen_select_manages_the_charger_as_the_helper_did(tmp_path):
     snap = m.snapshot()
     r = snap.get("readings") or snap
     assert r["mode"] == "V2X" and r["mode_options"] == ["Fast Charging", "Solar Surplus", "V2X"]
+
+
+def test_charging_mode_names_are_a_setting(tmp_path):
+    """Settings › Advanced › Charging mode names: what the mode entity's states are read as. A renamed mode, given its
+    old name there, keeps managing the charger and keeps its "<mode> Plugged In" sensors."""
+    from src.app_settings import AppSettings, valid_mode_names
+    from src.manager import MODE_NAMES_DEFAULT, mode_name
+
+    s = AppSettings(str(tmp_path))
+    assert s.data["mode_names"] == MODE_NAMES_DEFAULT
+    renamed = "Bidirectional charging (V2X)"
+    s.update({"mode_names": [[renamed, "V2X"], {"state": "Solar only", "name": "Solar Surplus"}, ["", ""]]})
+    assert s.data["mode_names"] == [[renamed, "V2X"], ["Solar only", "Solar Surplus"]]
+    assert AppSettings(str(tmp_path)).data["mode_names"] == s.data["mode_names"]  # (kept across a restart)
+    assert mode_name(renamed, s.data["mode_names"]) == "V2X"
+    assert mode_name("Charge now at full power", s.data["mode_names"]) == "Charge now at full power"  # (no longer named)
+    assert mode_name("anything", []) == "anything"
+    for bad in ("V2X", [["only a state"]], [["a state", ""]], [[1, "V2X"]]):
+        with pytest.raises(ValueError):
+            valid_mode_names(bad)
+
+    m = Manager(str(tmp_path / "m"))
+    ent = _entities(v2x_mode=MYSIGEN_SELECT)
+    states = {**_states(), MYSIGEN_SELECT: {"state": renamed, "attributes": {"options": ["Fast", renamed]}}}
+    assert _run(m.step(states, ent, s.data, now=1.0)).rule != "not_v2x"
+    r = m.snapshot()["readings"]
+    assert r["mode"] == "V2X" and r["mode_options"] == ["Fast", "V2X"]
+    assert r["mode_raw"] == renamed and r["mode_raw_options"] == ["Fast", renamed]

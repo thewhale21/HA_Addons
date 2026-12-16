@@ -309,6 +309,13 @@
   .slot-pop { grid-column: 1 / -1; padding: 8px 10px; border-radius: 8px; background: var(--hover); }
   /* (the intro's wording on a touch-size screen: tapping, not dragging) */
   .on-phone { display: none; }
+  .mn-h { margin: 18px 0 6px; font-size: 15px; font-weight: 500; }
+  .mn-rows { display: grid; gap: 6px; }
+  .mn-row { display: grid; grid-template-columns: minmax(0, 2fr) auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+  .mn-row input { min-width: 0; font: inherit; font-size: 14px; color: var(--text); background: var(--bg); border: 1px solid var(--divider); border-radius: 8px; padding: 7px 10px; }
+  .mn-row input:focus { outline: 2px solid var(--link); outline-offset: -1px; }
+  .mn-as { color: var(--text2); font-size: 12.5px; white-space: nowrap; }
+  @media (max-width: 640px) { .mn-row { grid-template-columns: minmax(0, 1fr) auto; } .mn-as { display: none; } .mn-row input[data-mn="name"] { grid-column: 1; } .mn-row .mn-del { grid-row: 1 / span 2; grid-column: 2; } }
   @media (max-width: 640px) { .on-phone { display: inline; } .on-wide { display: none; } }
   .slot-pop.top { margin-bottom: 4px; }
   .slot-pop .ed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
@@ -892,6 +899,16 @@
       <h2>Advanced: the charger's states</h2>
       <div class="note" style="margin:0 0 6px">Only change these if your charger or set-up reports different words. Comma separated, any case (an underscore or dash between words counts as a space: "preparing_comm" is "Preparing Comm").</div>
       <div id="s-lists"></div>
+      <h3 class="mn-h">Charging mode names</h3>
+      <div class="note" style="margin:0 0 8px">What your charging mode entity's states are read as. The add-on's names are
+        <b>V2X</b> (it manages the charger), <b>Solar Surplus</b> and <b>Fast Charging</b>: the lists above and the
+        <code>&lt;mode&gt; Plugged In</code> / <code>Charging</code> binary sensors use them (so a renamed mode, given its old name here, keeps its
+        sensors). It starts with the mySigen integration's modes; a state not here is used as it is.</div>
+      <div id="s-mode-opts" class="note" style="margin:0 0 8px"></div>
+      <div id="s-modes" class="mn-rows"></div>
+      <datalist id="s-mode-names"><option value="V2X"></option><option value="Solar Surplus"></option><option value="Fast Charging"></option></datalist>
+      <div class="row" style="margin-top:8px;gap:8px"><button type="button" class="btn small" id="s-mode-add">+ Add</button>
+        <button type="button" class="btn small" id="s-mode-reset" title="The mySigen integration's three modes, as the add-on names them">Back to the defaults</button></div>
     </div>
   </section>
 
@@ -1217,6 +1234,7 @@ function actLine(x) {
     + `<span class="who">${x.soc == null ? '' : `Car ${num(x.soc, 0)}%`}</span></div>`;
 }
 function renderState(s) {
+  if (typeof activeTab !== 'undefined' && activeTab === 'settings') setTimeout(drawModeOptions);  // (the mode's options, live)
   state = s;
   const i = s.inputs || {}, t = s.timers || {}, e = s.energy || {}, r = s.readings || {};
   $('o-status').textContent = s.status || '—';
@@ -2544,6 +2562,7 @@ async function refreshAppSettings() {
     <span class="field"><input type="number" data-setting="${key}" step="any" min="0" value="${esc(appSettings[key])}" aria-label="${esc(label)}"><span class="unit">${unit}</span></span></div>`).join('');
   $('s-lists').innerHTML = LISTS.map(([key, label, note]) => `<div class="row"><div class="grow">${esc(label)}<div class="note" style="margin:0">${esc(note)}</div></div></div>
     <div class="row" style="margin-top:6px"><input type="text" data-setting="${key}" value="${esc((appSettings[key] || []).join(', '))}" aria-label="${esc(label)}"></div>`).join('');
+  drawModeNames();
   $('s-observe').checked = !!appSettings.observe_only;
   $('s-pause').checked = !!appSettings.pause_with_limits;
   if (document.activeElement !== $('s-dropout')) $('s-dropout').value = appSettings.dropout_alert ?? 0;
@@ -2555,6 +2574,44 @@ async function refreshAppSettings() {
       .catch(() => { refreshAppSettings.services = false; });
   }
 }
+// Settings › Advanced › Charging mode names: a row each (the state, what it's read as), saved as a whole
+const MODE_NAMES_DEFAULT = [['Charge and let the car supply power (V2X)', 'V2X'], ['bidirectional', 'V2X'], ['Charge on solar surplus only', 'Solar Surplus'],
+  ['solar_surplus', 'Solar Surplus'], ['Charge now at full power', 'Fast Charging'], ['fast_charging', 'Fast Charging']];
+const modeRow = ([st, nm]) => `<div class="mn-row"><input type="text" data-mn="state" value="${esc(st)}" placeholder="The mode entity's state" aria-label="State">
+  <span class="mn-as">read as</span><input type="text" data-mn="name" list="s-mode-names" value="${esc(nm)}" placeholder="V2X" aria-label="Read as">
+  <button type="button" class="btn small mn-del" title="Remove">✕</button></div>`;
+function drawModeNames(force) {
+  const box = $('s-modes'); if (!box || !appSettings) return;
+  if (!force && box.contains(document.activeElement)) return;  // (not while you're typing in it)
+  box.innerHTML = (appSettings.mode_names || []).map(modeRow).join('') || '<div class="note" style="margin:0">None: the states are used as they are.</div>';
+  drawModeOptions();
+}
+// The charging mode entity's options now, and what each is read as (one not named stands out)
+function drawModeOptions() {
+  const r = (state && state.readings) || {}, opts = r.mode_raw_options || [], el = $('s-mode-opts'); if (!el) return;
+  const norm = (v) => String(v).toLowerCase().replace(/[\s_-]+/g, ' ').trim();
+  const named = new Map((appSettings && appSettings.mode_names || []).map(([a, b]) => [norm(a), b]));
+  el.innerHTML = opts.length ? 'Your charging mode\'s options: ' + opts.map((o) => named.has(norm(o))
+    ? `<span class="chip">${esc(o)} → ${esc(named.get(norm(o)))}</span>` : `<span class="chip warn" title="Not named here: read as it is">${esc(o)}</span>`).join(' ')
+    : (r.mode_raw ? `Your charging mode is now: <span class="chip">${esc(r.mode_raw)}</span>` : '');
+}
+function saveModeNames(msg) {
+  const rows = [...$('s-modes').querySelectorAll('.mn-row')].map((row) => [row.querySelector('[data-mn="state"]').value.trim(), row.querySelector('[data-mn="name"]').value.trim()])
+    .filter(([a, b]) => a || b);
+  if (rows.some(([a, b]) => !a || !b)) return;  // (half filled in: saved once it has both)
+  saveSetting({mode_names: rows}, msg || 'Charging mode names saved');
+}
+$('s-modes').addEventListener('change', (ev) => { if (ev.target.dataset.mn) saveModeNames(); });
+$('s-modes').addEventListener('click', (ev) => {
+  const del = ev.target.closest('.mn-del'); if (!del) return;
+  del.closest('.mn-row').remove(); saveModeNames('Charging mode name removed');
+});
+$('s-mode-add').addEventListener('click', () => {
+  const box = $('s-modes'); if (!box.querySelector('.mn-row')) box.innerHTML = '';
+  box.insertAdjacentHTML('beforeend', modeRow(['', '']));
+  box.lastElementChild.querySelector('input').focus();
+});
+$('s-mode-reset').addEventListener('click', () => saveSetting({mode_names: MODE_NAMES_DEFAULT}, 'Charging mode names: the defaults'));
 async function saveSetting(patch, msg) {
   try {
     appSettings = await api('settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(patch)});

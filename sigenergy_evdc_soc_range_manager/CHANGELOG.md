@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.65.0 — Charging mode names
+
+- **Feature:** Settings › Advanced › **Charging mode names**: what your charging mode entity's states
+  are read as (V2X, Solar Surplus or Fast Charging), a row each, with + Add, ✕ and **Back to the
+  defaults** (the mySigen integration's three modes). Your charging mode's options are shown above
+  them, one with no name in amber, so if mySigen renames a mode you can give it its old name there:
+  the charger's managed and its "<mode> Plugged In" / "<mode> Charging" sensors keep their entity
+  IDs, without an update.
+
 ## 0.64.1 — The week grid back on a phone
 
 - **Change:** on a phone the Schedule tab shows the week grid again (as before 0.62.0), and the day

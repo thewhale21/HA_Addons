@@ -12,7 +12,7 @@ from typing import Callable, Optional
 logger = logging.getLogger(__name__)
 
 from src.controller import TUNING_DEFAULTS
-from src.manager import LIST_DEFAULTS
+from src.manager import LIST_DEFAULTS, MODE_NAMES_DEFAULT
 from src.rates import RATE_DEFAULTS
 from src.stats import STATS_DEFAULTS
 
@@ -88,7 +88,35 @@ DEFAULTS = {
     "notify_level": "info",
     "dropout_alert": 0,  # ...and when the car stops discharging by itself this many times in a day (0: never)
     **{k: list(v) for k, v in LIST_DEFAULTS.items()},
+    "mode_names": [list(p) for p in MODE_NAMES_DEFAULT],  # Settings › Advanced › Charging mode names
 }
+
+
+def valid_mode_names(value) -> list:
+    """Settings › Advanced › Charging mode names: [[the charging mode entity's state, the add-on's name for
+    it], ...] (or [{"state", "name"}, ...]); empty rows dropped, the first of a state kept. Raises ValueError."""
+    if not isinstance(value, list):
+        raise ValueError("mode_names must be a list of [state, name] pairs")
+    out, seen = [], set()
+    for row in value:
+        if isinstance(row, dict):
+            row = [row.get("state"), row.get("name")]
+        if not isinstance(row, (list, tuple)) or len(row) != 2 or not all(isinstance(v, str) for v in row):
+            raise ValueError("mode_names must be a list of [state, name] pairs")
+        state, name = row[0].strip(), row[1].strip()
+        if not state and not name:
+            continue
+        if not state or not name:
+            raise ValueError("Each charging mode name needs both the state and the name it's read as")
+        if len(state) > 120 or len(name) > 40:
+            raise ValueError("A charging mode state can be up to 120 characters, its name up to 40")
+        if state.lower() in seen:
+            continue
+        seen.add(state.lower())
+        out.append([state, name])
+    if len(out) > 30:
+        raise ValueError("Up to 30 charging mode names")
+    return out
 
 
 class AppSettings:
@@ -158,6 +186,8 @@ class AppSettings:
                 if not value:
                     raise ValueError(f"{key} needs at least one state")
                 out[key] = value
+        if "mode_names" in body:
+            out["mode_names"] = valid_mode_names(body["mode_names"])
         if "seasons" in body:
             out["seasons"] = valid_seasons(body["seasons"])
         return out

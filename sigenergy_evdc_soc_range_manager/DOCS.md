@@ -110,7 +110,12 @@ The differences:
    Its modes are read as the add-on's own: *Charge and let the car supply power
    (V2X)* as V2X, *Charge on solar surplus only* as Solar Surplus and *Charge
    now at full power* as Fast Charging, so the `<mode>` binary sensors below
-   keep their names. The add-on's old helper isn't used then, and can be
+   keep their names. These are in **Settings › Advanced › Charging mode names**:
+   a row for each state of the charging mode entity and the name it's read as
+   (V2X, Solar Surplus or Fast Charging). If mySigen renames a mode, it shows
+   there in amber (not named: read as it is); add a row for it with the name it
+   had, and the charger is managed and its sensors kept as before. **Back to the
+   defaults** puts mySigen's three back. The add-on's old helper isn't used then, and can be
    deleted. **Mode** on the Overview opens the mySigen select, to change the
    charger's real mode.
 
