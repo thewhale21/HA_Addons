@@ -15,14 +15,19 @@ settings and diagnostics, so a new add-on only needs its own work adding.
    touches: a sun or moon on the banner): one
    self-contained block (`// ---------- light or dark`) at the end of
    `src/static/index.html`, plus a line at the top of `<head>`.
-   Settings › **Seasonal look** (on) gives the Overview's banner a theme for
+   Settings › **Seasonal look** (on) gives every tab's banner a theme for
    each month (New Year to Christmas), with a chip in the title bar: each
    one's month can be changed or turned off, and two extras (a picture on
    each card, a scene at the bottom of the page) each have a switch. It's one self-contained block
    at the end of `src/static/index.html` (`SEASONS`), with
    `SEASON_DEFAULTS` in `src/app_settings.py`; it decorates the element
-   marked `data-season-hero`, and adds `data-season` and `--season-slot`
-   to the page for anything else you want to colour.
+   marked `data-season-hero` (every tab's banner; the hat only on the first), and adds
+   `data-season` and `--season-slot` to the page for anything else you want to colour.
+   Clicking the seasonal icon on a banner plays an easter egg for that theme (fireworks, hearts,
+   petals, an egg hatching, a bee, a butterfly, a wave and crab, shooting stars, falling apples, a
+   ghost and bat, rockets and Catherine wheels, Santa's sleigh); 5 quick clicks play a bigger one,
+   and with reduced motion the icon just nods. That's the `EGG` part of the block, one `PLAY`
+   function per theme; keep the literal 360 out of the page if an add-on's tests look for it.
 3. **Settings** has the example entity picker: type to search Home
    Assistant's entities, pick one, and its reading appears on the Overview
    and updates live.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.20 — Seasonal easter eggs
+
+- **Feature:** try clicking the seasonal icon on a banner. And then a few times quickly.
+- **Improvement:** the seasonal look is on every tab's banner, not just the Overview's (the hat
+  stays on the Overview's ring).
+- **Fix:** the picture on a card's top edge no longer covers what's at the right of its heading.
+
 ## 0.1.19 — Tabs along the bottom on a phone
 
 - **Improvement:** on a phone (up to 640 px wide, as in the Home Assistant app) the tabs are in a
