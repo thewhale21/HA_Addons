@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.63.2 — Seasonal touches
+
+- **Improvement:** a few of the seasonal surprises have been reworked, and they're smoother.
+
 ## 0.63.1 — Keeping the surprise
 
 - **Docs:** the 0.63.0 changelog entry no longer says what happens.
