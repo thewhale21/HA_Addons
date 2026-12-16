@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.142.0 — Seasonal easter eggs
+
+- **Feature:** click the seasonal icon on a banner for a little animation over the page: New Year
+  fireworks, Valentine's hearts floating up, Spring petals blowing away (and the flower growing
+  back), an Easter egg hatching a chick, a Bluebells bee flying a figure of eight and landing on the
+  icon, a Midsummer butterfly, a Summer holidays wave and crab, shooting stars, Harvest apples and
+  leaves bouncing down, a Halloween ghost and bat, Bonfire Night rockets and Catherine wheels, and
+  Santa's sleigh dropping a present on the banner. Click it 5 times quickly for a bigger version (a
+  fireworks show, a swarm of bees, a gull that takes the icon and brings it back…). With reduced
+  motion on the device, the icon just nods.
+- **Fix:** with the Summer holidays look (and the other card pictures), the picture on a card's top
+  edge no longer covers what's at the right of its heading, e.g. **All activity ›**.
+- **Change:** Settings › Seasonal look's **Banner only** button is gone: it was the same as unticking
+  the extras.
+
 ## 2.141.1 — No empty Car SoC tile
 
 - **Improvement:** the Overview's banner leaves out the Car SoC tile when no SoC is set, and the

@@ -1409,12 +1409,19 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   plugged-in stretches in its colours. Three extras, each with its own
   switch: a picture on each card's top edge (at Christmas, a garland of
   coloured lights with a wreath in the middle), one
-  by Now on the Overview timeline, and a scene at the bottom of the page;
-  **Banner only** turns all three off. On a phone the chip is just its icon.
+  by Now on the Overview timeline, and a scene at the bottom of the page.
+  On a phone the chip is just its icon.
   Each one's month can be changed, or
   turned Off; two in one month: the first in the list shows. Saved with the
   add-on (`seasons` in `/api/settings`), so every browser shows the same;
-  **Preview** shows one now in this browser. Static pictures, no animation.
+  **Preview** shows one now in this browser. Static pictures, no animation,
+  except the **easter eggs**: click the seasonal icon on a banner, and click it 5 times quickly
+  for a bigger one. New Year fireworks, Valentine's hearts floating up, Spring petals blowing
+  away, an Easter egg hatching, a Bluebells bee flying a figure of eight, a Midsummer butterfly,
+  a Summer holidays wave and crab (and a gull that takes the icon), shooting stars, Harvest
+  apples and leaves falling, a Halloween ghost and bat, Bonfire Night rockets and Catherine
+  wheels, and Santa's sleigh dropping a present. With reduced motion on the device, the icon
+  just nods.
   A banner showing a problem keeps its colour; with Basic only the chip
   shows; controls for **Plugged In
   (virtual)** (what your supplier sees: the add-on's charger cable, not your
