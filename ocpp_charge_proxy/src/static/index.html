@@ -6749,7 +6749,7 @@ document.addEventListener('keydown', (e) => {
     function tree(W, H) {
       const ms = 6400, k = Math.min(1.25, H * .72 / 340, W * .8 / 260), tw = 260 * k, th = 340 * k, cx = W / 2, top = H - th;
       const T = sprite(P.tree, tw, th, [{x: cx, y: H, sy: 0, o: 1}, {x: cx, y: H - th * .55, sy: 1.1, t: .12}, {x: cx, y: H - th * .48, sy: .96, t: .16}, {x: cx, y: H - th / 2, t: .19},
-        {x: cx, y: H - th / 2, t: .86}, {x: cx, y: H - th * .45, sy: .9, sx: 1.03, t: .9}, {x: cx, y: H, sy: 0, sx: .8, o: .6}], ms);
+        {x: cx, y: H - th / 2, t: .715}, {x: cx, y: H - th / 2, s: 1.03, o: 0, t: .74}, {x: cx, y: H - th / 2, o: 0}], ms);
       // tiers spring out from the bottom up; baubles light one by one; the garland shimmers
       T.querySelectorAll('.tier').forEach((g, i, all) => g.animate([{transform: 'scale(0)'}, {transform: 'scale(0)', offset: .04 + (all.length - 1 - i) * .03},
         {transform: 'scale(1.15)', offset: .1 + (all.length - 1 - i) * .03}, {transform: 'scale(.97)', offset: .13 + (all.length - 1 - i) * .03}, {transform: 'scale(1)', offset: .16 + (all.length - 1 - i) * .03}, {transform: 'scale(1)'}],
@@ -6953,7 +6953,7 @@ document.addEventListener('keydown', (e) => {
         nod(icon);
         if (big) { tree(W, H); return; }
         // the sleigh across the screen (the reindeer lead; the sleigh follows on the same path, bobbing out of step)
-        const ms = 4000, x0 = -160, x1 = W + 200, hy = Math.max(90, Math.min(H * .3, oy + 120));
+        const ms = 4000, x0 = -160, x1 = W + 200, hy = rnd(Math.max(90, H * .14), Math.max(140, H * .62));
         const path = (t) => { t = clamp(t, 0, 1); return {x: lerp(x0, x1, t), y: hy - Math.sin(t * Math.PI) * 50}; };
         const lag = 88 / (x1 - x0), bob = (u, ph) => Math.sin(u * 34 + ph) * 3;
         fly(P.reindeer, 80, 54, (u) => { const p = path(u); return {x: p.x, y: p.y + bob(u, 0)}; }, ms, {face: 'tangent', fadeIn: .02, fadeOut: .03});

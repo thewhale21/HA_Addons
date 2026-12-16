@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.142.5 — Seasonal touches
+
+- **Improvement:** a couple of the seasonal surprises tweaked.
+
 ## 2.142.4 — Tidier and lighter
 
 - **Improvement:** the page asks the add-on (and Home Assistant) for less. What it did and why now
