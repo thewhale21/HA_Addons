@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.142.6 — Seasonal touches
+
+- **Improvement:** one of the seasonal surprises grows more naturally, and only one of the big
+  versions plays at a time.
+
 ## 2.142.5 — Seasonal touches
 
 - **Improvement:** a couple of the seasonal surprises tweaked.
