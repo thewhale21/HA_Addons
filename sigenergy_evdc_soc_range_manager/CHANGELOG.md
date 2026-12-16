@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.63.7 — Seasonal touches
+
+- **Improvement:** one of the seasonal surprises grows more naturally, and only one of the big
+  versions plays at a time.
+
 ## 0.63.6 — Seasonal touches
 
 - **Improvement:** a couple of the seasonal surprises tweaked.
