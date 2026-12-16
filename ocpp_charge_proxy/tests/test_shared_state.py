@@ -36,6 +36,21 @@ def test_to_dict_includes_all_fields():
         "current_amps_effective", "current_amps_provider_limit",
         "last_heartbeat",
         "schedule_enabled", "schedule_next", "replug", "scheduled", "slot_now", "unplug_pending", "plug_pending", "plan_check",
-        "start_delay_s", "ramp_up_s", "next_slots",
+        "start_delay_s", "ramp_up_s", "next_slots", "read_only",
     }
     assert set(d.keys()) == expected_keys
+
+
+def test_read_only_is_in_the_live_state(tmp_path):
+    """Settings › Read only goes into the live state, so every tab's banner shows it without asking."""
+    import asyncio
+    from src.ha_link import HaLink
+    async def nothing(*a, **k):
+        return None
+    state = SharedState()
+    link = HaLink(str(tmp_path), state, lambda kw: None, nothing, nothing, token="")
+    assert state.read_only is False
+    asyncio.run(link.update_settings({**link.settings, "read_only": True}))
+    assert state.read_only is True and state.to_dict()["read_only"] is True
+    asyncio.run(link.update_settings({**link.settings, "read_only": False}))
+    assert state.read_only is False

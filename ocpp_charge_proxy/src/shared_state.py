@@ -57,6 +57,8 @@ class SharedState:
     plan_check: Optional[dict] = None
     # The schedule's next slots, for Predbat's rate overrides: [{date, start, end}]
     next_slots: list = field(default_factory=list)
+    # Settings › Read only is on (for the page's banner, on every tab)
+    read_only: bool = False
 
     def to_dict(self) -> dict:
         return asdict(self)

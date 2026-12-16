@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.142.4 — Tidier and lighter
+
+- **Improvement:** the page asks the add-on (and Home Assistant) for less. What it did and why now
+  fetches only what's new every 15 seconds (all of it every 5 minutes) instead of the last two
+  weeks each time; the Read only banner comes with the live state instead of a settings read every
+  10 seconds; and the Sessions tab's energy for the week is read every 5 minutes, not every 10
+  seconds (each read was 14 days of Home Assistant history and statistics).
+- **Improvement:** the seasonal surprises take their time a little more.
+- **Change:** code no longer used taken out.
+
 ## 2.142.3 — Smoother seasonal surprises
 
 - **Improvement:** the seasonal surprises move more smoothly and naturally, the icon reacts when you

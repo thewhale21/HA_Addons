@@ -100,7 +100,6 @@
   section[hidden] { display: none; }
   .ov-stats > .stat[hidden] { display: none; }
   .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-  .grid.tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .card {
     background: var(--card); border-radius: var(--radius); padding: 16px;
     box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 0 0 1px var(--divider);
@@ -817,8 +816,8 @@
         <div class="un-axis" id="o-next-axis"></div>
         <div class="un-steps below" id="o-next-below"></div>
       </div></div>
-      <div class="un-sup" id="sc-card">
-        <div class="un-sup-h"><span class="label"><span class="supn" data-f="Your supplier">Your supplier</span>'s plan</span><span class="muted" id="sc-provider" hidden></span></div>
+      <div class="un-sup">
+        <div class="un-sup-h"><span class="label"><span class="supn" data-f="Your supplier">Your supplier</span>'s plan</span></div>
         <div id="sc-body"><div class="empty">Looking for <span class="supn" data-f="your supplier">your supplier</span>'s integration…</div></div>
         <div id="sc-check"></div>
         <details class="more sc-from"><summary>Where it's from</summary><div id="sc-src"></div></details>
@@ -1972,6 +1971,7 @@ function drawNext() {
 
 // ---------- Overview ----------
 function renderState(s) {
+  if (typeof s.read_only === 'boolean') showReadOnly(s.read_only);  // (the banner, from the live state)
   state = s;
   // Plugged in, no session (the OCPP state stays Preparing): your supplier's slot is
   // running now ("Waiting for supplier": it should be charging) or planned for later ("Scheduled")
@@ -2574,7 +2574,6 @@ function capUseHtml() {
 }
 function drawSmart() {
   const d = smart.data; if (!d) return;
-  $('sc-provider').textContent = d.found ? d.provider : '';
   document.querySelector('.sc-from').hidden = !d.found;
   if (!d.found) {
     $('sc-src').innerHTML = '';
@@ -2823,8 +2822,11 @@ async function refreshSessions() {
   const total = h.reduce((a, s) => a + (s.energy_kwh || 0), 0);
   let week = h.filter((s) => Date.now() - new Date(s.start) < 7 * 86400e3).reduce((a, s) => a + (s.energy_kwh || 0), 0);
   try {
-    const daily = (await api('energy/daily?days=14')).days;
-    week = daily.slice(-7).reduce((a, d) => a + d.kwh, 0);
+    // (14 days of Home Assistant's history and statistics: asked for at most every 5 minutes, not every refresh)
+    if (!refreshSessions.daily || Date.now() - refreshSessions.dailyAt > 300000) {
+      refreshSessions.daily = (await api('energy/daily?days=14')).days; refreshSessions.dailyAt = Date.now();
+    }
+    week = refreshSessions.daily.slice(-7).reduce((a, d) => a + d.kwh, 0);
   } catch (e) { /* (older add-on: fall back to the kept sessions) */ }
   const avg = h.length ? total / h.length : null;
   $('s-totals').innerHTML = [
@@ -2845,7 +2847,7 @@ let sessSaving = null, sessSavingPast = null;
 function drawSessionTimeline(sd) {
   const el = $('s-tl'); if (!el) return;
   const day0 = new Date(); day0.setHours(0, 0, 0, 0);
-  const DAY = 86400000, now = Date.now();
+  const now = Date.now();
   const saving = (auto.data && auto.data.schedule.saving_sessions) || sessSaving;
   if (!saving && !drawSessionTimeline.asked) {  // (the Automations tab not opened yet)
     drawSessionTimeline.asked = true;
@@ -3564,16 +3566,6 @@ document.querySelectorAll('#as-body details.sec').forEach((d) => {
   d.open = open;
   d.addEventListener('toggle', () => { try { localStorage.setItem('ocpp-charge-proxy-' + d.id, d.open ? 'open' : 'closed'); } catch (e) {} });
 });
-// [[a, b, p], ...] half hours -> back to back ones together, with the best price
-function mergeRuns(list) {
-  const out = [];
-  list.forEach(([a, b, pr]) => {
-    const last = out[out.length - 1];
-    if (last && new Date(last[1]).getTime() === new Date(a).getTime()) { last[1] = b; last[2] = Math.max(last[2], pr); }
-    else out.push([a, b, pr]);
-  });
-  return out;
-}
 try { $('as-plan').open = localStorage.getItem('ocpp-charge-proxy-as-plan') === 'open'; } catch (e) {}
 $('as-plan').addEventListener('toggle', () => {
   try { localStorage.setItem('ocpp-charge-proxy-as-plan', $('as-plan').open ? 'open' : 'closed'); } catch (e) {}
@@ -5727,17 +5719,12 @@ $('sup-limit').addEventListener('change', (e) => {
 });
 
 // ---------- refresh loop ----------
-// The read only banner, on the tabs that don't read the settings anyway
-async function refreshReadOnly() {
-  try { showReadOnly(!!(await api('sensors')).settings.read_only); } catch (e) {}
-}
 // Settings › Read only, on every tab: the title bar turns orange, with a Turn off button
 function showReadOnly(on) {
   $('ro-banner').hidden = !on;
   document.querySelector('header').classList.toggle('ro', on);
 }
 function refreshTab(full) {
-  if (!['automation', 'settings', 'health'].includes(activeTab)) refreshReadOnly();
   if (activeTab === 'overview') { refreshSessionCard(); refreshHistory(full && !chart.samples.length); refreshSmart(full); refreshNext(); refreshActivity(full); }
   else if (activeTab === 'sessions') { refreshSessions(); refreshActivity(full); }
   else if (activeTab === 'debug') { refreshSmart(false); refreshDebug(); refreshMessages(); }  // the supplier's name; logs
@@ -5759,14 +5746,27 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) refr
 
 // ---------- What it did and why (src/activity.py: /api/activity) ----------
 // The Overview shows the latest few; the Sessions tab all of them (14 days). Click a line for its details.
-const act = {events: [], at: 0, filters: {o: 'all', s: 'all'}, open: new Set(), more: {o: 6, s: 60}};
+const act = {events: [], at: 0, fullAt: 0, filters: {o: 'all', s: 'all'}, open: new Set(), more: {o: 6, s: 60}};
 const ACT_FILTERS = [['all', 'All'], ['charging', 'Charging'], ['schedule', 'Schedule'], ['supplier', 'Your supplier'], ['problems', 'Problems']];
 // (the icons: ROW_ICON's, looked up when drawn, as it's defined further down)
 const ACT_ICON = {warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z', ok: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'};
 const actIcon = (k) => ACT_ICON[k] || ROW_ICON[k] || ROW_ICON.info;
+// Every 15 s just what's new (from a second before the newest kept, as times are whole seconds; any
+// already here dropped), redrawn only when there is something; all of it again every 5 minutes
 async function refreshActivity(force) {
   if (!force && Date.now() - act.at < 15000) return;
-  try { act.events = (await api('activity?limit=2000')).events || []; act.at = Date.now(); } catch (e) { return; }
+  const newest = act.events[0], inc = !force && newest && Date.now() - act.fullAt < 300000;
+  let got;
+  try {
+    got = (await api(inc ? 'activity?since=' + encodeURIComponent(new Date(Date.parse(newest.at) - 1000).toISOString().replace(/\.\d+Z$/, 'Z')) : 'activity?limit=2000')).events || [];
+  } catch (e) { return; }
+  act.at = Date.now();
+  if (inc) {
+    const key = (e) => e.at + '|' + e.title + '|' + e.why, have = new Set(act.events.slice(0, 50).map(key));
+    got = got.filter((e) => !have.has(key(e)));
+    if (!got.length) return;
+    act.events = got.concat(act.events).slice(0, 2000);
+  } else { act.events = got; act.fullAt = Date.now(); }
   drawActivity();
 }
 function actLook(e) {
@@ -5888,16 +5888,7 @@ function oneLine(html) {
 const chk = (id) => !!($(id) && $(id).checked);
 const segOn = (id) => { const b = $(id) && $(id).querySelector('button[aria-pressed="true"], button.on, button.active'); return b ? esc(b.textContent.trim()) : ''; };
 const val = (id) => $(id) ? $(id).value : '';
-const txt = (id) => $(id) ? oneLine($(id).innerHTML) : '';
 // The first few number fields in a box, as "Label 10 s · ..."
-function fieldsLine(id, n = 3) {
-  const box = $(id); if (!box) return '';
-  return [...box.querySelectorAll('.row')].filter((r) => r.querySelector('input')).slice(0, n).map((r) => {
-    const g = r.querySelector('.grow'), lab = g ? g.firstChild.textContent.trim() : '';
-    const inp = r.querySelector('input'), unit = r.querySelector('.unit');
-    return esc(`${lab} ${inp.value}${unit ? (/^%$/.test(unit.textContent) ? '' : ' ') + unit.textContent : ''}`);
-  }).join(' · ');
-}
 const onOff = (on, yes = 'On', no = 'Off') => on ? `<span class="chip ok">${yes}</span>` : `<span class="chip">${no}</span>`;
 const firstNote = (card) => {
   const n = card.querySelector('.note'); if (!n) return '';
@@ -6568,6 +6559,7 @@ document.addEventListener('keydown', (e) => {
       backOut: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
     };
     const D = () => window.innerWidth < 640 ? .55 : 1;  // (fewer on a phone)
+    const PACE = 1.3;  // (every animation's length and start times scaled by this: bigger is slower)
     const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
     let layer = null, live = 0;
     function stage() {
@@ -6588,7 +6580,7 @@ document.addEventListener('keydown', (e) => {
       const el = document.createElement('div');
       el.className = 'egg-sp'; el.style.width = w + 'px'; el.style.height = h + 'px'; el.innerHTML = html;
       stage().appendChild(el); live++;
-      const a = el.animate(frames.map((f) => kf(f, w, h)), {duration: ms, delay: opt.delay || 0, easing: opt.easing || 'linear', fill: 'forwards'});
+      const a = el.animate(frames.map((f) => kf(f, w, h)), {duration: ms * PACE, delay: (opt.delay || 0) * PACE, easing: opt.easing || 'linear', fill: 'forwards'});
       const done = () => { el.remove(); live--; };
       a.finished.then(done, done);
       return el;
@@ -6741,7 +6733,7 @@ document.addEventListener('keydown', (e) => {
       const el = sprite(P.egg(cols[0], cols[1]), 80 * k, 100 * k, [{x, y, s: 0, o: 0}, {x, y, s: 1.1, t: .05}, {x, y, s: .96, t: .08}, {x, y, s: 1, t: .1},
         {x, y: y + 3, sx: 1.08, sy: .9, t: .13}, {x, y, t: .155}, {x, y, r: -12, t: .19}, {x, y, r: 11, t: .23}, {x, y, r: -8, t: .27}, {x, y, r: 5, t: .3}, {x, y, r: 0, t: .33},
         {x, y, t: .42}, {x, y: y + 2, sx: 1.05, sy: .94, t: .44}, {x, y, t: .47}, {x, y, t: .9}, {x, y, s: 1.06, t: .93}, {x, y, s: 0, o: 0}], ms, {delay});
-      const q = (sel) => el.querySelector(sel), o = {duration: ms, delay, fill: 'both'};
+      const q = (sel) => el.querySelector(sel), o = {duration: ms * PACE, delay: delay * PACE, fill: 'both'};
       q('.crack').animate([{strokeDashoffset: 120}, {strokeDashoffset: 120, offset: .33}, {strokeDashoffset: 0, offset: .4}, {strokeDashoffset: 0, opacity: 1, offset: .84}, {opacity: 0, offset: .87}, {opacity: 0}], o);
       q('.top').animate([{transform: 'none'}, {transform: 'none', offset: .42}, {transform: 'translate(-8px,-34px) rotate(-38deg)', offset: .48}, {transform: 'translate(-6px,-25px) rotate(-24deg)', offset: .52},
         {transform: 'translate(-6px,-28px) rotate(-31deg)', offset: .56}, {transform: 'translate(-6px,-27px) rotate(-28deg)', offset: .78}, {transform: 'translate(0,2px) rotate(5deg)', offset: .84},
@@ -6761,10 +6753,10 @@ document.addEventListener('keydown', (e) => {
       // tiers spring out from the bottom up; baubles light one by one; the garland shimmers
       T.querySelectorAll('.tier').forEach((g, i, all) => g.animate([{transform: 'scale(0)'}, {transform: 'scale(0)', offset: .04 + (all.length - 1 - i) * .03},
         {transform: 'scale(1.15)', offset: .1 + (all.length - 1 - i) * .03}, {transform: 'scale(.97)', offset: .13 + (all.length - 1 - i) * .03}, {transform: 'scale(1)', offset: .16 + (all.length - 1 - i) * .03}, {transform: 'scale(1)'}],
-        {duration: ms, fill: 'both'}));
+        {duration: ms * PACE, fill: 'both'}));
       T.querySelectorAll('.bauble').forEach((g, i) => { const at = .2 + i * .018;
         g.animate([{opacity: 0, transform: 'scale(.3)'}, {opacity: 0, transform: 'scale(.3)', offset: at}, {opacity: 1, transform: 'scale(1.5)', offset: at + .02}, {opacity: 1, transform: 'scale(1)', offset: at + .04},
-          {opacity: 1, transform: 'scale(1)', offset: .74}, {opacity: 1, transform: 'scale(1.3)', offset: .76}, {opacity: 1, transform: 'scale(1)', offset: .8}, {opacity: 1}], {duration: ms, fill: 'both'}); });
+          {opacity: 1, transform: 'scale(1)', offset: .74}, {opacity: 1, transform: 'scale(1.3)', offset: .76}, {opacity: 1, transform: 'scale(1)', offset: .8}, {opacity: 1}], {duration: ms * PACE, fill: 'both'}); });
       // the star: appears, then swells with a quickening pulse until it bursts at 72%
       const sx = cx, sy = top + 50 * k, burstAt = .72, star = (f) => ({x: sx, y: sy, ...f});
       const fr = [star({s: 0, o: 0}), star({s: 0, o: 0, t: .2}), star({s: 1.2, t: .25}), star({s: 1, t: .28})];
@@ -6814,13 +6806,13 @@ document.addEventListener('keydown', (e) => {
       },
       spring(icon, ox, oy, W, H, big) {
         icon.animate([{transform: 'rotate(0) scale(1)'}, {transform: 'rotate(-20deg) scale(1.1)', offset: .1}, {transform: 'rotate(240deg) scale(.9)', offset: .35}, {transform: 'rotate(1turn) scale(0)', offset: .45},
-          {transform: 'rotate(1turn) scale(0)', offset: .6}, {transform: 'rotate(1turn) scale(1.18)', offset: .82}, {transform: 'rotate(1turn) scale(.96)', offset: .92}, {transform: 'rotate(1turn) scale(1)'}], {duration: 2600});
+          {transform: 'rotate(1turn) scale(0)', offset: .6}, {transform: 'rotate(1turn) scale(1.18)', offset: .82}, {transform: 'rotate(1turn) scale(.96)', offset: .92}, {transform: 'rotate(1turn) scale(1)'}], {duration: 3400});
         const cols = ['#ffffff', '#fff59d', '#f8bbd0', '#ffe082'], n = Math.round((big ? 60 : 10) * D());
         for (let i = 0; i < n; i++) {
           // tumbling (it narrows as it turns edge-on), caught by a gust partway, slowing as it drifts
           const x0 = big ? rnd(-W * .2, W * .8) : ox, y0 = big ? rnd(-40, H * .3) : oy, len = rnd(W * .5, W * 1.05), drop = rnd(H * .2, H * .65), ph = rnd(0, 6), tum = rnd(5, 10), gust = rnd(.3, .5), rot = rnd(300, 600);
           fly(P.petal(pick(cols)), 12, 19, (u) => { const g = u * .88 + .12 * sm(clamp((u - gust) / .15, 0, 1)); return {x: x0 + g * len, y: y0 + u * drop + Math.sin(u * 7 + ph) * 22, r: u * rot + ph * 30, sx: Math.cos(u * tum + ph)}; },
-            rnd(2600, 3300), {delay: big ? rnd(0, 2200) : 220 + i * 60, ease: E.out, fadeIn: .06});
+            rnd(3000, 3800), {delay: big ? rnd(0, 2200) : 260 + i * 90, ease: (t) => 1 - (1 - t) * (1 - t) * (1 - .3 * t), fadeIn: .08});
         }
       },
       easter(icon, ox, oy, W, H, big, n) {
@@ -6850,7 +6842,7 @@ document.addEventListener('keydown', (e) => {
           }, ms, {delay: b * 160, face: 'bank', fadeIn: .02, fadeOut: .05});
         }
         icon.animate([{transform: 'rotate(0) translateY(0)'}, {transform: 'rotate(16deg) translateY(3px)', offset: .25}, {transform: 'rotate(-9deg) translateY(-1px)', offset: .55},
-          {transform: 'rotate(4deg)', offset: .8}, {transform: 'rotate(0)'}], {duration: 800, delay: ms * .8, easing: 'ease-out'});
+          {transform: 'rotate(4deg)', offset: .8}, {transform: 'rotate(0)'}], {duration: 800, delay: ms * .8 * PACE, easing: 'ease-out'});
       },
       midsummer(icon, ox, oy, W, H, big) {
         icon.animate([{transform: 'rotate(0)', filter: 'none'}, {transform: 'rotate(.5turn)', filter: 'drop-shadow(0 0 8px #ffe082) brightness(1.25)', offset: .5}, {transform: 'rotate(1turn)', filter: 'none'}],
@@ -6869,7 +6861,7 @@ document.addEventListener('keydown', (e) => {
       seaside(icon, ox, oy, W, H, big) {
         nod(icon, 12);
         const ms = big ? 5600 : 3600, sand = H - 30;
-        showBeach(W, ms + 200);
+        showBeach(W, ms * PACE + 200);
         const crab = (fn, cms, opt) => fly(P.crab, 46, 30, fn, cms, {fadeIn: .05, fadeOut: .06, ...opt});
         if (!big) {
           // a side-to-side waddle across, claws waving

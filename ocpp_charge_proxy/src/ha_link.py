@@ -600,6 +600,8 @@ class HaLink:
 
     def _reset_logic(self) -> None:
         s = self.settings
+        if self._shared is not None:
+            self._shared.read_only = bool(s.get("read_only"))  # (the page's banner, from the live state)
         self.monitor_entity = s["auto_plug_entity"] or s["soc_entity"]
         self.auto_plug = AutoPlug(bool(s["auto_plug"] and self.monitor_entity), s["auto_plug_soc"])
         self.car_connected = CarConnected()
