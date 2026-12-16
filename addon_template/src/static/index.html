@@ -1577,6 +1577,7 @@ document.addEventListener('keydown', (e) => {
       backOut: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
     };
     const D = () => window.innerWidth < 640 ? .55 : 1;  // (fewer on a phone)
+    const PACE = 1.3;  // (every animation's length and start times scaled by this: bigger is slower)
     const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
     let layer = null, live = 0;
     function stage() {
@@ -1597,7 +1598,7 @@ document.addEventListener('keydown', (e) => {
       const el = document.createElement('div');
       el.className = 'egg-sp'; el.style.width = w + 'px'; el.style.height = h + 'px'; el.innerHTML = html;
       stage().appendChild(el); live++;
-      const a = el.animate(frames.map((f) => kf(f, w, h)), {duration: ms, delay: opt.delay || 0, easing: opt.easing || 'linear', fill: 'forwards'});
+      const a = el.animate(frames.map((f) => kf(f, w, h)), {duration: ms * PACE, delay: (opt.delay || 0) * PACE, easing: opt.easing || 'linear', fill: 'forwards'});
       const done = () => { el.remove(); live--; };
       a.finished.then(done, done);
       return el;
@@ -1750,7 +1751,7 @@ document.addEventListener('keydown', (e) => {
       const el = sprite(P.egg(cols[0], cols[1]), 80 * k, 100 * k, [{x, y, s: 0, o: 0}, {x, y, s: 1.1, t: .05}, {x, y, s: .96, t: .08}, {x, y, s: 1, t: .1},
         {x, y: y + 3, sx: 1.08, sy: .9, t: .13}, {x, y, t: .155}, {x, y, r: -12, t: .19}, {x, y, r: 11, t: .23}, {x, y, r: -8, t: .27}, {x, y, r: 5, t: .3}, {x, y, r: 0, t: .33},
         {x, y, t: .42}, {x, y: y + 2, sx: 1.05, sy: .94, t: .44}, {x, y, t: .47}, {x, y, t: .9}, {x, y, s: 1.06, t: .93}, {x, y, s: 0, o: 0}], ms, {delay});
-      const q = (sel) => el.querySelector(sel), o = {duration: ms, delay, fill: 'both'};
+      const q = (sel) => el.querySelector(sel), o = {duration: ms * PACE, delay: delay * PACE, fill: 'both'};
       q('.crack').animate([{strokeDashoffset: 120}, {strokeDashoffset: 120, offset: .33}, {strokeDashoffset: 0, offset: .4}, {strokeDashoffset: 0, opacity: 1, offset: .84}, {opacity: 0, offset: .87}, {opacity: 0}], o);
       q('.top').animate([{transform: 'none'}, {transform: 'none', offset: .42}, {transform: 'translate(-8px,-34px) rotate(-38deg)', offset: .48}, {transform: 'translate(-6px,-25px) rotate(-24deg)', offset: .52},
         {transform: 'translate(-6px,-28px) rotate(-31deg)', offset: .56}, {transform: 'translate(-6px,-27px) rotate(-28deg)', offset: .78}, {transform: 'translate(0,2px) rotate(5deg)', offset: .84},
@@ -1770,10 +1771,10 @@ document.addEventListener('keydown', (e) => {
       // tiers spring out from the bottom up; baubles light one by one; the garland shimmers
       T.querySelectorAll('.tier').forEach((g, i, all) => g.animate([{transform: 'scale(0)'}, {transform: 'scale(0)', offset: .04 + (all.length - 1 - i) * .03},
         {transform: 'scale(1.15)', offset: .1 + (all.length - 1 - i) * .03}, {transform: 'scale(.97)', offset: .13 + (all.length - 1 - i) * .03}, {transform: 'scale(1)', offset: .16 + (all.length - 1 - i) * .03}, {transform: 'scale(1)'}],
-        {duration: ms, fill: 'both'}));
+        {duration: ms * PACE, fill: 'both'}));
       T.querySelectorAll('.bauble').forEach((g, i) => { const at = .2 + i * .018;
         g.animate([{opacity: 0, transform: 'scale(.3)'}, {opacity: 0, transform: 'scale(.3)', offset: at}, {opacity: 1, transform: 'scale(1.5)', offset: at + .02}, {opacity: 1, transform: 'scale(1)', offset: at + .04},
-          {opacity: 1, transform: 'scale(1)', offset: .74}, {opacity: 1, transform: 'scale(1.3)', offset: .76}, {opacity: 1, transform: 'scale(1)', offset: .8}, {opacity: 1}], {duration: ms, fill: 'both'}); });
+          {opacity: 1, transform: 'scale(1)', offset: .74}, {opacity: 1, transform: 'scale(1.3)', offset: .76}, {opacity: 1, transform: 'scale(1)', offset: .8}, {opacity: 1}], {duration: ms * PACE, fill: 'both'}); });
       // the star: appears, then swells with a quickening pulse until it bursts at 72%
       const sx = cx, sy = top + 50 * k, burstAt = .72, star = (f) => ({x: sx, y: sy, ...f});
       const fr = [star({s: 0, o: 0}), star({s: 0, o: 0, t: .2}), star({s: 1.2, t: .25}), star({s: 1, t: .28})];
@@ -1823,13 +1824,13 @@ document.addEventListener('keydown', (e) => {
       },
       spring(icon, ox, oy, W, H, big) {
         icon.animate([{transform: 'rotate(0) scale(1)'}, {transform: 'rotate(-20deg) scale(1.1)', offset: .1}, {transform: 'rotate(240deg) scale(.9)', offset: .35}, {transform: 'rotate(1turn) scale(0)', offset: .45},
-          {transform: 'rotate(1turn) scale(0)', offset: .6}, {transform: 'rotate(1turn) scale(1.18)', offset: .82}, {transform: 'rotate(1turn) scale(.96)', offset: .92}, {transform: 'rotate(1turn) scale(1)'}], {duration: 2600});
+          {transform: 'rotate(1turn) scale(0)', offset: .6}, {transform: 'rotate(1turn) scale(1.18)', offset: .82}, {transform: 'rotate(1turn) scale(.96)', offset: .92}, {transform: 'rotate(1turn) scale(1)'}], {duration: 3400});
         const cols = ['#ffffff', '#fff59d', '#f8bbd0', '#ffe082'], n = Math.round((big ? 60 : 10) * D());
         for (let i = 0; i < n; i++) {
           // tumbling (it narrows as it turns edge-on), caught by a gust partway, slowing as it drifts
           const x0 = big ? rnd(-W * .2, W * .8) : ox, y0 = big ? rnd(-40, H * .3) : oy, len = rnd(W * .5, W * 1.05), drop = rnd(H * .2, H * .65), ph = rnd(0, 6), tum = rnd(5, 10), gust = rnd(.3, .5), rot = rnd(300, 600);
           fly(P.petal(pick(cols)), 12, 19, (u) => { const g = u * .88 + .12 * sm(clamp((u - gust) / .15, 0, 1)); return {x: x0 + g * len, y: y0 + u * drop + Math.sin(u * 7 + ph) * 22, r: u * rot + ph * 30, sx: Math.cos(u * tum + ph)}; },
-            rnd(2600, 3300), {delay: big ? rnd(0, 2200) : 220 + i * 60, ease: E.out, fadeIn: .06});
+            rnd(3000, 3800), {delay: big ? rnd(0, 2200) : 260 + i * 90, ease: (t) => 1 - (1 - t) * (1 - t) * (1 - .3 * t), fadeIn: .08});
         }
       },
       easter(icon, ox, oy, W, H, big, n) {
@@ -1859,7 +1860,7 @@ document.addEventListener('keydown', (e) => {
           }, ms, {delay: b * 160, face: 'bank', fadeIn: .02, fadeOut: .05});
         }
         icon.animate([{transform: 'rotate(0) translateY(0)'}, {transform: 'rotate(16deg) translateY(3px)', offset: .25}, {transform: 'rotate(-9deg) translateY(-1px)', offset: .55},
-          {transform: 'rotate(4deg)', offset: .8}, {transform: 'rotate(0)'}], {duration: 800, delay: ms * .8, easing: 'ease-out'});
+          {transform: 'rotate(4deg)', offset: .8}, {transform: 'rotate(0)'}], {duration: 800, delay: ms * .8 * PACE, easing: 'ease-out'});
       },
       midsummer(icon, ox, oy, W, H, big) {
         icon.animate([{transform: 'rotate(0)', filter: 'none'}, {transform: 'rotate(.5turn)', filter: 'drop-shadow(0 0 8px #ffe082) brightness(1.25)', offset: .5}, {transform: 'rotate(1turn)', filter: 'none'}],
@@ -1878,7 +1879,7 @@ document.addEventListener('keydown', (e) => {
       seaside(icon, ox, oy, W, H, big) {
         nod(icon, 12);
         const ms = big ? 5600 : 3600, sand = H - 30;
-        showBeach(W, ms + 200);
+        showBeach(W, ms * PACE + 200);
         const crab = (fn, cms, opt) => fly(P.crab, 46, 30, fn, cms, {fadeIn: .05, fadeOut: .06, ...opt});
         if (!big) {
           // a side-to-side waddle across, claws waving
