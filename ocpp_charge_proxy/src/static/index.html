@@ -234,6 +234,7 @@
   .ebar { height: 6px; border-radius: 3px; background: var(--hover); margin-top: 5px; overflow: hidden; }
   .ebar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #66bb6a, var(--ok)); }
   .sess .end { justify-self: end; text-align: right; }
+  .sess .end .end-q { font-size: 12.5px; }
   .pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap; }
   .pill.ok { background: rgba(67,160,71,.14); color: var(--ok-t); } .pill.warn { background: rgba(245,124,0,.14); color: var(--warn-t); }
   .pill.info { background: rgba(3,155,229,.14); color: var(--info-t); } .pill.none { background: var(--hover); color: var(--text2); }
@@ -323,6 +324,14 @@
   .un-canvas { position: relative; min-width: 100%; }
   .un-steps { position: relative; }
   .un-steps.below { margin-top: 6px; }
+  /* Your supplier's plan, under the timeline (was the Smart charging card) */
+  .un-sup { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--divider); }
+  .un-sup-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .un-sup-h .muted { font-size: 12px; }
+  details.more.sc-from { display: block; margin-top: 10px; }
+  details.more.sc-from > summary, details.more.sc-from[open] > summary { display: inline-block; font-size: 12px; color: var(--text2); }
+  details.more.sc-from > div { display: block; }
+  details.more.sc-from #sc-src .sub { margin-top: 4px !important; }
   .un-step { position: absolute; top: 0; padding: 2px 8px 4px 14px; box-sizing: border-box; }
   .un-step .stem { position: absolute; left: 0; top: 0; width: 2px; background: var(--divider); }
   .un-step.flip { text-align: right; padding: 2px 14px 4px 8px; }
@@ -679,6 +688,16 @@
   .rows-fold > summary > .rv { transition: transform .15s; }
   .rows-fold[open] > summary > .rv { transform: rotate(90deg); }
   .rows-fold > .rows-intro { margin: 12px 16px; }
+  .rows > .rows-group { padding: 14px 16px 4px; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--text2);
+    border-top: 1px solid var(--divider); }
+  .rows > h2 + .rows-group { border-top: 0; padding-top: 2px; }
+  /* Health: a dot on each row's icon, green / amber / red */
+  .row-item[data-dot] > summary { position: relative; }
+  .row-item[data-dot] > summary .ri { overflow: visible; }
+  .row-item[data-dot] > summary::after { content: ''; position: absolute; left: 30px; top: 50%; margin-top: -13px; width: 9px; height: 9px; border-radius: 50%;
+    border: 2px solid var(--card); background: var(--ok); }
+  .row-item[data-dot="warn"] > summary::after { background: var(--warn); }
+  .row-item[data-dot="err"] > summary::after { background: var(--err); }
   .btn.fix { margin: 4px 0 0 6px; padding: 2px 10px; font-size: 12px; font-weight: 500; color: var(--link); text-decoration: none;
     display: inline-block; border: 1px solid var(--divider); border-radius: 8px; background: var(--card); white-space: nowrap; }
   .row-item { border-top: 1px solid var(--divider); }
@@ -784,7 +803,7 @@
           <div class="stat"><div class="label">Power</div><div class="big" id="o-power">—</div><div class="sub" id="o-power-sub"></div></div>
           <div class="stat"><div class="label">Current</div><div class="big" id="o-amps">—</div><div class="sub" id="o-amps-sub"></div></div>
           <div class="stat"><div class="label">Car SoC</div><div class="big" id="o-soc">—</div><div class="sub" id="o-soc-sub"></div></div>
-          <div class="stat"><div class="label">Energy meter</div><div class="big" id="o-energy">—</div><div class="sub">Lifetime register</div></div>
+          <div class="stat"><div class="label" id="o-sess-l">This session</div><div class="big" id="o-sess">—</div><div class="sub" id="o-sess-sub"></div></div>
         </div>
       </div>
     </div>
@@ -797,25 +816,18 @@
         <div class="un-axis" id="o-next-axis"></div>
         <div class="un-steps below" id="o-next-below"></div>
       </div></div>
+      <div class="un-sup" id="sc-card">
+        <div class="un-sup-h"><span class="label"><span class="supn" data-f="Your supplier">Your supplier</span>'s plan</span><span class="muted" id="sc-provider" hidden></span></div>
+        <div id="sc-body"><div class="empty">Looking for <span class="supn" data-f="your supplier">your supplier</span>'s integration…</div></div>
+        <div id="sc-check"></div>
+        <details class="more sc-from"><summary>Where it's from</summary><div id="sc-src"></div></details>
+      </div>
     </div>
 
     <div class="card act" id="o-act-card">
       <h2>What it did and why<span class="spacer"></span><a href="#sessions" id="o-act-all" class="act-all">All activity ›</a></h2>
       <div class="act-chips" id="o-act-chips"></div>
       <div id="o-act"><div class="empty">Nothing yet</div></div>
-    </div>
-
-    <div class="grid">
-      <div class="card">
-        <h2>Current session</h2>
-        <div id="o-session"><div class="empty">No session</div></div>
-      </div>
-      <div class="card">
-        <h2>Smart charging<span class="spacer"></span><span class="muted" style="font-size:12px;font-weight:400" id="sc-provider"></span></h2>
-        <div id="sc-body"><div class="empty">Looking for <span class="supn" data-f="your supplier">your supplier</span>'s integration…</div></div>
-        <div id="sc-check"></div>
-        <div id="sc-src"></div>
-      </div>
     </div>
 
     <div class="card">
@@ -831,13 +843,6 @@
       <div class="legend" id="chart-legend"></div>
     </div>
 
-    <div class="card">
-      <h2>OCPP messages<span class="spacer"></span><a href="#" class="muted" style="font-size:12px;font-weight:400" id="o-to-logs">All messages ›</a></h2>
-      <div class="cmds">
-        <div><div class="k">Last received from <span class="supn" data-f="your supplier">your supplier</span></div><div id="o-rx" class="muted">None yet</div></div>
-        <div><div class="k">Last sent to <span class="supn" data-f="your supplier">your supplier</span></div><div id="o-txcmd" class="muted">None yet</div></div>
-      </div>
-    </div>
   </section>
 
   <!-- ============ Sessions ============ -->
@@ -1196,7 +1201,7 @@
         <div class="note" style="margin:0">A theme for each month on the Overview's banner, with a chip in the title bar (some have lights too). Pick the month each one shows in, or Off. <details class="more"><summary>More</summary><div>Saved with the add-on, so every browser shows the same. Two in the same month: the first in the list shows. Nothing moves, so it's light on older devices. With the Basic theme (Appearance) only the chip shows. A banner showing a problem keeps its own colour.</div></details></div>
         <div class="season-grid" id="season-grid"></div>
         <div class="row" style="margin-top:12px"><div class="grow">Preview<div class="note" style="margin:0">Shows one now in this browser, until the page is reloaded</div></div><span class="ctl"><select id="season-try" aria-label="Preview a seasonal theme"></select></span></div>
-        <div class="season-parts"><span class="grow">Extras</span><label><input type="checkbox" id="season-cards"> On the cards</label><label><input type="checkbox" id="season-now"> By Now on the timeline</label><label><input type="checkbox" id="season-scene"> A scene at the bottom of the page</label></div>
+        <div class="season-parts"><span class="grow">Extras</span><label><input type="checkbox" id="season-cards"> On the cards</label><label><input type="checkbox" id="season-now"> By Now on the timeline</label><label><input type="checkbox" id="season-scene"> A scene at the bottom of the page</label><button type="button" class="btn small" id="season-light" title="Just the banners: no pictures on the cards, by Now or at the bottom">Banner only</button></div>
       </div>
       <div class="card">
         <h2>Controls</h2>
@@ -1327,6 +1332,13 @@
 
   <!-- ============ Diagnostics › Debug ============ -->
   <section id="tab-debug" class="stack" hidden>
+    <div class="card">
+      <h2>OCPP messages<span class="spacer"></span><span class="muted" style="font-size:12px;font-weight:400">The latest each way; every one is in the logs below</span></h2>
+      <div class="cmds">
+        <div><div class="k">Last received from <span class="supn" data-f="your supplier">your supplier</span></div><div id="o-rx" class="muted">None yet</div></div>
+        <div><div class="k">Last sent to <span class="supn" data-f="your supplier">your supplier</span></div><div id="o-txcmd" class="muted">None yet</div></div>
+      </div>
+    </div>
     <div class="card">
       <h2>Logs</h2>
       <div class="row" style="margin-top:0">
@@ -1488,10 +1500,6 @@
 <div class="undo-toast" id="undo-toast" role="status" aria-live="polite" hidden><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="none" stroke="#555" stroke-width="2.5"/><circle class="ring" cx="10" cy="10" r="9" fill="none" stroke="#81d4fa" stroke-width="2.5" stroke-dasharray="56.5" stroke-dashoffset="0"/></svg><span id="undo-text"></span><button type="button" id="undo-btn">UNDO</button></div>
 
 <script>
-document.addEventListener('click', (e) => {
-  if (e.target.id !== 'o-to-logs') return;
-  e.preventDefault(); showTab('diagnostics'); const b = document.querySelector('[data-sub="debug"]'); if (b) b.click();
-});
 // ---------- Theme (Settings › Appearance): colourful banners or basic cards, per browser ----------
 function drawTheme() {
   const basic = document.documentElement.classList.contains('basic');
@@ -1698,7 +1706,7 @@ setInterval(() => { if (!document.hidden) pollStatus(); }, 30000);
 // ---------- live state (push, with polling as a fallback) ----------
 let es = null, lastEvent = 0, pollTimer = null;
 function setLive(kind, text) {
-  $('live-dot').className = 'dot ' + kind; $('live-text').textContent = text;
+  $('live-dot').className = 'dot ' + kind; $('live-text').textContent = text; $('live').title = text;
 }
 function startPush() {
   if (!window.EventSource) { startPolling(); return; }
@@ -1790,7 +1798,7 @@ window.addEventListener('resize', () => { if (activeTab === 'overview') drawNext
 function drawNext() {
   const card = $('o-next-card'); if (!card) return;
   const a = ovAuto.data, sc = smart.data && smart.data.found ? smart.data : null, s = state;
-  if (!a && !sc) { card.hidden = true; return; }
+  if (!a && !smart.data) { card.hidden = true; return; }
   card.hidden = false;
   const now = Date.now(), end = now + NEXT_H * 3600e3;
   const ms = (iso) => new Date(iso).getTime();
@@ -2001,7 +2009,7 @@ function renderState(s) {
   $('o-chips').innerHTML = chips.map((c, i) => [rank(c), i, c]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]).join(' ');
   if (activeTab === 'overview') drawNext();
 
-  $('o-power').textContent = num(s.power_kw, 2) + ' kW';
+  $('o-power').textContent = num(s.power_kw, 1) + ' kW';
   $('o-power-sub').textContent = [s.power_source === 'entity' ? 'From your power sensor' : 'Simulated',
     s.power_offered_kw ? `offered ${num(s.power_offered_kw, 1)} kW` : null].filter(Boolean).join(' · ');
   const eff = s.current_amps_effective ?? s.current_amps_setting, max = s.current_amps_setting;
@@ -2014,7 +2022,7 @@ function renderState(s) {
     $('o-soc').textContent = Math.round(s.soc_percent) + '%';
     $('o-soc-sub').textContent = s.soc_percent >= 100 ? 'Full' : (s.plugged_in ? `Reported to ${sup('your supplier')}` : 'Reported when plugged in');
   }
-  $('o-energy').textContent = num(s.energy_kwh, 1) + ' kWh';
+  drawSessionCard();
 
   // controls (don't fight the user while they're editing)
   $('c-plug').checked = !!s.plugged_in;
@@ -2131,26 +2139,23 @@ async function refreshSessionCard() {
   refreshSessionCard.busy = false;
   drawSessionCard();
 }
+// The banner's This session tile: the session so far, or the last one (the meter register under it)
 function drawSessionCard() {
-  const c = sessionsData && sessionsData.current;
+  const c = sessionsData && sessionsData.current, meter = state ? `Meter ${num(state.energy_kwh, 1)} kWh` : '';
+  const mins = (sec) => sec == null ? '—' : sec < 3600 ? `${Math.max(1, Math.round(sec / 60))} min` : `${Math.floor(sec / 3600)} h ${Math.round(sec % 3600 / 60)} min`;
   if (!c) {
     const last = sessionsData && (sessionsData.history || []).find((x) => x.type !== 'no_session');
-    $('o-session').innerHTML = '<div class="empty">No session' + (state && state.plugged_in ? ` — waiting for ${sup('your supplier')} to start one` : '') + '</div>' +
-      (last ? `<div class="sub">Last: ${dateTime(last.start)} · ${num(last.energy_kwh, 2)} kWh · ${dur(last.duration_s)} · ${esc(last.reason || '')}</div>` : '');
+    $('o-sess-l').textContent = last ? 'Last session' : 'This session';
+    $('o-sess').textContent = last ? `${num(last.energy_kwh, 1)} kWh` : '—';
+    $('o-sess-sub').textContent = last ? `${dateTime(last.start)} · ${mins(last.duration_s)}` : state && state.plugged_in ? `Waiting for ${sup('your supplier')} to start one` : meter;
+    $('o-sess-sub').title = meter;
     return;
   }
   const avg = c.duration_s > 0 ? c.energy_kwh / (c.duration_s / 3600) : null;
-  $('o-session').innerHTML = `<div class="grid tiles" style="gap:12px;margin-bottom:12px">
-      <div><div class="label">Energy</div><div class="big">${num(c.energy_kwh, 2)} kWh</div></div>
-      <div><div class="label">Duration</div><div class="big">${dur(c.duration_s)}</div></div>
-    </div>
-    <dl class="kv">${kv([
-      ['Started', dateTime(c.start)],
-      ['Average', avg === null ? '—' : num(avg, 2) + ' kW'],
-      ['Peak', num(c.peak_power_kw, 2) + ' kW'],
-      ['Transaction ID', '#' + esc(c.transaction_id)],
-      ['ID tag', `<code>${esc(c.id_tag)}</code>`],
-    ])}</dl>`;
+  $('o-sess-l').textContent = 'This session';
+  $('o-sess').textContent = `${num(c.energy_kwh, 1)} kWh`;
+  $('o-sess-sub').textContent = `Since ${hm(c.start)} · ${mins(c.duration_s)}${avg != null ? ` · ${num(avg, 1)} kW average` : ''}`;
+  $('o-sess-sub').title = `Peak ${num(c.peak_power_kw, 1)} kW · transaction #${c.transaction_id} · ID tag ${c.id_tag} · ${meter}`;
 }
 
 // ---------- chart ----------
@@ -2273,6 +2278,7 @@ function drawChart() {
   const gapAfter = (s) => (s.d || every) * (isLong ? 1.6 : 3.5);
   ctx.save(); ctx.beginPath(); ctx.rect(L, 0, pw, H); ctx.clip();
   // State bands behind the lines: charging / paused / waiting for a session
+  const drawn = new Set();  // (for the key: only what's on the chart)
   const bandColor = (st) => /Charging/.test(st) ? cssVar('--ok') : /Suspended/.test(st) ? cssVar('--warn')
     : /Scheduled/.test(st) ? cssVar('--violet') : /Preparing|Waiting/.test(st) ? cssVar('--info') : null;
   // One rectangle per run of the same state (many thin ones would overlap and darken)
@@ -2286,7 +2292,8 @@ function drawChart() {
       if (!joined || next.state !== data[i].state) break;
       j++;
     }
-    if (c) {
+    if (c && x(t1) > L && x(data[i].t) < L + pw) {
+      drawn.add(c);
       const x0 = x(data[i].t), w = Math.max(1, x(t1) - x0);
       ctx.globalAlpha = /Preparing|Scheduled|Waiting/.test(data[i].state) ? 0.06 : 0.10; ctx.fillStyle = c;
       ctx.fillRect(x0, T, w, ph);
@@ -2300,6 +2307,7 @@ function drawChart() {
   for (const p of slots) {
     const a = new Date(p.start).getTime() / 1000, b = new Date(p.end).getTime() / 1000;
     if (b < t0 || a > t1) continue;
+    drawn.add('slot');
     ctx.globalAlpha = 0.85; ctx.fillStyle = providerColor(smart.data.provider);
     ctx.fillRect(x(a), T, Math.max(2, x(b) - x(a)), 4); ctx.globalAlpha = 1;
   }
@@ -2323,6 +2331,7 @@ function drawChart() {
   for (const l of defs.lines) {
     const pts = data.map((s) => [s.t, l.get(s), gapAfter(s)]);
     if (!pts.some((p) => p[1] != null)) continue;
+    drawn.add(l);
     ctx.strokeStyle = l.color; ctx.lineWidth = l.dash ? 1.5 : 2; ctx.setLineDash(l.dash ? [5, 4] : []);
     let run = [];
     const flush = () => {
@@ -2349,10 +2358,10 @@ function drawChart() {
   ctx.setLineDash([]);
   ctx.restore();
   chart.geom = {x, y, t0, t1, span, L, pw, data, defs, every, isLong, marks};
-  $('chart-legend').innerHTML = defs.lines.map((l) => `<span><i class="${l.dash ? 'dash' : ''}" style="border-color:${l.color}"></i>${esc(l.name)}</span>`).join('') +
-    [['--ok', 'Charging'], ['--warn', 'Paused'], ...(smart.data && smart.data.found ? [['--violet', 'Scheduled']] : []), ['--info', 'Waiting for a session']].map(([v, n]) =>
+  $('chart-legend').innerHTML = defs.lines.filter((l) => drawn.has(l)).map((l) => `<span><i class="${l.dash ? 'dash' : ''}" style="border-color:${l.color}"></i>${esc(l.name)}</span>`).join('') +
+    [['--ok', 'Charging'], ['--warn', 'Paused'], ['--violet', 'Scheduled'], ['--info', 'Waiting for a session']].filter(([v]) => drawn.has(cssVar(v))).map(([v, n]) =>
       `<span><b class="band" style="background:${cssVar(v)}"></b>${n}</span>`).join('') +
-    (smart.data && smart.data.found ? `<span><b class="band" style="background:${providerColor(smart.data.provider)};height:4px;vertical-align:top"></b>${esc(smart.data.provider)} slot</span>` : '') +
+    (drawn.has('slot') ? `<span><b class="band" style="background:${providerColor(smart.data.provider)};height:4px;vertical-align:top"></b>${esc(smart.data.provider)} slot</span>` : '') +
     '<span class="hint">Drag or scroll to zoom · double-click to reset</span>';
 }
 function niceMax(v) {
@@ -2563,6 +2572,7 @@ function capUseHtml() {
 function drawSmart() {
   const d = smart.data; if (!d) return;
   $('sc-provider').textContent = d.found ? d.provider : '';
+  document.querySelector('.sc-from').hidden = !d.found;
   if (!d.found) {
     $('sc-src').innerHTML = '';
     $('sc-body').innerHTML = `<div class="empty">Smart charging information not found</div>
@@ -2581,8 +2591,8 @@ function drawSmart() {
     : `<div class="muted" style="margin-top:4px">${c ? 'Nothing more planned after this slot' : 'None planned yet'}</div>`;
   $('sc-body').innerHTML = `<div class="row">${now}</div>
     <div style="margin-top:12px"><span class="label">${c ? 'After this slot' : 'Planned'}</span>${d.planned_kwh != null ? ` <span class="muted" style="font-size:12px">· ${num(Math.abs(d.planned_kwh), 1)} kWh</span>` : ''}</div>${next}${capUseHtml()}`;
-  $('sc-src').innerHTML = `<div class="sub" style="margin-top:10px;overflow-wrap:anywhere">From <code>${esc(d.entity_id)}</code>${d.others && d.others.length ? ` (also found: ${d.others.map(esc).join(', ')})` : ''}</div>`
-    + supplierProblems(d.problems);
+  $('sc-src').innerHTML = `<div class="sub" style="margin-top:10px;overflow-wrap:anywhere">From <code>${esc(d.entity_id)}</code>${d.others && d.others.length ? ` (also found: ${d.others.map(esc).join(', ')})` : ''}</div>`;
+  $('sc-body').insertAdjacentHTML('beforeend', supplierProblems(d.problems));  // (in sight, not under Where it's from)
 }
 
 // ---------- zoom: drag across the chart, or scroll over it ----------
@@ -2747,10 +2757,23 @@ async function refreshSessions() {
   const hmT = (iso) => iso ? hm(iso) : '';
   const dayOf = (iso) => new Date(iso).toLocaleDateString([], {weekday: 'short', day: 'numeric', month: 'short'});
   const by = (src) => src ? `<span>plugged in by ${esc(src)}</span>` : '';
+  // Who unplugged at the end of a session (its plugged-in stretch ending within 2 minutes of the stop)
+  const unpluggedBy = (stopIso) => {
+    if (!stopIso) return null;
+    const t = new Date(stopIso).getTime();
+    const sp = plugged.find((x) => x.end && Math.abs(new Date(x.end).getTime() - t) <= 120000);
+    const u = sp && sp.unplugged_by;
+    if (!u) return null;
+    if (u === 'web page') return 'Unplugged by hand';
+    if (u === 'Home Assistant') return 'Unplugged from Home Assistant';
+    if (/^schedule|^off-peak/.test(u)) return 'Unplugged by the schedule';
+    const k = PLUG_BY.find(([key]) => u === key || u.startsWith(key));
+    return k ? `Unplugged: ${k[2]}` : `Unplugged by ${u}`;
+  };
   const row = ({key, cls = '', start, stop, tags, kwh, sub, end, detail, sess}) => {
     const open = key && sessionsOpen.has(key);
     const energy = kwh == null ? `<div class="kwh">—<small>${sub || ''}</small></div>`
-      : `<div class="kwh">${num(kwh, 2)} kWh<small>${sub || ''}</small></div><div class="ebar"><i style="width:${Math.max(2, kwh / maxKwh * 100)}%;${sessFill(sess)}"></i></div>`;
+      : `<div class="kwh">${num(kwh, 1)} kWh<small>${sub || ''}</small></div><div class="ebar"><i style="width:${Math.max(2, kwh / maxKwh * 100)}%;${sessFill(sess)}"></i></div>`;
     rows.push(`<div class="sess ${cls} ${open ? 'open' : ''}" ${key ? `data-key="${esc(key)}"` : ''}><div class="shead">`
       + `<div class="when">${esc(dayOf(start))}<small>${esc(hmT(start))}${stop ? '–' + esc(hmT(stop)) : ' – now'}</small></div>`
       + `<div class="tags">${tags || ''}</div><div class="energy">${energy}</div><div class="end">${end}</div></div>`
@@ -2773,10 +2796,16 @@ async function refreshSessions() {
         kwh: null, sub: `waited ${hmDur(s.duration_s || 0)}`, end: `<span class="pill none" title="${s.reason === 'replugged' ? `No session from ${esc(supName() || 'your supplier')}: re-plugged` : 'Unplugged before a session started' + (s.unplugged_by ? ' (' + esc(s.unplugged_by) + ')' : '')}">${why}</span>`,
         detail: () => sessionDetail(s)});
     } else {
-      const ended = s.reason === 'Remote' ? ['ok', `✓ Stopped by ${esc(supName() || 'supplier')}`] : s.reason === 'EVDisconnected' ? ['info', 'Unplugged']
-        : ['Reboot', 'PowerLoss', 'HardReset', 'SoftReset'].includes(s.reason) ? ['warn', esc(reasonText(s.reason))] : ['none', esc(reasonText(s.reason))];
-      row({key: s.start, sess: s, start: s.start, stop: s.stop, tags: (tag(s.start) + supTag(s)) || `<span class="muted">${s.supplier_s != null && s.duration_s ? `Not in ${esc(s.supplier || "your supplier")}'s slots` : 'Session'}</span>`, kwh: s.energy_kwh || 0, sub: subOf(s),
-        end: `<span class="pill ${ended[0]}">${ended[1]}</span>`, detail: () => sessionDetail(s)});
+      // How it ended: a pill only when it's worth a look (a stop by the supplier, or a restart or crash);
+      // an ordinary unplug is plain text, saying who unplugged it when that's known
+      const quiet = s.reason === 'EVDisconnected' || s.reason === 'Local' || !s.reason;
+      const ended = s.reason === 'Remote' ? `<span class="pill ok">✓ Stopped by ${esc(supName() || 'supplier')}</span>`
+        : ['Reboot', 'PowerLoss', 'HardReset', 'SoftReset'].includes(s.reason) ? `<span class="pill warn">${esc(reasonText(s.reason))}</span>`
+        : quiet ? `<span class="muted end-q">${esc(unpluggedBy(s.stop) || (s.reason === 'Local' ? 'Stopped at the charger' : 'Unplugged'))}</span>`
+        : `<span class="pill none">${esc(reasonText(s.reason))}</span>`;
+      const started = tag(s.start) + supTag(s);
+      row({key: s.start, sess: s, start: s.start, stop: s.stop, tags: started || `<span class="muted">${s.supplier_s != null && s.duration_s ? `Not in ${esc(s.supplier || "your supplier")}'s slots` : `Started by ${esc(supName() || 'your supplier')}`}</span>`, kwh: s.energy_kwh || 0, sub: subOf(s),
+        end: ended, detail: () => sessionDetail(s)});
     }
   });
   $('s-filter').innerHTML = sessDay
@@ -2879,7 +2908,7 @@ function drawSessionTimeline(sd) {
       const share = (Math.min(z.b, hi) - Math.max(z.a, lo)) / Math.max(1, z.b - z.a);
       kwh += (z.x.energy_kwh || 0) * share; secs += (Math.min(z.b, hi) - Math.max(z.a, lo)) / 1000;
       const w = pct(z.b) - pct(z.a);
-      const title = `Charged ${t(z.a)}–${z.x.stop ? t(z.b) : 'now'} · ${num(z.x.energy_kwh, 2)} kWh · ${hmDur(z.x.duration_s || 0)}${z.x.reason ? ' · ended by ' + reasonText(z.x.reason) : ''}`;
+      const title = `Charged ${t(z.a)}–${z.x.stop ? t(z.b) : 'now'} · ${num(z.x.energy_kwh, 1)} kWh · ${hmDur(z.x.duration_s || 0)}${z.x.reason ? ' · ended by ' + reasonText(z.x.reason) : ''}`;
       const sup = sessSupplier(z.x); usedSup.add(sup || '');
       inner += `<div class="chg ${z.x.live ? 'live' : ''}" data-key="${esc(z.x.start)}" style="left:${pct(z.a)}%;width:${Math.max(w, 0.4)}%;${sessFill(z.x, '135deg')}" title="${esc(title)}">${w * trackPx('s-tl') / 100 > 52 ? num(z.x.energy_kwh, 1) + ' kWh' : ''}</div>`;
     }
@@ -2952,7 +2981,7 @@ function sparkline(t0, t1) {
   const line = pts.map((p) => `${X(p.t)},${Y(p.power_kw)}`).join(' ');
   return `<svg class="spark" viewBox="0 0 100 60" preserveAspectRatio="none"><polygon points="0,60 ${line} 100,60" fill="var(--primary)" opacity=".15"/>
     <polyline points="${line}" fill="none" stroke="var(--primary)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
-    <div class="sub">Power over the session · peak ${num(max, 2)} kW${fine ? '' : pts.some((p) => (p.d || 0) >= 3600) ? ' · hourly averages' : ' · 5-minute averages'}</div>`;
+    <div class="sub">Power over the session · peak ${num(max, 1)} kW${fine ? '' : pts.some((p) => (p.d || 0) >= 3600) ? ' · hourly averages' : ' · 5-minute averages'}</div>`;
 }
 function sessionDetail(s) {
   const start = s.start && new Date(s.start).getTime() / 1000;
@@ -2973,9 +3002,9 @@ function sessionDetail(s) {
     s.current
       ? ['Meter now', s.meter_start_wh != null && s.energy_kwh != null ? Math.round(s.meter_start_wh + s.energy_kwh * 1000).toLocaleString() + ' Wh' : '—']
       : ['Meter stop', s.meter_stop_wh != null ? Number(s.meter_stop_wh).toLocaleString() + ' Wh' : '—'],
-    ['Energy so far', s.current ? num(s.energy_kwh, 2) + ' kWh' : null],
-    ['Average', s.duration_s > 0 && s.energy_kwh != null ? num(s.energy_kwh / (s.duration_s / 3600), 2) + ' kW' : '—'],
-    s.current ? ['Peak', num(s.peak_power_kw, 2) + ' kW'] : ['Ended by', esc(s.reason ? reasonText(s.reason) : '—')],
+    ['Energy so far', s.current ? num(s.energy_kwh, 1) + ' kWh' : null],
+    ['Average', s.duration_s > 0 && s.energy_kwh != null ? num(s.energy_kwh / (s.duration_s / 3600), 1) + ' kW' : '—'],
+    s.current ? ['Peak', num(s.peak_power_kw, 1) + ' kW'] : ['Ended by', esc(s.reason ? reasonText(s.reason) : '—')],
     ['Transaction ID', esc(s.transaction_id ?? '—')],
     ['ID tag', `<code>${esc(s.id_tag || '—')}</code>`],
   ].filter((r) => r[1] !== null))}</dl><div>${start ? sparkline(start, stop) : ''}</div></div>`;
@@ -3054,7 +3083,7 @@ async function refreshProvider() {
   $('p-limits').innerHTML = kv([
     ['Supplier limit', p.provider_limit_amps == null ? '<span class="muted">None set</span>' : `${num(p.provider_limit_amps, 0)} A <span class="badge">chargingALimitConn1</span>`],
     ['Your max (HA)', `${p.max_amps} A`],
-    ['Charging at', `<b>${p.effective_amps} A</b> (~${num(p.effective_amps * volts() / 1000, 1)} kW)`],
+    ['Charging at', p.effective_amps == null ? '—' : `<b>${p.effective_amps} A</b> (~${num(p.effective_amps * volts() / 1000, 1)} kW)`],
     ['Profile limit now', p.profile_limit_kw == null ? '<span class="muted">No active profile</span>' : (p.profile_limit_kw === 0 ? 'Pause (0 kW)' : num(p.profile_limit_kw, 1) + ' kW')],
   ]);
   const tags = p.local_auth_list || [];
@@ -3413,7 +3442,7 @@ function drawSimulation() {
   $('sim-power').innerHTML = kv([
     ['Power source', d.power.source === 'entity' ? '<span class="chip ok">Your power sensor</span>' : '<span class="chip">Simulated</span>'],
     ['Sensor', entityState(d.power.entity)],
-    ['Reported', d.power.kw == null ? '—' : num(d.power.kw, 2) + ' kW'],
+    ['Reported', d.power.kw == null ? '—' : num(d.power.kw, 1) + ' kW'],
   ]);
   const vs = d.voltage || {};
   $('sim-voltage').innerHTML = kv([
@@ -4396,7 +4425,7 @@ function drawWeek() {
   // What actually charged (sessions), for the last 3 days and today
   // Sessions: hover for the details, click to open it on the Sessions tab
   const ses = (week.sessions || []).map((x, n) => ({a: wallMin(x.start), b: wallMin(x.stop || Date.now()), n, x}));
-  const sesText = (x) => `Charged ${dateTime(x.start)}–${x.stop ? hm(x.stop) : 'now'} · ${num(x.energy_kwh, 2)} kWh · ${dur(x.duration_s)}`
+  const sesText = (x) => `Charged ${dateTime(x.start)}–${x.stop ? hm(x.stop) : 'now'} · ${num(x.energy_kwh, 1)} kWh · ${dur(x.duration_s)}`
     + (x.peak_power_kw != null ? ` · peak ${num(x.peak_power_kw, 1)} kW` : '') + (x.stop ? ` · ended by ${reasonText(x.reason)}` : ' (charging now)');
   for (let d = 0; d < 7; d++) {  // (the past: the Sessions tab)
     const lo = d * DAY_MIN, hi = lo + DAY_MIN;
@@ -5874,7 +5903,9 @@ const firstNote = (card) => {
 };
 // Make `title` a list of rows from cards in `section` (found by their h2), where its group was
 // (a section title of that name, or the first card's place); rows: [{t: h2 text, id, icon, sum: (card) => html}]
-function rowList(section, title, rows, intro) {
+// (a row with `group` starts a heading above it; `dots`: each row's icon gets a green, amber or red dot
+// from what its summary shows: an error chip, a warning chip, or neither)
+function rowList(section, title, rows, intro, dots) {
   const sec = typeof section === 'string' ? $(section) : section;
   const found = rows.map((r) => ({...r, card: [...sec.querySelectorAll('.card')].find((c) => {
     const h = c.querySelector(':scope > h2'); return h && h.textContent.trim().startsWith(r.t); })})).filter((r) => r.card);
@@ -5889,8 +5920,10 @@ function rowList(section, title, rows, intro) {
   if (intro) { intro.classList.add('rows-intro'); list.appendChild(intro); }
   const parents = new Set(found.map((r) => r.card.parentElement));
   for (const r of found) {
+    if (r.group) { const g = document.createElement('div'); g.className = 'rows-group'; g.textContent = r.group; list.appendChild(g); }
     const d = document.createElement('details');
     d.className = 'row-item' + (r.card.classList.contains('pkcard') ? ' pkcard' : ''); d.dataset.row = r.id;
+    if (dots) d.dataset.dot = '';
     const h2 = r.card.querySelector(':scope > h2');
     d.innerHTML = `<summary><svg class="ri" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${ROW_ICON[r.icon] || ROW_ICON.info}"/></svg>`
       + `<div><div class="rt">${r.title ? esc(r.title) : h2 ? h2.innerHTML.replace(/<span class="spacer"><\/span>[\s\S]*$/, '') : esc(r.t)}</div><div class="rs"></div></div><span class="rc"></span>`
@@ -5937,6 +5970,10 @@ function drawRowSums() {
     try { html = (sum ? sum(d) : '') || ''; } catch (e) {}
     const el = d.querySelector('.rs');
     if (el && el.innerHTML !== html) el.innerHTML = html;
+    if (d.dataset.dot !== undefined) {
+      const lvl = /(chip|pill) err\b|class="err\b/.test(html) ? 'err' : /(chip|pill) warn\b/.test(html) ? 'warn' : 'ok';
+      if (d.dataset.dot !== lvl) d.dataset.dot = lvl;
+    }
   }
 }
 
@@ -5969,7 +6006,7 @@ function setupRows() {
     }]);
   }
   rowList('tab-automation', 'Automations', [
-    {t: 'Automatic schedule', id: 'auto-schedule', icon: 'sched', sum: () => (chk('as-on') ? onOff(true) : onOff(false))
+    {t: 'Automatic schedule', group: 'Planning', id: 'auto-schedule', icon: 'sched', sum: () => (chk('as-on') ? onOff(true) : onOff(false))
       + [({before: 'Before the high exports', value: 'Where it earns the most'})[sim.edit && sim.edit.auto_sched_mode] || '',
         esc(($('as-sum').textContent || '').replace(/^Plan( if it were on)?: /, chk('as-on') ? '' : 'If on: ').replace(/^Plan$/, ''))]
         .filter(Boolean).join(' · ')},
@@ -5977,13 +6014,13 @@ function setupRows() {
       const s = sim.edit || {};
       return (s.populate_auto ? 'Daily · ' : '') + (s.populate_power_entity ? esc(s.populate_power_entity) : 'No house load sensor') + ` · ${esc(String(s.populate_weeks ?? 4))} wk · ${esc(String(s.populate_slots ?? 12))} slots/day`;
     }},
-    {t: 'Saving sessions', id: 'saving', icon: 'bolt', sum: () => !chk('save-on') ? onOff(false)
+    {t: 'Saving sessions', group: 'Your supplier\'s events', id: 'saving', icon: 'bolt', sum: () => !chk('save-on') ? onOff(false)
       : onOff(true) + (($('save-list').textContent || '').trim() ? esc($('save-list').querySelector('div') ? 'Next: ' + $('save-list').querySelector('div').textContent.trim() : $('save-list').textContent.trim()) : '')},
     {t: 'Free electricity sessions', id: 'free', icon: 'bolt', sum: () => !chk('free-on') ? onOff(false)
       : onOff(true) + (($('free-list').textContent || '').trim() ? esc($('free-list').querySelector('div') ? 'Next: ' + $('free-list').querySelector('div').textContent.trim() : $('free-list').textContent.trim()) : '')},
     {t: 'Axle Energy', id: 'axle', icon: 'bolt', sum: () => !chk('axle-on') ? onOff(false)
       : onOff(true) + (($('axle-list').textContent || '').trim() ? esc($('axle-list').querySelector('div') ? 'Next: ' + $('axle-list').querySelector('div').textContent.trim() : $('axle-list').textContent.trim()) : '')},
-    {t: 'Auto plug-in', id: 'auto-plug', icon: 'plug', sum: () => { const s = kvLine('sim-monitor', 'Status'), soc = kvLine('sim-monitor', 'Monitored SoC');
+    {t: 'Auto plug-in', group: 'Plugging in', id: 'auto-plug', icon: 'plug', sum: () => { const s = kvLine('sim-monitor', 'Status'), soc = kvLine('sim-monitor', 'Monitored SoC');
       return (s || onOff(chk('sim-auto'))) + (chk('sim-auto') && soc ? ` · now ${soc.replace(/<[^>]+>/g, '')}` : '')
         + (chk('sim-auto-ready') && sim.edit && sim.edit.trim_from === 'end' ? ' · over the limit: from the end' : ''); }},
     {t: 'Car plugged in', id: 'car-plugged', icon: 'car', sum: () => kvLine('sim-plug', 'Status')},
@@ -6029,7 +6066,7 @@ function setupRows() {
     {t: 'Home Assistant', id: 'ha', icon: 'home', sum: () => `${kvLine('h-ha', 'Sensor link')}${kvLine('h-ha', 'Smart charging').replace(/\s*·?\s*<code[\s\S]*$/, '')}`},
     {t: 'Held messages', id: 'held', icon: 'queue', sum: () => $('h-held').querySelector('.empty') ? 'None' : esc($('h-held').querySelectorAll('.row').length + ' waiting to be sent')},
     {t: 'Home Assistant entities', id: 'entities', icon: 'list', sum: () => `${$('sim-entities').querySelectorAll('code').length} entities ${kvLine('sim-entities', 'Sensors').replace(/^[\s\S]*(<span class="chip)/, '$1')}`},
-  ]);
+  ], null, true);
   rowList('tab-health', 'Supplier', [
     {t: 'New from your supplier', id: 'news', icon: 'new', sum: () => esc((($('p-news').textContent || '').trim().split(/[.:](\s|$)/)[0] || ''))},
     {t: 'Charging limits', id: 'limits', icon: 'limit', sum: () => `Supplier ${kvLine('p-limits', 'Supplier limit').replace(/<span[\s\S]*$/, '')} · charging at ${kvLine('p-limits', 'Charging at')}`},
@@ -6474,6 +6511,13 @@ document.addEventListener('keydown', (e) => {
   .season-lights { position: absolute; left: 0; right: 0; bottom: -14px; height: 22px; pointer-events: none; }
   .season-lights svg { width: 100%; height: 22px; display: block; }
   .season-lights g { filter: drop-shadow(0 0 3px currentColor); }
+  @media (max-width: 640px) {  /* (on a phone: just the icon, so the title bar stays on one line) */
+    .season-chip .sc-nm { display: none; }
+    header .bar { flex-wrap: nowrap !important; }
+    header h1 { font-size: 19px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    header .live #live-text { display: none; }  /* (the dot, with its text as a tooltip) */
+    .season-chip { padding: 3px 7px !important; }
+  }
   .season-chip { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 13px; padding: 3px 11px; border-radius: 999px;
     background: var(--card, #fff); color: var(--text, #333); border: 1px solid var(--divider, #e0e0e0); cursor: pointer; }
   .season-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px 14px; margin-top: 12px; }
@@ -6534,7 +6578,7 @@ document.addEventListener('keydown', (e) => {
     root.style.setProperty('--season-g', s.g);
     root.style.setProperty('--season-slot', s.slot || 'var(--primary)');
     const btn = document.getElementById('search-btn');
-    const chip = `<span class="season-chip" role="button" tabindex="0" title="Settings › Seasonal look">${s.icon} ${s.name}</span>`;
+    const chip = `<span class="season-chip" role="button" tabindex="0" title="${s.name}: Settings › Seasonal look" aria-label="${s.name}: seasonal look">${s.icon}<span class="sc-nm"> ${s.name}</span></span>`;
     if (btn) btn.insertAdjacentHTML('beforebegin', chip);
     else { const bar = document.querySelector('header .bar'); if (bar) bar.insertAdjacentHTML('beforeend', chip); }
     const header = document.querySelector('header');
@@ -6604,6 +6648,7 @@ document.addEventListener('keydown', (e) => {
     else if (t.id === 'season-try') { preview = t.value || null; shown = undefined; apply(); drawCard(); }
   });
   document.addEventListener('click', (e) => {
+    if (e.target.id === 'season-light') { cfg = {...cfg, on: true, cards: false, now: false, scene: false}; save(); return; }
     if (!e.target.closest('.season-chip')) return;
     if (typeof showTab === 'function') showTab('settings');
     setTimeout(() => { const c = document.getElementById('season-card') || document.getElementById('season-grid'); if (c) { if (c.tagName === 'DETAILS') c.open = true; c.scrollIntoView({block: 'center', behavior: 'smooth'}); } }, 50);

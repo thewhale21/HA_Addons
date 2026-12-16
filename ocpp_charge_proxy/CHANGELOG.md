@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.141.0 — A tidier Overview, Sessions and Diagnostics
+
+- **Improvement:** the Overview's Current session card is gone: the banner's **This session**
+  tile (in place of the energy meter) shows its kWh, since when, how long and the average kW, or
+  the last session's when none is going. Smart charging is now **your supplier's plan** under
+  What happens next, with the sensor it's from folded under **Where it's from**.
+- **Improvement:** the OCPP messages card is on Diagnostics › Debug, above the logs; the history
+  chart's key lists only what's on it.
+- **Improvement:** Sessions says how each one ended: a chip only for a stop by your supplier or a
+  restart, otherwise plain text with who unplugged it when that's known; one nothing here plugged in
+  says it was started by your supplier.
+- **Improvement:** Automations lists them in three groups: Planning, Your supplier's events and
+  Plugging in. Diagnostics › Health gives each row a green, amber or red dot.
+- **Improvement:** Settings › Seasonal look has **Banner only** (no pictures on the cards, by Now
+  or at the bottom). On a phone the title bar stays on one line: the seasonal chip is just its
+  icon, and the connection is its dot (its text on hover).
+- **Change:** power and energy to 1 decimal (kW, kWh) across the page; "—" when a charging limit
+  isn't known.
+
 ## 2.140.0 — Seasonal look on every tab
 
 - **Improvement:** the seasonal colours, falling picture and sprig are on every tab's banner

@@ -87,7 +87,7 @@ keeps to your supplier's limit while **Force schedule on supplier** is on
   add-on asks first, and if you go ahead it starts that night's slot 3 hours
   later (02:30–05:30) to stay within 6.
 - **Other suppliers** (EDF Energy, E.ON Next...) and **no supplier:** no limit.
-- **Overview › Smart charging** shows how much of it your supplier's slots
+- **Overview › What happens next (your supplier's plan)** shows how much of it your supplier's slots
   have used so far today (its completed and planned slots, as its
   integration lists them), and how much more it plans.
 - **Settings › Daily limit** can change it (a number of hours, 0 for none,
@@ -765,7 +765,7 @@ Turning the card off puts back anything its events changed.
   unplug, or if the supplier's ready time was changed (e.g. in its app)
   from the one the schedule set. The check starts 5 minutes after the
   plug-in, to give the supplier time to plan, and follows the plan as it
-  changes. The result shows on the Overview's Smart charging card and the
+  changes. The result shows on the Overview's What happens next card and the
   Automations tab; a mismatch also as a red chip on the Overview, and in the
   log. The supplier's planned slots are outlined in its colour on the
   Automations tab (whether or not this is on).
@@ -1065,7 +1065,7 @@ can usually be followed by changing a setting, without a new version of the
 add-on.
 
 **Noticing.** The add-on checks the supplier integration's data every 10
-minutes, and the Overview's Smart charging card and **Diagnostics › Health**
+minutes, and the Overview's What happens next card and **Diagnostics › Health**
 say when something looks wrong (an amber **Check**). The log says it too.
 For example:
 
@@ -1308,7 +1308,9 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   Each result says where it is, e.g. Settings › Everyday › Ready time.
 - **Header:** after the add-on is updated, an open page says so with a
   **Reload** button (the page itself is the old version until reloaded).
-- **Overview:** state, power, current, SoC and energy (with a **Check**
+- **Overview:** state, power, current, SoC and **This session** (its kWh,
+  since when, how long and the average kW; the last session's when none is
+  going; hover for the peak, transaction, ID tag and the meter) (with a **Check**
   chip when something's wrong with your supplier's integration or the
   supplier defaults: hover for what, click for Diagnostics › Health);
   **What happens next**: now, then each thing coming in the next 16 hours
@@ -1318,16 +1320,16 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   box around the edge, dashed while still planned, saving sessions, off-peak
   times hatched grey);
   things go above the strip, or below it where they'd overlap the one
-  before, and on a phone it scrolls sideways;
-  the current session;
-  **smart charging** (the charge slots your supplier plans, found
+  before, and on a phone it scrolls sideways; under it, **your supplier's
+  plan** (the charge slots your supplier plans, found
   automatically from the Octopus Energy, EDF Energy or E.ON Next integration, also
   shown along the top of the chart), and, with a daily limit, how much of it
   your supplier's slots have used so far in this limit day, how much more is
   planned, and a bar of both (from 12:00 for Octopus; with a rolling limit,
-  the last so many hours);
+  the last so many hours; the sensor it's from under **Where it's from**);
   and a chart of power, current (with your max and the supplier limit) or
-  SoC over the last 30 minutes to 24 hours, or 14 days. Drag across the
+  SoC over the last 30 minutes to 24 hours, or 14 days (its key lists only
+  what's on it). Power is shown to 1 decimal (kW and kWh). Drag across the
   chart or scroll over it to zoom (double-click or **Reset zoom** to go
   back). On a phone: tap for the reading, move a finger across it to go
   back or forward in time, pinch to zoom, double tap to go back (up and
@@ -1342,17 +1344,20 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   colour with their kWh, and when the schedule plugs in, a dashed band),
   and each day's energy and
   time charging; click a day to show only its sessions, or a charge to open
-  it), and the charging sessions of those 7 days (energy, duration, peak power, what ended them; transaction ID
+  it), and the charging sessions of those 7 days (energy, duration, peak power, what ended them: a chip
+  for a stop by your supplier or a restart, otherwise plain text saying who unplugged it when
+  that's known, e.g. **Unplugged by the schedule**; transaction ID
   and ID tag in the details; tagged with what started it: **Schedule**,
   **Charge now**, **Auto plug-in**, **Car plugged in**, **Before a saving
   session**, **Saving session adjusted**, **One-off**, **By hand** or
-  **Home Assistant**; and with your supplier's name, e.g.
+  **Home Assistant**, or **Started by** your supplier when nothing here plugged it in; and with your supplier's name, e.g.
   **Octopus Energy slot**, when the whole session was in its dispatch
   slots, or **Partly Octopus Energy slot** when only some was), kept across restarts,
   and the plug-ins of those 7 days that never got a session: when, for how long, who
   plugged in, and whether auto re-plug gave up on it or it was unplugged
   first.
-- **Automations:**
+- **Automations:** (the automations listed in three groups: Planning, Your supplier's events,
+  Plugging in)
   - The **Schedule** card's banner: what the schedule does next (and how
     long until, and what it did last), its On switch, and **Charge now**.
   - **Charge now** (in the banner): click how long to plug in for (1, 2, 3, 4, 6, 8 or 12
@@ -1387,7 +1392,7 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   **Advanced** (folded; click it to open, and search opens it for you): the
   smart charging sensor, your sensors, voltage, next slot sensors, controls,
   the simulated car and the seasonal look. A problem with a fix shows a button
-  next to it (on the Overview's Smart charging card and **Diagnostics ›
+  next to it (on the Overview's What happens next card and **Diagnostics ›
   Health**): **Pick one** or **Check the sensor** opens that setting, **Open
   it in Home Assistant** opens your supplier's integration, **Looks fine,
   hide** hides an integration update, and the schedule check's ready time
@@ -1404,7 +1409,8 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   plugged-in stretches in its colours. Three extras, each with its own
   switch: a picture on each card's top edge (at Christmas, a garland of
   coloured lights with a wreath in the middle), one
-  by Now on the Overview timeline, and a scene at the bottom of the page.
+  by Now on the Overview timeline, and a scene at the bottom of the page;
+  **Banner only** turns all three off. On a phone the chip is just its icon.
   Each one's month can be changed, or
   turned Off; two in one month: the first in the list shows. Saved with the
   add-on (`seasons` in `/api/settings`), so every browser shows the same;
@@ -1433,7 +1439,7 @@ follows your Home Assistant theme. Settings save as soon as you change them.
     6 hours before midday and another 6 from midday are fine), or rolling
     (automatic for the others): no more than the limit in any period of the
     **Reset frequency** (24 hours unless changed, 1–168 hours). The
-    Overview's Smart charging card shows how much of it is used: the
+    Overview's What happens next card shows how much of it is used: the
     charging the sessions record since the reset, each session to the
     nearest half hour as Octopus counts it (not the length of the supplier's
     dispatches, which can span time the car was unplugged), plus what's
@@ -1449,13 +1455,14 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   something](#when-your-supplier-changes-something)); anything set on this
   tab still wins.
 - **Diagnostics**, in two parts:
-  - **Health:** version, uptime, reconnects and the last drop's reason,
+  - **Health:** each row has a green, amber or red dot on its icon;
+    version, uptime, reconnects and the last drop's reason,
     heartbeat and clock offset, the Home Assistant link and the add-on's
     Home Assistant entities, and any held messages. At the bottom,
     **Supplier**: what your supplier has set: charging limits, charging
     profiles drawn as a timeline, the local authorisation list and every
     configuration key.
-  - **Debug:** tools for testing and bug reports:
+  - **Debug:** the last OCPP message each way (from the Overview), then tools for testing and bug reports:
     - Test values: a power override (reported instead of the simulation)
       and a test SoC.
     - **Send a message** now as the charger: a StatusNotification (any
