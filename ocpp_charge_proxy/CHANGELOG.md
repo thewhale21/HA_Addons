@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.142.2 — Seasonal touches
+
+- **Improvement:** a few of the seasonal surprises have been reworked, and they're smoother.
+
 ## 2.142.1 — Keeping the surprise
 
 - **Docs:** the 2.142.0 changelog entry no longer says what happens.
