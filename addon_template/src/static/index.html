@@ -1566,10 +1566,17 @@ document.addEventListener('keydown', (e) => {
   }
   let ro = null, shown = null;
   // ---------- Easter eggs: click the seasonal icon on a banner (5 quick clicks: the big version) ----------
-  // Pictures fly over the page in a layer of their own (no clicks blocked, removed when done);
-  // with reduced motion, just a nod of the icon.
+  // Pictures fly over the page in a layer of their own (no clicks blocked, removed when done).
+  // Paths are sampled densely and eased (in JS, so every browser moves the same), sprites turn by
+  // squeezing through their middle, and fast ones stretch. With reduced motion, just a nod of the icon.
   const EGG = (() => {
     const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, sm = (t) => t * t * (3 - 2 * t);
+    const E = {
+      lin: (t) => t, in: (t) => t * t * t, out: (t) => 1 - Math.pow(1 - t, 3), inOut: (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
+      backOut: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+    };
+    const D = () => window.innerWidth < 640 ? .55 : 1;  // (fewer on a phone)
     const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
     let layer = null, live = 0;
     function stage() {
@@ -1579,60 +1586,135 @@ document.addEventListener('keydown', (e) => {
       }
       return layer;
     }
-    // A picture w × h, its centre moved through frames [{x, y, r (deg), s (scale), o (opacity), f (flip), t (0..1)}]
+    const kf = (f, w, h) => {
+      const s = f.s ?? 1, k = {transform: `translate(${(f.x - w / 2).toFixed(1)}px, ${(f.y - h / 2).toFixed(1)}px) rotate(${(f.r || 0).toFixed(1)}deg) `
+        + `scale(${((f.f ? -1 : 1) * (f.sx ?? 1) * s).toFixed(3)}, ${((f.sy ?? 1) * s).toFixed(3)})`, opacity: clamp(f.o ?? 1, 0, 1)};
+      if (f.t != null) k.offset = f.t;
+      return k;
+    };
+    // A picture w × h, its centre moved through frames [{x, y, r (deg), s, sx, sy, o, f (flip), t (0..1)}]
     function sprite(html, w, h, frames, ms, opt = {}) {
       const el = document.createElement('div');
       el.className = 'egg-sp'; el.style.width = w + 'px'; el.style.height = h + 'px'; el.innerHTML = html;
       stage().appendChild(el); live++;
-      const kf = frames.map((f) => {
-        const k = {transform: `translate(${f.x - w / 2}px, ${f.y - h / 2}px) rotate(${f.r || 0}deg) scale(${(f.f ? -1 : 1) * (f.s ?? 1)}, ${f.s ?? 1})`, opacity: f.o ?? 1};
-        if (f.t != null) k.offset = f.t;
-        return k;
-      });
-      const a = el.animate(kf, {duration: ms, delay: opt.delay || 0, easing: opt.easing || 'linear', fill: 'forwards'});
+      const a = el.animate(frames.map((f) => kf(f, w, h)), {duration: ms, delay: opt.delay || 0, easing: opt.easing || 'linear', fill: 'forwards'});
       const done = () => { el.remove(); live--; };
       a.finished.then(done, done);
       return el;
     }
-    // Frames along a path fn(t) → {x, y, ...}, facing the way it's going (flipped when going left)
-    const along = (fn, n = 32, face = true) => {
-      const pts = Array.from({length: n + 1}, (_, i) => ({...fn(i / n), t: i / n}));
-      if (face) pts.forEach((p, i) => { const q = pts[Math.min(n, i + 1)], b = pts[Math.max(0, i - 1)]; if (p.f == null) p.f = (q.x - b.x) < 0; });
-      return pts;
-    };
-    // Sparks flying out from (x, y)
-    function burst(x, y, n, cols, r, ms, delay = 0, size = 5) {
+    // Along a path fn(u) → {x, y, r, s, sx, sy, o} (u eased from the time by opt.ease), sampled about every
+    // 25 ms. opt.face: 'flip' (faces the way it's going, turning by squeezing through its middle), 'bank'
+    // (that, and tilts up or down with the path) or 'tangent' (rotates with the path); opt.stretch: longer
+    // when fast; opt.pop: springs in; fades out over the end unless opt.fade === false.
+    function fly(html, w, h, fn, ms, opt = {}) {
+      const n = opt.n || clamp(Math.round(ms / 25), 24, 220), ease = opt.ease || E.lin, dt = ms / n;
+      const fr = Array.from({length: n + 1}, (_, i) => ({...fn(clamp(ease(i / n), 0, 1)), t: i / n}));
+      let facing = opt.facing || 1;
+      fr.forEach((f, i) => {
+        const a = fr[Math.max(0, i - 1)], b = fr[Math.min(n, i + 1)], vx = (b.x - a.x) / (2 * dt), vy = (b.y - a.y) / (2 * dt), sp = Math.hypot(vx, vy);
+        if (opt.face === 'tangent' && sp > .005) f.r = (f.r || 0) + Math.atan2(vy, vx) * 180 / Math.PI;
+        if (opt.face === 'flip' || opt.face === 'bank') {
+          if (sp > .02 && Math.abs(vx) > sp * .25) facing = vx < 0 ? -1 : 1;
+          f.dir = facing;
+          if (opt.face === 'bank' && sp > .02) f.r = (f.r || 0) + clamp(Math.atan2(vy, Math.abs(vx)) * 57.3 * .5, -26, 26) * facing;
+        }
+        if (opt.stretch) { const k = 1 + clamp(sp * opt.stretch, 0, .7); f.sx = (f.sx ?? 1) * k; f.sy = (f.sy ?? 1) / Math.sqrt(k); }
+        if (opt.pop && f.t < .16) f.s = (f.s ?? 1) * (.5 + .5 * E.backOut(f.t / .16));
+        if (opt.fade !== false) f.o = (f.o ?? 1) * Math.min(1, f.t / (opt.fadeIn || .04), (1 - f.t) / (opt.fadeOut || .15));
+      });
+      if (opt.face === 'flip' || opt.face === 'bank') {  // turning round: a squeeze over about 120 ms
+        const k = Math.max(1, Math.round(60 / dt));
+        fr.forEach((f) => { f.sx = (f.sx ?? 1) * f.dir; });
+        const turns = fr.map((f, i) => i && f.dir !== fr[i - 1].dir ? i : -1).filter((i) => i > 0);
+        for (const i of turns) for (let j = -k; j <= k; j++) {
+          const q = fr[i + j]; if (!q) continue;
+          q.sx = Math.sign(q.sx) * Math.max(.1, Math.abs(q.sx) * Math.sin(Math.abs(j) / (k + 1) * Math.PI / 2 + .1));
+        }
+      }
+      return sprite(html, w, h, fr, ms, opt);
+    }
+    // A soft glowing dot (a gradient, not a shadow: cheap to move about)
+    const glow = (c) => `<i style="background:radial-gradient(circle,#fff 0 16%,${c} 34%,transparent 70%)"></i>`;
+    function flash(x, y, r, delay) {
+      sprite(glow('rgba(255,255,255,.8)'), r, r, [{x, y, s: .2, o: .95}, {x, y, s: 1, o: .6, t: .35}, {x, y, s: 1.3, o: 0}], 320, {delay});
+    }
+    // Sparks out from (x, y): fast then slowing, falling under gravity, fading
+    function burst(x, y, n, cols, r, ms, delay = 0, size = 5, grav = .5) {
+      n = Math.max(4, Math.round(n * D()));
       for (let i = 0; i < n; i++) {
-        const a = i / n * Math.PI * 2 + rnd(-.2, .2), d = r * rnd(.55, 1), c = pick(cols);
-        sprite(`<i style="background:${c};box-shadow:0 0 6px ${c}"></i>`, size, size, [
-          {x, y, s: .3, o: 0}, {x, y, s: .5, t: .02},
-          {x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, s: 1, t: .5},
-          {x: x + Math.cos(a) * d * 1.12, y: y + Math.sin(a) * d * 1.12 + r * .45, s: .5, o: 0}], ms, {delay, easing: 'cubic-bezier(.15,.7,.3,1)'});
+        const a = i / n * Math.PI * 2 + rnd(-.25, .25), d = r * rnd(.5, 1), g = r * grav * rnd(.7, 1.2), c = pick(cols), sz = size * 3;
+        fly(glow(c), sz, sz, (u) => ({x: x + Math.cos(a) * d * E.out(u), y: y + Math.sin(a) * d * E.out(u) + g * u * u, s: 1 - .5 * u, o: 1 - u * u}), ms * rnd(.85, 1.15),
+          {delay, fadeIn: .02, fadeOut: .05, n: 30});
       }
     }
     function rocket(x0, y0, x1, y1, cols, delay, r = 90, n = 26) {
-      sprite('<i style="background:#fff8e1;box-shadow:0 0 8px 3px #ffd54f"></i>', 5, 5, [{x: x0, y: y0, s: .6}, {x: x1, y: y1, s: 1, t: .97}, {x: x1, y: y1, o: 0}],
-        650, {delay, easing: 'cubic-bezier(.3,.6,.4,1)'});
-      burst(x1, y1, n, cols, r, 1500, delay + 630);
+      const ms = 720, path = (u) => ({x: lerp(x0, x1, u) + Math.sin(u * 24) * 3 * (1 - u), y: lerp(y0, y1, u)});
+      fly(glow('#ffd54f'), 14, 14, path, ms, {delay, ease: E.out, face: 'tangent', stretch: 1.2, fade: false, n: 30});
+      for (let i = 1; i < 9; i++) {  // a trail of embers
+        const p = path(E.out(i / 9));
+        sprite(glow('#ffb300'), 8, 8, [{x: p.x, y: p.y, s: 1, o: .8}, {x: p.x + rnd(-4, 4), y: p.y + 14, s: .3, o: 0}], 450, {delay: delay + i / 9 * ms});
+      }
+      flash(x1, y1, r * 1.1, delay + ms - 20);
+      burst(x1, y1, n, cols, r, 1500, delay + ms - 20, 5, .55);
+    }
+    // Falling from (x0, y0) to the floor at x1: squashes on each landing, bounces twice, then rolls (roll px)
+    // or settles, and fades; keep: how long it stays
+    function drop(html, w, h, x0, y0, x1, floor, keep, delay, spin = 0, roll = 0) {
+      const ms = 1500 + keep, T = (v) => v / ms, fall = Math.max(350, Math.sqrt(Math.max(1, floor - y0)) * 34);
+      const fy = floor - h / 2, fr = [];
+      for (let i = 0; i <= 12; i++) { const q = i / 12; fr.push({x: lerp(x0, x1, q * .8), y: lerp(y0, fy, q * q), r: spin * q * .7, sx: 1 - q * .06, sy: 1 + q * .1, t: T(fall) * q}); }
+      const squash = (at, x, k) => ({x, y: fy + h * (1 - k) / 2, r: spin * .8, sx: 1 + (1 - k) * 1.2, sy: k, t: T(at)});
+      let t = fall, x = lerp(x0, x1, .8);
+      fr.push(squash(t + 60, x, .7));
+      t += 60; fr.push({x: lerp(x, x1, .5), y: fy - 34, r: spin * .9, sx: .94, sy: 1.08, t: T(t + 230)});
+      t += 230; fr.push(squash(t + 200, x1, .82));
+      t += 200; fr.push({x: x1, y: fy - 9, r: spin, t: T(t + 120)});
+      t += 120; fr.push(squash(t + 110, x1, .92));
+      t += 110; fr.push({x: x1, y: fy, r: spin, t: T(t + 90)});
+      t += 90;
+      const end = clamp(t + 500, t + 1, ms);
+      fr.push({x: x1 + roll, y: fy, r: spin + roll / (h / 2) * 57.3, t: T(end)});
+      fr.push({x: x1 + roll, y: fy, r: spin + roll / (h / 2) * 57.3, o: 1, t: Math.max(T(end), .9)});
+      fr.push({x: x1 + roll, y: fy, r: spin + roll / (h / 2) * 57.3, o: 0, t: 1});
+      fr.sort((a, b) => a.t - b.t).forEach((f, i, a) => { if (i && f.t <= a[i - 1].t) f.t = Math.min(1, a[i - 1].t + .001); });
+      sprite(html, w, h, fr, ms, {delay});
+    }
+    // The beach for Summer holidays: one strip, however many clicks (each one keeps it up for longer)
+    let beach = null, beachEnd = 0, beachTimer = 0;
+    function showBeach(W, ms) {
+      if (!beach || !beach.isConnected) {
+        beach = document.createElement('div'); beach.className = 'egg-beach'; beach.innerHTML = P.beach(Math.max(W, 400));
+        stage().prepend(beach);  // (behind everything else in the layer)
+        beach.getBoundingClientRect();
+      }
+      beach.classList.add('on');
+      beachEnd = Math.max(beachEnd, Date.now() + ms);
+      clearTimeout(beachTimer);
+      beachTimer = setTimeout(() => {
+        const b = beach; if (!b) return;
+        b.classList.remove('on'); beach = null;
+        setTimeout(() => b.remove(), 600);
+      }, beachEnd - Date.now());
     }
     // --- the pictures ---
     const P = {
       bee: svg(40, 30, '<g class="flap"><ellipse cx="17" cy="9" rx="7" ry="9" fill="#fff" opacity=".85"/><ellipse cx="25" cy="10" rx="6" ry="8" fill="#fff" opacity=".7"/></g>'
         + '<ellipse cx="21" cy="19" rx="12" ry="8" fill="#ffca28"/><path d="M17 11.5v15M23 11v16" stroke="#3e2723" stroke-width="3"/><circle cx="32" cy="17" r="5" fill="#3e2723"/><circle cx="34" cy="16" r="1.3" fill="#fff"/><path d="M9 19l-5 1" stroke="#3e2723" stroke-width="2"/>'),
-      butterfly: (c, d) => svg(40, 34, `<g class="flapx"><path d="M20 17C12 2 2 2 3 11s9 8 17 6z" fill="${c}"/><path d="M20 17C28 2 38 2 37 11s-9 8-17 6z" fill="${c}"/>`
+      butterfly: (c, d) => svg(40, 34, `<g class="wings"><path d="M20 17C12 2 2 2 3 11s9 8 17 6z" fill="${c}"/><path d="M20 17C28 2 38 2 37 11s-9 8-17 6z" fill="${c}"/>`
         + `<path d="M20 18C13 22 6 30 11 32s8-6 9-13z" fill="${d}"/><path d="M20 18C27 22 34 30 29 32s-8-6-9-13z" fill="${d}"/></g><rect x="19" y="9" width="2.4" height="18" rx="1.2" fill="#3e2723"/>`),
       heart: (c) => svg(24, 22, `<path d="M12 21C5 15 1 11 1 6.5A5.5 5.5 0 0 1 12 4a5.5 5.5 0 0 1 11 2.5C23 11 19 15 12 21z" fill="${c}"/>`),
-      petal: (c) => svg(14, 22, `<ellipse cx="7" cy="11" rx="6" ry="10" fill="${c}"/>`),
-      sleigh: svg(190, 64, '<path d="M8 40h60" stroke="#8d6e63" stroke-width="1.5"/>'
-        + [0, 34].map((x) => `<g transform="translate(${x} 0)"><ellipse cx="20" cy="34" rx="13" ry="7" fill="#8d5a3a"/><path d="M14 40l-3 10M27 40l3 10" stroke="#6d4c41" stroke-width="2.6" class="leg"/>`
-          + `<circle cx="33" cy="25" r="5.5" fill="#8d5a3a"/><path d="M31 20l-3-8M28 14l-4-2M35 20l2-8M36 14l4-3" stroke="#5d4037" stroke-width="1.8" fill="none"/>${x ? '' : '<circle cx="38" cy="26" r="2.2" fill="#e53935"/>'}</g>`).join('')
-        + '<path d="M72 44h62q14 0 18-16h-10q-4 8-12 8H86q-6 0-10-8z" fill="#c62828"/><path d="M70 52h80q10 0 12-8" stroke="#ffd54f" stroke-width="3" fill="none"/>'
-        + '<circle cx="112" cy="20" r="9" fill="#e53935"/><circle cx="112" cy="12" r="6" fill="#ffccbc"/><path d="M106 14q6 9 12 0" fill="#fff"/><path d="M105 9l7-8 7 8z" fill="#e53935"/><circle cx="112" cy="1" r="2.2" fill="#fff"/>'
-        + '<rect x="124" y="14" width="16" height="14" rx="2" fill="#43a047"/><path d="M132 14v14M124 21h16" stroke="#ffd54f" stroke-width="2"/>'),
+      petal: (c) => svg(14, 22, `<ellipse cx="7" cy="11" rx="6" ry="10" fill="${c}"/><path d="M7 3v16" stroke="#fff" stroke-width=".8" opacity=".5"/>`),
+      reindeer: svg(80, 54, [0, 36].map((x) => `<g transform="translate(${x} 0)"><ellipse cx="18" cy="32" rx="13" ry="7" fill="#8d5a3a"/><path d="M12 38l-3 11M25 38l3 11" stroke="#6d4c41" stroke-width="2.6" class="leg"/>`
+        + `<circle cx="31" cy="23" r="5.5" fill="#8d5a3a"/><path d="M29 18l-3-8M26 12l-4-2M33 18l2-8M34 12l4-3" stroke="#5d4037" stroke-width="1.8" fill="none"/>${x ? '<circle cx="36" cy="24" r="2.2" fill="#e53935"/>' : ''}</g>`).join('')
+        + '<path d="M0 34h6M38 34h8" stroke="#8d6e63" stroke-width="1.4"/>'),
+      sleigh: svg(100, 56, '<path d="M0 36h22" stroke="#8d6e63" stroke-width="1.4"/><path d="M14 40h62q14 0 18-16h-10q-4 8-12 8H28q-6 0-10-8z" fill="#c62828"/><path d="M12 48h80q10 0 12-8" stroke="#ffd54f" stroke-width="3" fill="none"/>'
+        + '<circle cx="54" cy="16" r="9" fill="#e53935"/><circle cx="54" cy="8" r="6" fill="#ffccbc"/><path d="M48 10q6 9 12 0" fill="#fff"/>'
+        + '<g class="pt hat"><path d="M47 5l7-8 7 8z" fill="#e53935"/><circle cx="54" cy="-3" r="2.2" fill="#fff"/></g>'
+        + '<rect x="66" y="10" width="16" height="14" rx="2" fill="#43a047"/><path d="M74 10v14M66 17h16" stroke="#ffd54f" stroke-width="2"/>'),
       present: (c, b) => svg(30, 30, `<rect x="3" y="10" width="24" height="18" rx="2" fill="${c}"/><rect x="1" y="7" width="28" height="6" rx="1.5" fill="${c}"/><path d="M15 7v21" stroke="${b}" stroke-width="4"/>`
         + `<path d="M15 7c-4-6-10-5-8-1s8 1 8 1zm0 0c4-6 10-5 8-1s-8 1-8 1z" fill="none" stroke="${b}" stroke-width="2.4"/>`),
       crab: svg(46, 30, '<g class="leg"><path d="M11 20l-8 6M13 22l-6 7M33 22l6 7M35 20l8 6" stroke="#c62828" stroke-width="2.2"/></g>'
-        + '<ellipse cx="23" cy="18" rx="13" ry="8" fill="#e53935"/><path d="M10 14l-6-8m0 0l-3 4m3-4l4 1M36 14l6-8m0 0l3 4m-3-4l-4 1" stroke="#e53935" stroke-width="3" stroke-linecap="round" fill="none"/>'
+        + '<ellipse cx="23" cy="18" rx="13" ry="8" fill="#e53935"/><g class="claws"><path d="M10 14l-6-8m0 0l-3 4m3-4l4 1M36 14l6-8m0 0l3 4m-3-4l-4 1" stroke="#e53935" stroke-width="3" stroke-linecap="round" fill="none"/></g>'
         + '<circle cx="19" cy="11" r="2.6" fill="#fff"/><circle cx="27" cy="11" r="2.6" fill="#fff"/><circle cx="19" cy="11" r="1.2" fill="#000"/><circle cx="27" cy="11" r="1.2" fill="#000"/>'),
       beach: (w) => svg(w, 48, `<path d="M0 10${Array.from({length: Math.ceil(w / 80)}, () => 'q20-6 40 0t40 0').join('')}V48H0z" fill="#f3d9a4"/>`
         + `<path d="M0 10${Array.from({length: Math.ceil(w / 80)}, () => 'q20-6 40 0t40 0').join('')}" stroke="#fff8e1" stroke-width="3" fill="none"/>`
@@ -1642,190 +1724,263 @@ document.addEventListener('keydown', (e) => {
         + `<path d="M0 190V150Q${w * .5} 140 ${w * .7} 70Q${w * .78} 20 ${w * .9} 24Q${w} 30 ${w * .98} 60Q${w * .93} 44 ${w * .87} 52Q${w * .81} 70 ${w * .84} 120Q${w * .86} 160 ${w * .9} 190z" fill="url(#egg-wv)"/>`
         + `<path d="M${w * .7} 70Q${w * .78} 20 ${w * .9} 24Q${w} 30 ${w * .98} 60" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"/>`
         + Array.from({length: 10}, (_, i) => `<circle cx="${w * (.86 + (i % 5) * .03)}" cy="${150 + (i % 3) * 12 - (i < 5 ? 0 : 20)}" r="${4 + (i % 3) * 2}" fill="#fff" opacity=".8"/>`).join('')),
+      foam: svg(30, 14, '<ellipse cx="9" cy="8" rx="8" ry="5" fill="#fff"/><ellipse cx="20" cy="7" rx="9" ry="6" fill="#fff"/>'),
       apple: svg(24, 26, '<path d="M12 8c-6-4-11 1-10 8s6 10 10 8c4 2 9-1 10-8s-4-12-10-8z" fill="#e53935"/><path d="M12 8q0-5 3-7" stroke="#5d4037" stroke-width="2" fill="none"/><path d="M13 5q5-3 8 0q-4 3-8 0z" fill="#7cb342"/>'),
       leaf: (c) => svg(22, 22, `<path d="M3 19Q2 4 19 3q1 15-16 16z" fill="${c}"/><path d="M3 19L14 8" stroke="#6d4c41" stroke-width="1.2"/>`),
       ghost: svg(40, 48, '<path d="M4 46V20a16 16 0 0 1 32 0v26l-6-5-5 5-5-5-5 5-5-5z" fill="#fafafa" opacity=".92"/><ellipse cx="15" cy="20" rx="3" ry="4.5" fill="#263238"/><ellipse cx="25" cy="20" rx="3" ry="4.5" fill="#263238"/><ellipse cx="20" cy="30" rx="3.5" ry="4" fill="#263238"/>'),
       bat: svg(44, 22, '<g class="flap"><path d="M22 10C16 2 6 2 1 8q5 0 6 4q4-3 7 1q3-4 8-3zM22 10C28 2 38 2 43 8q-5 0-6 4q-4-3-7 1q-3-4-8-3z" fill="#212121"/></g><circle cx="22" cy="12" r="4.5" fill="#212121"/><path d="M19 8l1-4 2 4M25 8l-1-4-2 4" fill="#212121"/><circle cx="20.5" cy="12" r=".9" fill="#ffca28"/><circle cx="23.5" cy="12" r=".9" fill="#ffca28"/>'),
       wheel: (c) => svg(40, 40, `<g fill="none" stroke-linecap="round" stroke-width="3"><path d="M20 20m-2 0a2 2 0 1 1 4 0a6 6 0 1 1-12 0a10 10 0 1 1 20 0a14 14 0 1 1-28 0" stroke="${c}"/></g><circle cx="20" cy="20" r="3" fill="#fff"/>`),
+      tree: svg(260, 340, '<rect x="116" y="300" width="28" height="40" rx="3" fill="#6d4c41"/>'
+        + [[0, 300, 130, 92], [1, 232, 108, 80], [2, 172, 86, 70], [3, 118, 62, 62]].map(([i, y, hw, hh]) => `<g class="pt tier" style="transform-origin:50% 100%"><path d="M${130 - hw} ${y}L130 ${y - hh}L${130 + hw} ${y}q-${hw} 14-${hw * 2} 0z" fill="${['#1b5e20', '#2e7d32', '#388e3c', '#43a047'][i]}"/>`
+          + `<path d="M${130 - hw * .8} ${y - 6}Q130 ${y + 8} ${130 + hw * .8} ${y - 18}" stroke="#ffd54f" stroke-width="3" fill="none" opacity=".9"/></g>`).join('')
+        + [[86, 288], [150, 292], [190, 280], [110, 252], [168, 230], [74, 274], [132, 214], [100, 196], [158, 170], [118, 150], [146, 120], [178, 262], [62, 296], [200, 298]]
+          .map(([x, y], i) => `<circle class="pt bauble" cx="${x}" cy="${y}" r="7" fill="${['#e53935', '#ffd54f', '#42a5f5', '#ab47bc', '#ff7043'][i % 5]}"/>`).join('')),
+      bigstar: svg(40, 40, '<path d="M20 1l5.3 12.2L38 14.5l-9.6 8.6L31.2 36 20 29.3 8.8 36l2.8-12.9L2 14.5l12.7-1.3z" fill="#ffd54f" stroke="#fff8e1" stroke-width="1.5"/>'),
+      meteor: '<b class="mt"></b><b class="mh"></b>',
       egg: (c, d) => svg(80, 100, '<g class="pt chick"><circle cx="40" cy="48" r="17" fill="#ffd54f"/><path d="M31 33q4-6 7-1M41 32q3-5 7 0" stroke="#ffb300" stroke-width="2" fill="none"/>'
         + '<g class="pt eye"><circle cx="34" cy="45" r="2.4" fill="#3e2723"/><circle cx="46" cy="45" r="2.4" fill="#3e2723"/></g><path d="M37 51h6l-3 5z" fill="#fb8c00"/></g>'
         + `<path d="M10 52L17 46L24 54L31 46L38 54L45 46L52 54L59 46L66 54L70 52A30 38 0 1 1 10 52Z" fill="${c}"/><path d="M14 74q26 10 52 0" stroke="${d}" stroke-width="4" fill="none"/>`
         + `<g class="pt top"><path d="M10 52L17 46L24 54L31 46L38 54L45 46L52 54L59 46L66 54L70 52A30 38 0 0 0 10 52Z" fill="${c}"/><circle cx="30" cy="34" r="3" fill="${d}"/><circle cx="46" cy="28" r="3" fill="${d}"/><circle cx="55" cy="40" r="3" fill="${d}"/></g>`
         + '<path class="crack" d="M10 52L17 46L24 54L31 46L38 54L45 46L52 54L59 46L66 54L70 52" stroke="#6d4c41" stroke-width="2" fill="none" stroke-dasharray="120" stroke-dashoffset="120"/>'),
     };
-    // An Easter egg at (x, y): wobbles, cracks, a chick looks out and blinks, then hides again
+    // An Easter egg at (x, y): pops in, gathers itself, wobbles, cracks; the lid flies up and rocks, a chick
+    // pops up past its mark and settles, tilts its head, blinks twice, ducks back down and the lid shuts
     function hatch(x, y, delay = 0, k = 1) {
-      const ms = 4200, cols = pick([['#ffd6e5', '#ec407a'], ['#d6ecff', '#42a5f5'], ['#e5ffd6', '#66bb6a'], ['#fff3c4', '#ffa000']]);
-      const el = sprite(P.egg(cols[0], cols[1]), 80 * k, 100 * k, [{x, y, s: 0}, {x, y, s: 1, t: .07}, {x, y, r: -12, t: .12}, {x, y, r: 12, t: .17}, {x, y, r: -9, t: .22},
-        {x, y, r: 7, t: .26}, {x, y, r: 0, t: .3}, {x, y, s: 1, t: .92}, {x, y, s: 0, o: 0}], ms, {delay});
+      const ms = 3800, cols = pick([['#ffd6e5', '#ec407a'], ['#d6ecff', '#42a5f5'], ['#e5ffd6', '#66bb6a'], ['#fff3c4', '#ffa000']]);
+      const el = sprite(P.egg(cols[0], cols[1]), 80 * k, 100 * k, [{x, y, s: 0, o: 0}, {x, y, s: 1.1, t: .05}, {x, y, s: .96, t: .08}, {x, y, s: 1, t: .1},
+        {x, y: y + 3, sx: 1.08, sy: .9, t: .13}, {x, y, t: .155}, {x, y, r: -12, t: .19}, {x, y, r: 11, t: .23}, {x, y, r: -8, t: .27}, {x, y, r: 5, t: .3}, {x, y, r: 0, t: .33},
+        {x, y, t: .42}, {x, y: y + 2, sx: 1.05, sy: .94, t: .44}, {x, y, t: .47}, {x, y, t: .9}, {x, y, s: 1.06, t: .93}, {x, y, s: 0, o: 0}], ms, {delay});
       const q = (sel) => el.querySelector(sel), o = {duration: ms, delay, fill: 'both'};
-      q('.crack').animate([{strokeDashoffset: 120}, {strokeDashoffset: 120, offset: .3}, {strokeDashoffset: 0, offset: .36}, {strokeDashoffset: 0, opacity: 1, offset: .84}, {opacity: 0, offset: .88}, {opacity: 0}], o);
-      q('.top').animate([{transform: 'none'}, {transform: 'none', offset: .37}, {transform: 'translate(-6px,-26px) rotate(-28deg)', offset: .44},
-        {transform: 'translate(-6px,-26px) rotate(-28deg)', offset: .79}, {transform: 'none', offset: .86}, {transform: 'none'}], o);
-      q('.chick').animate([{transform: 'translateY(26px)'}, {transform: 'translateY(26px)', offset: .4}, {transform: 'translateY(-4px)', offset: .47}, {transform: 'translateY(0)', offset: .5},
-        {transform: 'translateY(0)', offset: .73}, {transform: 'translateY(26px)', offset: .79}, {transform: 'translateY(26px)'}], o);
-      q('.eye').animate([{transform: 'scaleY(1)'}, {transform: 'scaleY(1)', offset: .56}, {transform: 'scaleY(.1)', offset: .575}, {transform: 'scaleY(1)', offset: .59},
-        {transform: 'scaleY(1)', offset: .65}, {transform: 'scaleY(.1)', offset: .665}, {transform: 'scaleY(1)', offset: .68}, {transform: 'scaleY(1)'}], o);
+      q('.crack').animate([{strokeDashoffset: 120}, {strokeDashoffset: 120, offset: .33}, {strokeDashoffset: 0, offset: .4}, {strokeDashoffset: 0, opacity: 1, offset: .84}, {opacity: 0, offset: .87}, {opacity: 0}], o);
+      q('.top').animate([{transform: 'none'}, {transform: 'none', offset: .42}, {transform: 'translate(-8px,-34px) rotate(-38deg)', offset: .48}, {transform: 'translate(-6px,-25px) rotate(-24deg)', offset: .52},
+        {transform: 'translate(-6px,-28px) rotate(-31deg)', offset: .56}, {transform: 'translate(-6px,-27px) rotate(-28deg)', offset: .78}, {transform: 'translate(0,2px) rotate(5deg)', offset: .84},
+        {transform: 'rotate(-2deg)', offset: .87}, {transform: 'none', offset: .89}, {transform: 'none'}], o);
+      q('.chick').animate([{transform: 'translateY(26px)'}, {transform: 'translateY(26px)', offset: .44}, {transform: 'translateY(-9px) scale(.94,1.08)', offset: .5},
+        {transform: 'translateY(2px) scale(1.07,.93)', offset: .54}, {transform: 'translateY(0)', offset: .57}, {transform: 'rotate(-13deg)', offset: .62}, {transform: 'rotate(9deg)', offset: .68},
+        {transform: 'rotate(0)', offset: .72}, {transform: 'translateY(-2px)', offset: .75}, {transform: 'translateY(26px)', offset: .8}, {transform: 'translateY(26px)'}], o);
+      q('.eye').animate([{transform: 'scaleY(1)'}, {transform: 'scaleY(1)', offset: .6}, {transform: 'scaleY(.1)', offset: .615}, {transform: 'scaleY(1)', offset: .63},
+        {transform: 'scaleY(1)', offset: .69}, {transform: 'scaleY(.1)', offset: .705}, {transform: 'scaleY(1)', offset: .72}, {transform: 'scaleY(1)'}], o);
     }
-    // Something falling from (x0, y0) and bouncing to rest on the bottom of the screen
-    function drop(html, w, h, x0, y0, x1, floor, ms, delay, spin = 0) {
-      const fall = .5;
-      const fr = Array.from({length: 11}, (_, i) => { const t = i / 10; return {x: x0 + (x1 - x0) * t * fall, y: y0 + (floor - y0) * t * t, r: spin * t * .6, t: t * fall}; });
-      fr.push({x: x0 + (x1 - x0) * .62, y: floor - 36, r: spin * .75, t: .62}, {x: x0 + (x1 - x0) * .72, y: floor, r: spin * .85, t: .72},
-        {x: x0 + (x1 - x0) * .78, y: floor - 10, r: spin * .9, t: .78}, {x: x1, y: floor, r: spin, t: .84}, {x: x1, y: floor, r: spin, o: 1, t: .93}, {x: x1, y: floor, r: spin, o: 0});
-      sprite(html, w, h, fr, ms, {delay});
+    // The big Christmas one: a tree grows up from the bottom tier by tier, its baubles light up one by one,
+    // then the star on top swells, pulsing faster and brighter, until it bursts into falling gold; snow throughout
+    function tree(W, H) {
+      const ms = 6400, k = Math.min(1.25, H * .72 / 340, W * .8 / 260), tw = 260 * k, th = 340 * k, cx = W / 2, top = H - th;
+      const T = sprite(P.tree, tw, th, [{x: cx, y: H, sy: 0, o: 1}, {x: cx, y: H - th * .55, sy: 1.1, t: .12}, {x: cx, y: H - th * .48, sy: .96, t: .16}, {x: cx, y: H - th / 2, t: .19},
+        {x: cx, y: H - th / 2, t: .86}, {x: cx, y: H - th * .45, sy: .9, sx: 1.03, t: .9}, {x: cx, y: H, sy: 0, sx: .8, o: .6}], ms);
+      // tiers spring out from the bottom up; baubles light one by one; the garland shimmers
+      T.querySelectorAll('.tier').forEach((g, i, all) => g.animate([{transform: 'scale(0)'}, {transform: 'scale(0)', offset: .04 + (all.length - 1 - i) * .03},
+        {transform: 'scale(1.15)', offset: .1 + (all.length - 1 - i) * .03}, {transform: 'scale(.97)', offset: .13 + (all.length - 1 - i) * .03}, {transform: 'scale(1)', offset: .16 + (all.length - 1 - i) * .03}, {transform: 'scale(1)'}],
+        {duration: ms, fill: 'both'}));
+      T.querySelectorAll('.bauble').forEach((g, i) => { const at = .2 + i * .018;
+        g.animate([{opacity: 0, transform: 'scale(.3)'}, {opacity: 0, transform: 'scale(.3)', offset: at}, {opacity: 1, transform: 'scale(1.5)', offset: at + .02}, {opacity: 1, transform: 'scale(1)', offset: at + .04},
+          {opacity: 1, transform: 'scale(1)', offset: .74}, {opacity: 1, transform: 'scale(1.3)', offset: .76}, {opacity: 1, transform: 'scale(1)', offset: .8}, {opacity: 1}], {duration: ms, fill: 'both'}); });
+      // the star: appears, then swells with a quickening pulse until it bursts at 72%
+      const sx = cx, sy = top + 50 * k, burstAt = .72, star = (f) => ({x: sx, y: sy, ...f});
+      const fr = [star({s: 0, o: 0}), star({s: 0, o: 0, t: .2}), star({s: 1.2, t: .25}), star({s: 1, t: .28})];
+      for (let i = 0; i <= 24; i++) { const q = i / 24, t = .3 + q * (burstAt - .3), base = 1 + q * q * 2.2, pulse = Math.sin(q * q * 60) * .12 * (1 + q * 2); fr.push(star({s: base + pulse, r: Math.sin(q * 30) * 6 * q, t})); }
+      fr.push(star({s: 4.2, o: 1, t: burstAt + .01}), star({s: 5, o: 0, t: burstAt + .04}), star({s: 5, o: 0}));
+      sprite(P.bigstar, 40, 40, fr, ms);
+      // its glow grows with it
+      sprite(glow('rgba(255,224,130,.75)'), 120, 120, [star({s: 0, o: 0}), star({s: 0, o: 0, t: .3}), star({s: .6, o: .5, t: .5}), star({s: 1.6, o: .9, t: burstAt}), star({s: 2.4, o: 0, t: burstAt + .05}), star({s: 2.4, o: 0})], ms);
+      // the burst: a flash, gold and white sparks, then glitter drifting down
+      const at = ms * burstAt;
+      flash(sx, sy, 260, at);
+      burst(sx, sy, 46, ['#ffd54f', '#fff8e1', '#ffffff', '#ffca28'], Math.min(W, H) * .45, 1700, at, 6, .7);
+      for (let i = 0; i < 40 * D(); i++) {
+        const x = sx + rnd(-W * .45, W * .45), ph = rnd(0, 6), z = rnd(5, 9);
+        fly(glow(pick(['#ffd54f', '#fff59d', '#ffffff'])), z, z, (u) => ({x: x + Math.sin(u * 7 + ph) * 25, y: lerp(sy + rnd(-40, 40), H + 10, u), s: 1 - u * .4, o: .5 + .5 * Math.abs(Math.sin(u * 20 + ph))}),
+          rnd(2200, 3200), {delay: at + rnd(100, 900), n: 40});
+      }
+      for (let i = 0; i < 70 * D(); i++) {  // snow throughout
+        const x = rnd(0, W), ph = rnd(0, 6), z = rnd(4, 9);
+        fly(glow('rgba(255,255,255,.95)'), z, z, (u) => ({x: x + Math.sin(u * 6 + ph) * 30, y: -10 + u * (H + 20)}), rnd(4500, 6500), {delay: rnd(0, 2400), n: 30, fadeOut: .1});
+      }
     }
-    const nod = (icon, deg = 18, ms = 500, delay = 0) => icon.animate([{transform: 'rotate(0)'}, {transform: `rotate(${deg}deg)`, offset: .3}, {transform: `rotate(${-deg / 2}deg)`, offset: .65}, {transform: 'rotate(0)'}],
-      {duration: ms, delay, easing: 'ease-in-out'});
-    // --- each theme: play(icon, ox, oy, W, H, big) ---
+    const nod = (icon, deg = 18, ms = 600, delay = 0) => icon.animate([{transform: 'rotate(0)'}, {transform: `rotate(${deg}deg)`, offset: .25}, {transform: `rotate(${-deg * .55}deg)`, offset: .55},
+      {transform: `rotate(${deg * .25}deg)`, offset: .8}, {transform: 'rotate(0)'}], {duration: ms, delay, easing: 'ease-in-out'});
+    // --- each theme: (icon, ox, oy, W, H, big, n: which click of a quick run this is) ---
     const PLAY = {
       newyear(icon, ox, oy, W, H, big) {
         const cols = ['#ffd54f', '#ffffff', '#8fd3ff', '#ff8ad8', '#ffb300'];
-        if (!big) { [[0, -.25], [400, 0], [800, .25]].forEach(([d, dx]) => rocket(ox, oy, ox + dx * W * .6 + rnd(-40, 40), rnd(H * .12, H * .4), cols, d)); return; }
-        for (let i = 0; i < 16; i++) { const x = rnd(W * .08, W * .92); rocket(x, H + 10, x + rnd(-60, 60), rnd(H * .1, H * .5), cols, i * 220 + rnd(0, 150), rnd(90, 150), 34); }
+        const crackle = (x, y, delay) => { for (let i = 0; i < 6 * D(); i++) { const px = x + rnd(-60, 60), py = y + rnd(-30, 70);
+          sprite(glow('#fff'), 9, 9, [{x: px, y: py, s: .2, o: 0}, {x: px, y: py, s: 1.2, o: 1, t: .3}, {x: px, y: py + 4, s: .3, o: 0}], 380, {delay: delay + rnd(0, 500)}); } };
+        if (!big) {
+          [[0, -.25], [380, 0], [760, .25]].forEach(([d, dx]) => { const x = ox + dx * W * .6 + rnd(-40, 40), y = rnd(H * .12, H * .4); rocket(ox, oy, x, y, cols, d); crackle(x, y, d + 1500); });
+          return;
+        }
+        for (let i = 0; i < 16 * D(); i++) { const x = rnd(W * .08, W * .92), y = rnd(H * .1, H * .5), d = i * 200 + rnd(0, 140); rocket(x, H + 10, x + rnd(-60, 60), y, cols, d, rnd(90, 150), 34); if (i % 3 === 0) crackle(x, y, d + 1500); }
       },
       valentine(icon, ox, oy, W, H, big) {
-        icon.animate([{transform: 'scale(1)'}, {transform: 'scale(1.45)', offset: .2}, {transform: 'scale(1)', offset: .4}, {transform: 'scale(1.45)', offset: .6}, {transform: 'scale(1)'}], {duration: 900});
-        const n = big ? 70 : 16, cols = ['#ff4f81', '#ff8fab', '#ffc2d1', '#e91e63', '#ffffff'];
+        icon.animate([{transform: 'scale(1)'}, {transform: 'scale(1.45)', offset: .15}, {transform: 'scale(.95)', offset: .32}, {transform: 'scale(1.35)', offset: .5}, {transform: 'scale(1)', offset: .75}, {transform: 'scale(1)'}],
+          {duration: 1000, easing: 'ease-out'});
+        const n = Math.round((big ? 70 : 16) * D()), cols = ['#ff4f81', '#ff8fab', '#ffc2d1', '#e91e63', '#ffffff'];
         for (let i = 0; i < n; i++) {
-          const x0 = big ? rnd(0, W) : ox + rnd(-120, 120), ph = rnd(0, 6), sw = rnd(15, 40), k = rnd(.6, big ? 1.8 : 1.2);
-          sprite(P.heart(pick(cols)), 24 * k, 22 * k, along((t) => ({x: x0 + Math.sin(t * 9 + ph) * sw, y: H + 30 - t * (H + 80), r: Math.sin(t * 9 + ph) * 15, o: t > .85 ? 0 : 1, f: false}), 24, false),
-            rnd(2600, 3800), {delay: 500 + rnd(0, big ? 2500 : 900)});
+          // further away: smaller, slower and paler; some pulse as they rise
+          const k = rnd(.55, big ? 1.8 : 1.25), x0 = big ? rnd(0, W) : ox + rnd(-120, 120), ph = rnd(0, 6), sw = rnd(12, 34) * k, f = rnd(5, 9), pulse = Math.random() < .4;
+          fly(P.heart(pick(cols)), 24 * k, 22 * k, (u) => ({x: x0 + Math.sin(u * f + ph) * sw, y: H + 30 - u * (H + 90), r: Math.cos(u * f + ph) * 14, s: pulse ? 1 + .1 * Math.sin(u * 40) : 1, o: .45 + .55 * Math.min(1, k)}),
+            3400 / Math.sqrt(k), {delay: 350 + rnd(0, big ? 2200 : 800), pop: true, ease: (t) => t * (1.25 - .25 * t)});
         }
       },
       spring(icon, ox, oy, W, H, big) {
-        icon.animate([{transform: 'rotate(0) scale(1)'}, {transform: 'rotate(240deg) scale(.9)', offset: .3}, {transform: 'rotate(1turn) scale(0)', offset: .45},
-          {transform: 'rotate(1turn) scale(0)', offset: .6}, {transform: 'rotate(1turn) scale(1.15)', offset: .85}, {transform: 'rotate(1turn) scale(1)'}], {duration: 2600});
-        const cols = ['#ffffff', '#fff59d', '#f8bbd0', '#ffe082'], n = big ? 60 : 10;
+        icon.animate([{transform: 'rotate(0) scale(1)'}, {transform: 'rotate(-20deg) scale(1.1)', offset: .1}, {transform: 'rotate(240deg) scale(.9)', offset: .35}, {transform: 'rotate(1turn) scale(0)', offset: .45},
+          {transform: 'rotate(1turn) scale(0)', offset: .6}, {transform: 'rotate(1turn) scale(1.18)', offset: .82}, {transform: 'rotate(1turn) scale(.96)', offset: .92}, {transform: 'rotate(1turn) scale(1)'}], {duration: 2600});
+        const cols = ['#ffffff', '#fff59d', '#f8bbd0', '#ffe082'], n = Math.round((big ? 60 : 10) * D());
         for (let i = 0; i < n; i++) {
-          const x0 = big ? rnd(-W * .2, W * .8) : ox, y0 = big ? rnd(-40, H * .3) : oy, len = rnd(W * .5, W * 1.1), drop = rnd(H * .2, H * .7), ph = rnd(0, 6);
-          sprite(P.petal(pick(cols)), 12, 19, along((t) => ({x: x0 + t * len, y: y0 + t * drop + Math.sin(t * 8 + ph) * 25, r: t * rnd(200, 700), o: t === 0 || t > .9 ? 0 : 1, f: false}), 24, false),
-            rnd(2400, 3600), {delay: (big ? rnd(0, 2500) : 250 + i * 70)});
+          // tumbling (it narrows as it turns edge-on), caught by a gust partway, slowing as it drifts
+          const x0 = big ? rnd(-W * .2, W * .8) : ox, y0 = big ? rnd(-40, H * .3) : oy, len = rnd(W * .5, W * 1.05), drop = rnd(H * .2, H * .65), ph = rnd(0, 6), tum = rnd(5, 10), gust = rnd(.3, .5), rot = rnd(300, 600);
+          fly(P.petal(pick(cols)), 12, 19, (u) => { const g = u * .88 + .12 * sm(clamp((u - gust) / .15, 0, 1)); return {x: x0 + g * len, y: y0 + u * drop + Math.sin(u * 7 + ph) * 22, r: u * rot + ph * 30, sx: Math.cos(u * tum + ph)}; },
+            rnd(2600, 3300), {delay: big ? rnd(0, 2200) : 220 + i * 60, ease: E.out, fadeIn: .06});
         }
       },
       easter(icon, ox, oy, W, H, big, n) {
         nod(icon);
         if (!big) {
-          if (n > 1) hatch(rnd(60, W - 60), rnd(80, H - 70), 150, rnd(.9, 1.2));  // (the clicks after the first: anywhere)
-          else hatch(Math.min(W - 60, Math.max(60, ox + 30)), Math.min(H - 70, oy + 80), 150, 1.1);
+          if (n > 1) hatch(rnd(60, W - 60), rnd(80, H - 70), 120, rnd(.9, 1.2));  // (the clicks after the first: anywhere)
+          else hatch(Math.min(W - 60, Math.max(60, ox + 30)), Math.min(H - 70, oy + 80), 120, 1.1);
           return;
         }
-        for (let i = 0; i < 8; i++) hatch(W * (i + .5) / 8, rnd(H * .3, H * .8), i * 220, rnd(.8, 1.3));
+        for (let i = 0; i < 8; i++) hatch(W * (i + .5) / 8, rnd(H * .3, H * .8), i * 200, rnd(.8, 1.3));
       },
       bluebells(icon, ox, oy, W, H, big) {
-        const n = big ? 10 : 1;
+        const n = big ? Math.round(10 * D()) : 1, ms = big ? 5200 : 4200;
         for (let b = 0; b < n; b++) {
-          const cx = W / 2 + rnd(-W * .1, W * .1), cy = H / 2 + rnd(-H * .1, H * .1), A = W * rnd(.25, .4), B = H * rnd(.2, .32), ph = b * .6, k = b ? rnd(.7, 1.1) : 1;
-          const fr = [{x: ox, y: oy, s: k * .4, f: false}];
-          along((t) => { const a = t * Math.PI * 2 + ph; return {x: cx + A * Math.sin(a), y: cy + B * Math.sin(2 * a) / 1.4 + Math.sin(t * 40) * 6, s: k}; }, 36).forEach((p) => fr.push({...p, t: .05 + p.t * .6}));
-          fr.push({x: ox + 4, y: oy - 8, s: k * .7, t: .78}, {x: ox + 4, y: oy - 8, s: k * .7, t: .86}, {x: W + 60, y: oy - 60 - b * 10, s: k, t: 1});
-          for (let i = 1; i < fr.length; i++) if (fr[i].f == null) fr[i].f = fr[i].x < fr[i - 1].x;
-          sprite(P.bee, 40 * k, 30 * k, fr, 5200, {delay: b * 180});
+          const cx = W / 2 + rnd(-W * .1, W * .1), cy = H / 2 + rnd(-H * .1, H * .1), A = W * rnd(.25, .38), B = H * rnd(.2, .3), ph = b * .6, k = b ? rnd(.7, 1.1) : 1;
+          const L = (q) => { const a = q * Math.PI * 2 + ph; return {x: cx + A * Math.sin(a), y: cy + B * Math.sin(2 * a) / 1.4}; };
+          const hx = ox + 2 + b * 6, hy = oy - 16 - b * 4, ex = W + 80, ey = oy - 90 - b * 10, L0 = L(0);
+          // out to the loop, a figure of eight, back to hover over the icon, land, then away (a buzz on top)
+          fly(P.bee, 40 * k, 30 * k, (u) => {
+            let p;
+            if (u < .1) { const q = sm(u / .1); p = {x: lerp(ox, L0.x, q), y: lerp(oy, L0.y, q) - Math.sin(q * Math.PI) * 60}; }
+            else if (u < .64) p = L((u - .1) / .54);
+            else if (u < .78) { const q = sm((u - .64) / .14); p = {x: lerp(L0.x, hx, q), y: lerp(L0.y, hy, q) - Math.sin(q * Math.PI) * 40}; }
+            else if (u < .88) p = {x: hx, y: hy + Math.sin((u - .78) / .1 * Math.PI) * 9};
+            else { const q = (u - .88) / .12; p = {x: lerp(hx, ex, q * q), y: lerp(hy, ey, q)}; }
+            return {...p, y: p.y + Math.sin(u * 140) * 2.2, s: u < .05 ? lerp(.4, 1, u / .05) * k : k};
+          }, ms, {delay: b * 160, face: 'bank', fadeIn: .02, fadeOut: .05});
         }
-        nod(icon, 22, 700, 5200 * .78);
+        icon.animate([{transform: 'rotate(0) translateY(0)'}, {transform: 'rotate(16deg) translateY(3px)', offset: .25}, {transform: 'rotate(-9deg) translateY(-1px)', offset: .55},
+          {transform: 'rotate(4deg)', offset: .8}, {transform: 'rotate(0)'}], {duration: 800, delay: ms * .8, easing: 'ease-out'});
       },
       midsummer(icon, ox, oy, W, H, big) {
-        icon.animate([{transform: 'rotate(0)'}, {transform: 'rotate(1turn)'}], {duration: 1100, easing: 'ease-in-out'});
-        const n = big ? 9 : 1, cols = [['#ff7043', '#ffca28'], ['#42a5f5', '#90caf9'], ['#ab47bc', '#f48fb1'], ['#ffee58', '#ffa726'], ['#66bb6a', '#c5e1a5']];
+        icon.animate([{transform: 'rotate(0)', filter: 'none'}, {transform: 'rotate(.5turn)', filter: 'drop-shadow(0 0 8px #ffe082) brightness(1.25)', offset: .5}, {transform: 'rotate(1turn)', filter: 'none'}],
+          {duration: 1400, easing: 'ease-in-out'});
+        const n = big ? Math.round(9 * D()) : 1, cols = [['#ff7043', '#ffca28'], ['#42a5f5', '#90caf9'], ['#ab47bc', '#f48fb1'], ['#ffee58', '#ffa726'], ['#66bb6a', '#c5e1a5']];
         for (let b = 0; b < n; b++) {
           const c = b ? pick(cols) : cols[0], x0 = b ? rnd(0, W) : ox, y0 = b ? H + 30 : oy, x1 = b ? rnd(0, W) : W + 50, y1 = b ? -40 : rnd(H * .3, H * .6), ph = rnd(0, 6), k = rnd(.8, 1.2);
-          sprite(P.butterfly(c[0], c[1]), 40 * k, 34 * k, along((t) => ({x: x0 + (x1 - x0) * t + Math.sin(t * 7 + ph) * 60, y: y0 + (y1 - y0) * t + Math.sin(t * 13 + ph) * 30, r: Math.sin(t * 13 + ph) * 12, f: false}), 40, false),
-            rnd(4200, 5500), {delay: 300 + b * 250});
+          // flap, flap, glide: dropping a touch on each glide (a saw-tooth on the path)
+          const saw = (u) => { const z = (u * 6 + ph) % 1; return z < .45 ? 0 : (z - .45) / .55; };
+          const el = fly(P.butterfly(c[0], c[1]), 40 * k, 34 * k, (u) => ({x: lerp(x0, x1, u) + Math.sin(u * 7 + ph) * 55, y: lerp(y0, y1, u) + Math.sin(u * 11 + ph) * 22 + saw(u) * 14, r: Math.sin(u * 11 + ph) * 10}),
+            rnd(3200, 3800), {delay: 250 + b * 220, pop: true});
+          el.querySelector('.wings').animate([{transform: 'scaleX(1)'}, {transform: 'scaleX(.22)', offset: .1}, {transform: 'scaleX(1)', offset: .2}, {transform: 'scaleX(.22)', offset: .3},
+            {transform: 'scaleX(1)', offset: .4}, {transform: 'scaleX(.85)', offset: .7}, {transform: 'scaleX(1)'}], {duration: 1000, iterations: Infinity, delay: rnd(0, 300)});
         }
       },
       seaside(icon, ox, oy, W, H, big) {
         nod(icon, 12);
-        const ms = big ? 6200 : 4600, sand = H - 24;
-        // the beach along the bottom (solid, so a few at once look like one)
-        sprite(P.beach(W), W, 48, [{x: W / 2, y: H - 24, o: 0}, {x: W / 2, y: H - 24, o: 1, t: .08}, {x: W / 2, y: H - 24, o: 1, t: .9}, {x: W / 2, y: H - 24, o: 0}], ms);
+        const ms = big ? 5600 : 3600, sand = H - 30;
+        showBeach(W, ms + 200);
+        const crab = (fn, cms, opt) => fly(P.crab, 46, 30, fn, cms, {fadeIn: .05, fadeOut: .06, ...opt});
         if (!big) {
-          const l2r = Math.random() < .5;
-          sprite(P.crab, 46, 30, along((t) => ({x: l2r ? -40 + t * (W + 80) : W + 40 - t * (W + 80), y: sand - 6 - Math.abs(Math.sin(t * 34)) * 4, f: false}), 48, false), ms - 400, {delay: 300});
+          // a side-to-side waddle across, claws waving
+          const l2r = Math.random() < .5, f = rnd(36, 44);
+          crab((u) => ({x: l2r ? lerp(-40, W + 40, u) : lerp(W + 40, -40, u), y: sand - Math.abs(Math.sin(u * f)) * 2.5, r: Math.sin(u * f) * 7}), ms - 300, {delay: 250});
           return;
         }
-        // five crabs pottering about, then a big wave from the left picks them up and carries them off
-        const hit0 = .38, wave = W * 1.3, front = (t) => (W + wave * .6) * Math.max(0, (t - hit0) / (1 - hit0));
-        sprite(P.bigwave(wave), wave, 190, along((t) => ({x: front(t) - wave / 2, y: H - 95 + (t < hit0 ? 140 * (1 - t / hit0) : 0), f: false}), 40, false), ms);
+        // five crabs pottering about, then a big wave rises from the left, curls over and carries them off
+        const hit0 = .3, wave = W * 1.3, front = (t) => (W + wave * .6) * Math.max(0, (t - hit0) / (1 - hit0));
+        const rise = (t) => sm(clamp((t - hit0 + .06) / .14, 0, 1));
+        fly(P.bigwave(wave), wave, 190, (t) => { const sy = .35 + .65 * rise(t); return {x: front(t) - wave / 2, y: H - 95 * sy + (1 - rise(t)) * 40, sy}; }, ms, {fade: false});
+        for (let i = 0; i < 12; i++) {  // foam left on the sand as it goes by
+          const fx = W * (i + .5) / 12; let tf = hit0; while (tf < 1 && front(tf) < fx) tf += .005;
+          sprite(P.foam, 30, 14, [{x: fx, y: sand + 6, s: .5, o: 0}, {x: fx, y: sand + 6, s: 1.2, o: .9, t: .2}, {x: fx + 10, y: sand + 8, s: 1.4, o: 0}], 1100, {delay: tf * ms});
+        }
         for (let c = 0; c < 5; c++) {
-          const home = W * (c + .5) / 5 + rnd(-40, 40), ph = rnd(0, 6), sp = rnd(30, 60);
+          const home = W * (c + .5) / 5 + rnd(-40, 40), ph = rnd(0, 6), sp = rnd(30, 60), lift = 70 + c * 12, spin = 700 * (c % 2 ? 1 : -1);
           let th = hit0; while (th < 1 && front(th) < home) th += .005;  // (when the wave's front gets to it)
-          sprite(P.crab, 46, 30, along((t) => t < th
-            ? {x: home + Math.sin(t * 12 + ph) * sp, y: sand - 6 - Math.abs(Math.sin(t * 40 + ph)) * 4, r: 0, f: false}
-            : {x: Math.max(home, front(t) - 60 - c * 8), y: sand - 6 - Math.min(1, (t - th) * 8) * (70 + c * 12) + Math.sin(t * 30 + ph) * 8, r: (t - th) * 900 * (c % 2 ? 1 : -1), f: false}, 70, false), ms);
+          crab((t) => {
+            const wx = home + Math.sin(t * 12 + ph) * sp, wy = sand - Math.abs(Math.sin(t * 40 + ph)) * 2.5, q = sm(clamp((t - th) / .07, 0, 1)), up = E.out(clamp((t - th) / .3, 0, 1));
+            return {x: lerp(wx, Math.max(wx, front(t) - 60 - c * 8), q), y: lerp(wy, sand - up * lift + Math.sin(t * 30 + ph) * 8, q), r: lerp(Math.sin(t * 40 + ph) * 6, Math.max(0, t - th) * spin, q)};
+          }, ms, {fadeIn: .03, fadeOut: .03});
         }
       },
       meteors(icon, ox, oy, W, H, big) {
         nod(icon, 25);
-        const n = big ? 55 : 12, ang = 22 * Math.PI / 180, dx = Math.cos(ang), dy = Math.sin(ang);
+        const n = Math.round((big ? 55 : 12) * D()), ang = 22 * Math.PI / 180, dx = Math.cos(ang), dy = Math.sin(ang);
         for (let i = 0; i < n; i++) {
-          // from off the left or the top edge, right across the page and off again
+          // from off the left or the top, speeding up right across the page, its tail stretching with speed
           const wide = big && i === 0, fromTop = Math.random() < .45;
           const x0 = fromTop ? rnd(-W * .1, W * .7) : -60, y0 = fromTop ? -40 : rnd(-20, H * .55);
-          const len = Math.min((W + 120 - x0) / dx, (H + 80 - y0) / dy), tail = wide ? 340 : rnd(100, 180);
-          sprite(`<i style="border-radius:2px;background:linear-gradient(90deg,transparent,#fff 85%,#fffde7)"></i>`, tail, wide ? 4 : 2,
-            [{x: x0, y: y0, r: 22, o: 0}, {x: x0 + len * dx * .06, y: y0 + len * dy * .06, r: 22, o: 1, t: .06}, {x: x0 + len * dx * .9, y: y0 + len * dy * .9, r: 22, o: 1, t: .9}, {x: x0 + len * dx, y: y0 + len * dy, r: 22, o: 0}],
-            (wide ? 2.2 : 1.2) * len + rnd(0, 300), {delay: wide ? 1200 : rnd(0, big ? 3400 : 2000), easing: 'cubic-bezier(.4,0,.8,.6)'});
+          const len = Math.min((W + 160 - x0) / dx, (H + 100 - y0) / dy), tail = wide ? 260 : rnd(90, 150);
+          fly(P.meteor, tail, wide ? 12 : 8, (u) => ({x: x0 + len * dx * u, y: y0 + len * dy * u}), (wide ? 2.4 : 1.4) * len + rnd(0, 300),
+            {delay: wide ? 1000 : rnd(0, big ? 3200 : 1800), ease: (t) => t * t * (1.6 - .6 * t), face: 'tangent', stretch: .9, fadeIn: .08, fadeOut: .12, n: 40});
         }
       },
       harvest(icon, ox, oy, W, H, big) {
-        icon.animate([{transform: 'rotate(0)'}, {transform: 'rotate(-14deg)', offset: .2}, {transform: 'rotate(14deg)', offset: .4}, {transform: 'rotate(-10deg)', offset: .6}, {transform: 'rotate(8deg)', offset: .8}, {transform: 'rotate(0)'}], {duration: 700});
-        const n = big ? 34 : 8;
+        icon.animate([{transform: 'rotate(0)'}, {transform: 'rotate(-16deg)', offset: .15}, {transform: 'rotate(14deg)', offset: .35}, {transform: 'rotate(-10deg)', offset: .55}, {transform: 'rotate(6deg)', offset: .75}, {transform: 'rotate(0)'}],
+          {duration: 800, easing: 'ease-out'});
+        const n = Math.round((big ? 34 : 8) * D()), floor = H - 12;
         for (let i = 0; i < n; i++) {
-          const apple = Math.random() < .45, x0 = big ? rnd(0, W) : ox + rnd(-20, 20), y0 = big ? -30 : oy;
-          drop(apple ? P.apple : P.leaf(pick(['#e65100', '#f9a825', '#8d6e63', '#c0ca33'])), 24, apple ? 26 : 22, x0, y0, x0 + rnd(-160, 160), H - 14 - rnd(0, 6), rnd(2000, 2800),
-            300 + (big ? rnd(0, 2500) : i * 120), apple ? rnd(-90, 90) : rnd(-400, 400));
+          const x0 = big ? rnd(0, W) : ox + rnd(-20, 20), y0 = big ? -30 : oy, d = 300 + (big ? rnd(0, 2400) : i * 110);
+          if (Math.random() < .45) { drop(P.apple, 24, 26, x0, y0, x0 + rnd(-140, 140), floor - rnd(0, 5), 900, d, rnd(-60, 60), rnd(-50, 50)); continue; }
+          // a leaf swings side to side like a pendulum as it falls, then lies down and fades
+          const sw = rnd(3, 5), A = rnd(30, 55), drift = rnd(-120, 120), ph = rnd(0, 6), c = pick(['#e65100', '#f9a825', '#8d6e63', '#c0ca33']);
+          fly(P.leaf(c), 22, 22, (u) => { const q = Math.min(1, u / .85); return {x: x0 + drift * q + Math.sin(q * Math.PI * sw + ph) * A * (1 - q * .4), y: lerp(y0, floor - 6, q),
+            r: u < .85 ? Math.cos(q * Math.PI * sw + ph) * 38 : 80}; }, rnd(2600, 3300), {delay: d});
         }
       },
       halloween(icon, ox, oy, W, H, big) {
-        icon.animate([{filter: 'drop-shadow(0 0 0 #ff9800)'}, {filter: 'drop-shadow(0 0 10px #ffb300) brightness(1.5)', offset: .3}, {filter: 'drop-shadow(0 0 6px #ff9800) brightness(1.3)', offset: .7}, {filter: 'none'}], {duration: 1800});
-        const ghosts = big ? 6 : 1, bats = big ? 14 : 1;
+        icon.animate([{filter: 'drop-shadow(0 0 0 #ff9800)'}, {filter: 'drop-shadow(0 0 12px #ffb300) brightness(1.6)', offset: .25}, {filter: 'drop-shadow(0 0 5px #ff9800) brightness(1.2)', offset: .45},
+          {filter: 'drop-shadow(0 0 10px #ffb300) brightness(1.5)', offset: .6}, {filter: 'none'}], {duration: 1800});
+        const ghosts = big ? Math.round(6 * D()) : 1, bats = big ? Math.round(14 * D()) : 1;
+        const tri = (v) => Math.asin(Math.sin(v)) / (Math.PI / 2);  // (a zig-zag)
         for (let g = 0; g < ghosts; g++) {
-          const x0 = g ? rnd(0, W) : ox, y0 = g ? H + 50 : oy, x1 = g ? rnd(0, W) : W * .75, y1 = g ? -60 : H * .55, ph = rnd(0, 6);
-          sprite(P.ghost, 40, 48, along((t) => ({x: x0 + (x1 - x0) * t + Math.sin(t * 6 + ph) * 40, y: y0 + (y1 - y0) * t + Math.sin(t * 9 + ph) * 15, s: g ? 1 : .4 + Math.min(1, t * 4) * .8, o: t < .7 ? .9 : (1 - t) * 3}), 30),
-            4200, {delay: 500 + g * 400});
+          // drifts out, then swoops at you ("boo": swelling up) and fades away
+          const x0 = g ? rnd(0, W) : ox, y0 = g ? H + 50 : oy, x1 = g ? rnd(W * .2, W * .8) : W * .6, y1 = g ? rnd(H * .2, H * .6) : H * .45, ph = rnd(0, 6);
+          fly(P.ghost, 40, 48, (u) => { const q = sm(Math.min(1, u / .55)), boo = sm(clamp((u - .5) / .25, 0, 1));
+            return {x: lerp(x0, x1, q) + Math.sin(u * 6 + ph) * 30 * (1 - boo), y: lerp(y0, y1, q) + Math.sin(u * 9 + ph) * 12 * (1 - boo), s: (g ? .8 : .45) + q * .5 + boo * 1.5, o: u < .72 ? .92 : .92 * (1 - (u - .72) / .28)}; },
+            3400, {delay: 400 + g * 350, pop: true, fade: false});
         }
         for (let b = 0; b < bats; b++) {
-          const x0 = b ? (b % 2 ? -50 : W + 50) : ox, y0 = b ? rnd(0, H * .6) : oy, x1 = b ? (b % 2 ? W + 50 : -50) : W + 60, y1 = b ? rnd(0, H * .6) : H * .3, ph = rnd(0, 6);
-          sprite(P.bat, 44, 22, along((t) => ({x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t + Math.sin(t * 14 + ph) * 30, f: false}), 40, false), rnd(2800, 3800), {delay: 1000 + b * 200});
+          const x0 = b ? (b % 2 ? -50 : W + 50) : ox, y0 = b ? rnd(0, H * .6) : oy, x1 = b ? (b % 2 ? W + 50 : -50) : W + 60, y1 = b ? rnd(0, H * .6) : H * .3, ph = rnd(0, 6), zz = rnd(10, 16);
+          fly(P.bat, 44, 22, (u) => ({x: lerp(x0, x1, u), y: lerp(y0, y1, u) + tri(u * zz + ph) * 34}), rnd(2600, 3400), {delay: 900 + b * 180, face: 'bank'});
         }
       },
       bonfire(icon, ox, oy, W, H, big) {
         const cols = ['#ff7043', '#ffca28', '#fff176', '#ef5350', '#ffffff'];
+        // a Catherine wheel: spins up, throws sparks off its rim, slows, sputters and goes out
         const wheel = (x, y, delay) => {
-          sprite(P.wheel(pick(['#ffca28', '#ff7043', '#fff176'])), 40, 40, [{x, y, s: 0, r: 0}, {x, y, s: 1, r: 2 * 180, t: .15}, {x, y, s: 1, r: 1800, t: .8}, {x, y, s: .2, r: 2100, o: 0}], 2600, {delay});
-          for (let k = 0; k < 6; k++) burst(x, y, 8, cols, 45, 700, delay + 300 + k * 280, 3);
+          const ms = 2800, spin = (u) => 2100 * E.inOut(u);
+          fly(P.wheel(pick(['#ffca28', '#ff7043', '#fff176'])), 40, 40, (u) => ({x, y, r: spin(u), s: u < .12 ? E.backOut(u / .12) : u > .78 ? 1 - (u - .78) / .22 * .6 : 1,
+            o: u > .78 ? .55 + .45 * Math.abs(Math.sin(u * 90)) : 1}), ms, {delay, fade: false, n: 90});
+          for (let k = 1; k < 8; k++) {
+            const u = k / 8, speed = Math.sin(u * Math.PI);  // (most while it's fastest)
+            for (let j = 0; j < Math.round((3 + speed * 5) * D()); j++) {
+              const th = spin(u) * Math.PI / 180 + rnd(0, Math.PI * 2), sx = x + Math.cos(th) * 16, sy = y + Math.sin(th) * 16, tx = Math.cos(th + Math.PI / 2), ty = Math.sin(th + Math.PI / 2), d = 30 + speed * 45;
+              fly(glow(pick(cols)), 12, 12, (q) => ({x: sx + tx * d * E.out(q), y: sy + ty * d * E.out(q) + 25 * q * q, s: 1 - q * .6, o: 1 - q}), 650, {delay: delay + u * ms, fadeIn: .02, n: 24});
+            }
+          }
         };
         rocket(ox, oy, ox + rnd(-80, 80), Math.max(40, oy - 10) + rnd(H * .1, H * .25), cols, 0, 110, 32);
-        [0, 1, 2].forEach((i) => wheel(Math.min(W - 40, ox + 60 + i * 70), Math.min(H - 60, oy + 70 + (i % 2) * 30), 900 + i * 250));
+        [0, 1, 2].forEach((i) => wheel(Math.min(W - 40, ox + 60 + i * 70), Math.min(H - 60, oy + 70 + (i % 2) * 30), 800 + i * 250));
         if (!big) return;
-        for (let i = 0; i < 12; i++) { const x = rnd(W * .08, W * .92); rocket(x, H + 10, x + rnd(-80, 80), rnd(H * .08, H * .5), cols, 600 + i * 260, rnd(100, 160), 36); }
-        for (let i = 0; i < 5; i++) wheel(rnd(60, W - 60), rnd(H * .5, H - 60), 1400 + i * 400);
+        for (let i = 0; i < 12 * D(); i++) { const x = rnd(W * .08, W * .92); rocket(x, H + 10, x + rnd(-80, 80), rnd(H * .08, H * .5), cols, 500 + i * 240, rnd(100, 160), 34); }
+        for (let i = 0; i < 4 * D(); i++) wheel(rnd(60, W - 60), rnd(H * .5, H - 60), 1300 + i * 400);
       },
       christmas(icon, ox, oy, W, H, big) {
         nod(icon);
-        const ms = big ? 7000 : 5000, x0 = -220, x1 = W + 220, hy = big ? H * .45 : Math.max(90, Math.min(H * .3, oy + 120));
-        const cx = W / 2, R = Math.min(H * .28, 140), a0 = .38, a1 = .62;  // (the big one's loop-the-loop: from a0 to a1)
-        const path = (t) => {
-          if (!big) return {x: x0 + (x1 - x0) * t, y: hy - Math.sin(t * Math.PI) * 50 + Math.sin(t * 20) * 5, r: Math.cos(t * Math.PI) * -6, f: false};
-          if (t < a0) { const u = t / a0; return {x: x0 + (cx - x0) * u, y: hy + Math.sin(u * 14) * 5, r: 0, f: false}; }
-          if (t < a1) { const th = (t - a0) / (a1 - a0) * Math.PI * 2; return {x: cx + R * Math.sin(th), y: hy - R * (1 - Math.cos(th)), r: -th * 180 / Math.PI, f: false}; }
-          const u = (t - a1) / (1 - a1); return {x: cx + (x1 - cx) * u, y: hy + Math.sin(u * 14) * 5, r: 0, f: false};
-        };
-        sprite(P.sleigh, 190, 64, along(path, big ? 90 : 40, false), ms);
-        // presents thrown out of the back (the sleigh faces right: its back is 70 px behind its centre)
-        const gifts = big ? 14 : 4, floor = H - 18;
-        for (let k = 0; k < gifts; k++) {
-          const t = big ? (k < 7 ? .08 + k * .04 : a1 + .02 + (k - 7) * .045) : .18 + k * .17, p = path(t);
+        if (big) { tree(W, H); return; }
+        // the sleigh across the screen (the reindeer lead; the sleigh follows on the same path, bobbing out of step)
+        const ms = 4000, x0 = -160, x1 = W + 200, hy = Math.max(90, Math.min(H * .3, oy + 120));
+        const path = (t) => { t = clamp(t, 0, 1); return {x: lerp(x0, x1, t), y: hy - Math.sin(t * Math.PI) * 50}; };
+        const lag = 88 / (x1 - x0), bob = (u, ph) => Math.sin(u * 34 + ph) * 3;
+        fly(P.reindeer, 80, 54, (u) => { const p = path(u); return {x: p.x, y: p.y + bob(u, 0)}; }, ms, {face: 'tangent', fadeIn: .02, fadeOut: .03});
+        fly(P.sleigh, 100, 56, (u) => { const p = path(u - lag); return {x: p.x, y: p.y + bob(u, 1.7)}; }, ms, {face: 'tangent', fadeIn: .02, fadeOut: .03});
+        // presents tossed out of the back, each spinning its own way
+        for (let k = 0; k < 4; k++) {
+          const t = .2 + k * .16, p = path(t - lag);
           if (p.x < 20 || p.x > W - 20) continue;
-          const bx = p.x - 70, keep = big ? ms * (1 - t) + 300 : 2600;
-          drop(P.present(pick(['#e53935', '#1e88e5', '#43a047', '#8e24aa', '#fdd835']), pick(['#ffd54f', '#ffffff'])), 30, 30, bx, p.y + 18, bx - rnd(60, 160), floor - (big ? (k % 3) * 22 : 0), keep, t * ms, rnd(-40, 40));
-        }
-        if (!big) return;
-        // and snow over the whole page
-        for (let i = 0; i < 90; i++) {
-          const x = rnd(0, W), ph = rnd(0, 6), k = rnd(3, 7);
-          sprite(`<i style="background:#fff;box-shadow:0 0 3px rgba(255,255,255,.9)"></i>`, k, k,
-            along((t) => ({x: x + Math.sin(t * 6 + ph) * 30, y: -10 + t * (H + 20), o: t > .92 ? 0 : .95, f: false}), 20, false), rnd(4500, 7000), {delay: rnd(0, 3000)});
+          const bx = p.x - 48;
+          drop(P.present(pick(['#e53935', '#1e88e5', '#43a047', '#8e24aa', '#fdd835']), pick(['#ffd54f', '#ffffff'])), 30, 30, bx, p.y + 14, bx - rnd(50, 140), H - 10, 900, t * ms, rnd(-200, 200) * (k % 2 ? 1 : -1));
         }
       },
     };
@@ -1836,11 +1991,13 @@ document.addEventListener('keydown', (e) => {
       if (reduce()) { nod(icon, 10, 400); return; }
       const now = Date.now();
       clicks = clicks.filter((t) => now - t < 2500).concat(now);
-      const big = clicks.length >= 5;
+      const big = clicks.length >= 5, n = big ? 5 : clicks.length;
       if (big) clicks = [];
-      else if (live > 120) return;  // (enough going on already)
-      const r = icon.getBoundingClientRect();
-      PLAY[s.id](icon, r.left + r.width / 2, r.top + r.height / 2, window.innerWidth, window.innerHeight, big, big ? 5 : clicks.length);
+      else if (live > 140) return;  // (enough going on already)
+      const r = icon.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
+      // anticipation: the icon dips as it's pressed, and the effect goes off as it springs back
+      icon.animate([{transform: 'scale(1)'}, {transform: 'scale(.82)', offset: .25}, {transform: 'scale(1.14)', offset: .6}, {transform: 'scale(1)'}], {duration: 340, easing: 'ease-out'});
+      setTimeout(() => PLAY[s.id](icon, r.left + r.width / 2, r.top + r.height / 2, W, H, big, n), 85);
     }
     return {play};
   })();
@@ -1852,14 +2009,19 @@ document.addEventListener('keydown', (e) => {
   .egg-sp { position: absolute; left: 0; top: 0; will-change: transform, opacity; opacity: 0; }  /* (until its animation starts) */
   .egg-sp > svg { display: block; width: 100%; height: 100%; overflow: visible; }
   .egg-sp > i { display: block; width: 100%; height: 100%; border-radius: 50%; }
-  .egg-sp .pt { transform-box: fill-box; transform-origin: center; }
-  .egg-sp .flap { transform-box: fill-box; transform-origin: center bottom; animation: egg-flap .12s linear infinite alternate; }
-  .egg-sp .flap.slow { animation-duration: .3s; }
-  .egg-sp .flapx { transform-box: fill-box; transform-origin: center; animation: egg-flapx .16s linear infinite alternate; }
-  .egg-sp .leg { transform-box: fill-box; transform-origin: center top; animation: egg-leg .15s linear infinite alternate; }
+  .egg-sp .mt { position: absolute; left: 0; right: 4px; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35) 40%, #fff); }
+  .egg-sp .mh { position: absolute; right: 0; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: radial-gradient(circle, #fff 0 28%, rgba(255,250,220,.7) 48%, transparent 72%); }
+  .egg-sp .pt, .egg-sp .wings { transform-box: fill-box; transform-origin: center; }
+  .egg-sp .hat { transform-origin: center bottom; }
+  .egg-sp .flap { transform-box: fill-box; transform-origin: center bottom; animation: egg-flap .12s ease-in-out infinite alternate; }
+  .egg-sp .leg { transform-box: fill-box; transform-origin: center top; animation: egg-leg .15s ease-in-out infinite alternate; }
+  .egg-sp .claws { transform-box: fill-box; transform-origin: center bottom; animation: egg-claw .38s ease-in-out infinite alternate; }
+  .egg-beach { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; opacity: 0; transition: opacity .45s ease; }
+  .egg-beach.on { opacity: 1; }
+  .egg-beach > svg { display: block; width: 100%; height: 100%; }
   @keyframes egg-flap { to { transform: scaleY(.3); } }
-  @keyframes egg-flapx { to { transform: scaleX(.25); } }
-  @keyframes egg-leg { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }`;
+  @keyframes egg-leg { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+  @keyframes egg-claw { from { transform: rotate(-9deg); } to { transform: rotate(9deg) translateY(-2px); } }`;
   document.head.appendChild(eggStyle);
   document.addEventListener('click', (e) => { const ic = e.target.closest('.season-sprig'); if (ic) { e.preventDefault(); EGG.play(ic, shown); } });
   document.addEventListener('keydown', (e) => {

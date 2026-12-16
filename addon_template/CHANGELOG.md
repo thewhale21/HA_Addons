@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.22 — Smoother seasonal surprises
+
+- **Improvement:** the seasonal surprises move more smoothly and naturally, the icon reacts when you
+  press it, and they're lighter on a phone.
+- **Fix:** clicking the Summer holidays one several times no longer hides what the earlier clicks
+  started.
+
 ## 0.1.21 — Seasonal touches
 
 - **Improvement:** a few of the seasonal surprises have been reworked, and they're smoother.
