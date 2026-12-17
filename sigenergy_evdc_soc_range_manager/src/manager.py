@@ -40,6 +40,7 @@ LIST_DEFAULTS = {
     "plugged_states": ["Occupied", "Ended", "Preparing Comm", "Preparing Insulation",
                        "Charging", "Discharging"],
     "active_states": ["Charging", "Discharging", "Preparing Insulation", "Preparing Comm"],
+    "charging_states": ["Charging"],
     "discharging_states": ["Discharging"],
     # ...and that mean the charger has a fault
     "alarm_states": ["Alarm", "#Alarm", "Fault"],
@@ -273,6 +274,7 @@ class Manager:
         plugged = _in(running, lists["plugged_states"])
         active = _in(running, lists["active_states"])
         discharging = _in(running, lists["discharging_states"])
+        charging = _in(running, lists["charging_states"])
         alarm = _in(running, lists["alarm_states"])
         if alarm != bool(self.alarm_since) and self.active is not None:
             self._alarm_changed(alarm, running, now)
@@ -308,10 +310,10 @@ class Manager:
             self._save()
         self.active = active
         if self.paused_at is not None:
-            active, discharging, self.was_discharging = False, False, False  # (not a dropout if it ends)
+            active, discharging, charging, self.was_discharging = False, False, False, False  # (not a dropout if it ends)
         if active:
             self.was_discharging = discharging
-        if active and not discharging and (running or "").strip().lower() == "charging":
+        if active and not discharging and charging:
             self.charging_since = self.charging_since or now
         else:
             self.charging_since = None
@@ -365,7 +367,7 @@ class Manager:
         paused = self.paused_at is not None
         self.inputs = Inputs(
             plugged_in=plugged, mode_on=mode_on, running_state=running, active=active, discharging=discharging,
-            alarm=alarm,
+            alarm=alarm, charging=active and not discharging and charging,
             # (paused: as if stopped long ago, so it resumes as soon as it's wanted)
             inactive_for=None if active
             else max(float(settings.get("restart_wait_s", 180)), now - self.paused_at) if paused
@@ -871,7 +873,7 @@ class Manager:
             return None
         get = lambda key: states.get(entities.get(key) or "")  # noqa: E731
         return Sample(
-            now=now, direction=_direction(i.active, i.discharging, i.running_state),
+            now=now, direction=_direction(i.active, i.discharging, i.charging),
             soc=_float(get("vehicle_soc")), e_in=energy_kwh(get("charged_energy")),
             e_out=energy_kwh(get("discharged_energy")), car_kw=power_kw(get("charger_power")),
             pv_kw=power_kw(get("pv_power")), batt_kw=i.battery_kw, ac_kw=power_kw(get("inverter_power")),
@@ -901,12 +903,12 @@ class Manager:
         }
 
 
-def _direction(active: bool, discharging: bool, running_state: Optional[str]) -> Optional[str]:
+def _direction(active: bool, discharging: bool, charging: bool) -> Optional[str]:
     if not active:
         return None
     if discharging:
         return "discharge"
-    return "charge" if (running_state or "").strip().lower() == "charging" else "other"
+    return "charge" if charging else "other"
 
 
 def _when(item: dict) -> Optional[float]:
@@ -945,7 +947,7 @@ def samples_from_history(history: dict, entities: dict, settings: dict, units: O
         active = _in(running, lists["active_states"])
         discharging = _in(running, lists["discharging_states"])
         out.append(Sample(
-            now=when, direction=_direction(active, discharging, running),
+            now=when, direction=_direction(active, discharging, _in(running, lists["charging_states"])),
             soc=_float({"state": now.get("vehicle_soc")}),
             e_in=energy_kwh({"state": now.get("charged_energy")}, units.get("charged_energy")),
             e_out=energy_kwh({"state": now.get("discharged_energy")}, units.get("discharged_energy")),
@@ -953,13 +955,13 @@ def samples_from_history(history: dict, entities: dict, settings: dict, units: O
     return out
 
 
-def soc_state(active: bool, discharging: bool, running: Optional[str], plugged: bool, alarm: bool = False) -> str:
+def soc_state(active: bool, discharging: bool, charging: bool, plugged: bool, alarm: bool = False) -> str:
     """What the charger is doing, for the SoC chart."""
     if alarm:
         return "alarm"
     if not plugged:
         return "unplugged"
-    d = _direction(active, discharging, running)
+    d = _direction(active, discharging, charging)
     return "charge" if d == "charge" else "discharge" if d == "discharge" else "idle"
 
 
@@ -986,7 +988,7 @@ def soc_points_from_history(history: dict, entities: dict, settings: dict) -> li
         if soc is None:
             continue
         state_now = soc_state(_in(running, lists["active_states"]), _in(running, lists["discharging_states"]),
-                              running, _in(running, lists["plugged_states"]), _in(running, lists["alarm_states"]))
+                              _in(running, lists["charging_states"]), _in(running, lists["plugged_states"]), _in(running, lists["alarm_states"]))
         point = [round(when, 1), soc, None, None, state_now]
         if out and out[-1][1:] == point[1:]:
             continue

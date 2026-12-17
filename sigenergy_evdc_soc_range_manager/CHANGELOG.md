@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.65.1 — Charging states
+
+- **Improvement:** Settings › Advanced › **Charging**: the charger's running states that mean the
+  car is charging (default `Charging`). It was a fixed word, so if the Sigenergy integration renamed
+  it, the "Charging" status, the stop for charging above the high limit, the "<mode> Charging"
+  sensors and the SoC chart's charging colour would have quietly stopped working; now it's another
+  list you can change, like the plugged in, running and discharging ones.
+
 ## 0.65.0 — Charging mode names
 
 - **Feature:** Settings › Advanced › **Charging mode names**: what your charging mode entity's states

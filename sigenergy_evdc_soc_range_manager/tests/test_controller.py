@@ -28,6 +28,8 @@ BASE = Inputs(plugged_in=True, mode_on=True, running_state="Occupied", active=Fa
 
 
 def d(**changes):
+    if "running_state" in changes and "charging" not in changes:  # as the manager reads it with the default lists
+        changes["charging"] = (changes["running_state"] or "").lower() == "charging"
     return decide(replace(BASE, **changes))
 
 
@@ -117,7 +119,7 @@ def test_charging_above_the_high_limit_is_stopped_even_while_importing():
 
 def test_a_moments_charging_above_the_high_limit_isnt_stopped():
     # e.g. "Charging" for a few seconds as it starts, before it discharges
-    charging = {"active": True, "inactive_for": None, "running_state": "Charging", "high": 50, "low": 40,
+    charging = {"active": True, "inactive_for": None, "running_state": "Charging", "charging": True, "high": 50, "low": 40,
                 "grid_kw": 9.0, "battery_kw": 2.0}  # importing (the car charging): only the new rule stops it
     assert d(soc=95, charging_for=10, **charging).action is None
     assert d(soc=95, charging_for=60, **charging).rule == "charging_above_high"
@@ -650,8 +652,8 @@ def test_a_charger_alarm_is_noted_and_left_alone(tmp_path):
 
 def test_the_chart_marks_alarms():
     from src.manager import soc_state
-    assert soc_state(False, False, "Alarm", False, True) == "alarm"
-    assert soc_state(True, True, "Discharging", True) == "discharge"
+    assert soc_state(False, False, False, False, True) == "alarm"
+    assert soc_state(True, True, False, True) == "discharge"
 
 
 def test_a_stop_at_the_low_limit_isnt_held_up_by_a_start_just_before(tmp_path):
@@ -1122,3 +1124,30 @@ def test_charging_mode_names_are_a_setting(tmp_path):
     r = m.snapshot()["readings"]
     assert r["mode"] == "V2X" and r["mode_options"] == ["Fast", "V2X"]
     assert r["mode_raw"] == renamed and r["mode_raw_options"] == ["Fast", renamed]
+
+
+def test_charging_states_can_be_renamed(tmp_path):
+    """0.65.1: "charging" (not just running) comes from the Charging states list, so a renamed
+    running state only needs the lists changing in Settings."""
+    from src.manager import samples_from_history, soc_points_from_history
+
+    ent = _entities()
+    renamed = {"active_states": ["Charging (DC)"], "plugged_states": ["Charging (DC)", "Occupied"]}
+    old = Manager(str(tmp_path / "a"), press=Presses().press)
+    i = _run_inputs(old, _states(running="Charging (DC)"), ent, _settings(**renamed))
+    assert i.active and not i.charging and old.charging_since is None  # running, but not known to be charging
+    new = Manager(str(tmp_path / "b"), press=Presses().press)
+    i = _run_inputs(new, _states(running="Charging (DC)"), ent, _settings(**renamed, charging_states=["Charging (DC)"]))
+    assert i.active and i.charging and new.charging_since == 1000.0
+    assert d(active=True, inactive_for=None, running_state="Charging (DC)", charging=True).status == "Charging"
+    # ...and the history the statistics and the SoC chart are rebuilt from
+    hist = {RS: [{"s": "Charging (DC)", "lu": 10.0}], "sensor.sigen_inverter_dc_charger_vehicle_soc": [{"s": "50", "lu": 11.0}]}
+    st = _settings(**renamed, charging_states=["Charging (DC)"])
+    assert samples_from_history(hist, ent, st)[-1].direction == "charge"
+    assert soc_points_from_history(hist, ent, st)[-1][4] == "charge"
+    assert soc_points_from_history(hist, ent, _settings(**renamed))[-1][4] == "idle"
+
+
+def _run_inputs(m, states, ent, settings):
+    m.observe(states, ent, settings, now=1000.0)
+    return m.inputs

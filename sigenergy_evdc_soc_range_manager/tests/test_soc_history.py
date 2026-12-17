@@ -63,7 +63,7 @@ def test_the_integrations_alarm_state_is_an_alarm_not_unplugged():
     lists = LIST_DEFAULTS
     for running in ("Alarm", "Fault"):
         assert _in(running, lists["alarm_states"]) and not _in(running, lists["plugged_states"])
-        assert soc_state(False, False, running, False, True) == "alarm"
+        assert soc_state(False, False, False, False, True) == "alarm"
 
 
 def test_running_states_match_however_the_integration_writes_them():

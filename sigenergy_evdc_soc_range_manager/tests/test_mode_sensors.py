@@ -7,7 +7,8 @@ OPTIONS = ["V2X", "Solar Surplus", "Fast Charging"]
 
 def _state(plugged=True, mode="Fast Charging", running="Charging", active=True, discharging=False, options=OPTIONS):
     s = SharedState()
-    s.inputs = {"plugged_in": plugged, "running_state": running, "active": active, "discharging": discharging}
+    s.inputs = {"plugged_in": plugged, "running_state": running, "active": active, "discharging": discharging,
+                "charging": active and not discharging and running == "Charging"}
     s.readings = {"mode": mode, "mode_options": list(options), "mode_entity": "input_select.sigenergy_evdc_charging_mode"}
     return s
 

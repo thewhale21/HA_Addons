@@ -96,6 +96,7 @@ class Inputs:
     charging_for: Optional[float] = None  # seconds it's been charging (None: not charging)
     charge_stopped_ago: Optional[float] = None  # seconds since it was stopped for charging above the high limit
     only: Optional[str] = None  # "charge" or "discharge": the schedule lets it work this way only (None: both)
+    charging: bool = False  # running and charging the car (a "Charging states" running state, not discharging)
 
 
 @dataclass
@@ -187,7 +188,7 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
     wait = float(t["restart_wait_s"])
     rested = not i.active and i.inactive_for is not None and i.inactive_for >= wait
     house_needs = house_needs_power(i, t)
-    charging = i.active and not i.discharging and (i.running_state or "").strip().lower() == "charging"
+    charging = i.active and not i.discharging and i.charging
     # Stopped for charging above the high limit in this spell of the house needing power (the
     # manager forgets the stop once the house stops needing power): it isn't started there for it
     only = i.only if i.only in ("charge", "discharge") else None
@@ -244,7 +245,7 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
 
     # Nothing to do: say what it's waiting for
     if i.active:
-        doing = "Discharging" if i.discharging else ("Charging" if (i.running_state or "").lower() == "charging"
+        doing = "Discharging" if i.discharging else ("Charging" if i.charging
                                                      else "Running")
         return Decision(None, "running", doing, f"The charger is {(i.running_state or 'running').lower()}; "
                         f"the car is at {_pct(soc)} ({_pct(low)}–{_pct(high)}).")

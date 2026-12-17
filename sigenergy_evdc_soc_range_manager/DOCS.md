@@ -255,9 +255,14 @@ along the bottom.
 | Battery rates | 8 and 12.5 kW, 95%, 4.5 kW home, 8 kW car | See [Battery rates](#battery-rates) |
 
 **Advanced** has the words the charger uses for its running states (which
-mean plugged in, running and discharging), the V2X mode states, and the EMS
-modes in which exporting isn't spare power (Command Discharging). Only
-change these if your set-up reports different words.
+mean plugged in, running, charging and discharging), the V2X mode states, and
+the EMS modes in which exporting isn't spare power (Command Discharging). Only
+change these if your set-up reports different words: if the Sigenergy
+integration renames a running state, add the new word to each list the old one
+was in. **Charging** (default `Charging`) is what tells charging apart from just
+running (preparing): it drives the "Charging" status, the stop for charging
+above the high limit, the "<mode> Charging" sensors and the charge colour on
+the SoC chart.
 
 Power sensors can be in W or kW.
 

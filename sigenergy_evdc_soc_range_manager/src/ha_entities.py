@@ -188,7 +188,7 @@ def mode_sensors(state) -> list[tuple[str, str, dict]]:
     on while it's charging (not discharging) in that mode. (entity_id, state, attributes)."""
     i, r = state.inputs or {}, state.readings or {}
     plugged, mode = bool(i.get("plugged_in")), r.get("mode")
-    charging = bool(i.get("active")) and not i.get("discharging") and         (i.get("running_state") or "").strip().lower() == "charging"
+    charging = bool(i.get("active")) and not i.get("discharging") and bool(i.get("charging"))
     out, seen = [], set()
     for option in r.get("mode_options") or []:
         selected = plugged and mode == option

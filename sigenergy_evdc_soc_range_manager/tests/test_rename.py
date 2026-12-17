@@ -5,7 +5,7 @@ from src.shared_state import SharedState
 
 def _state():
     s = SharedState()
-    s.inputs = {"plugged_in": True, "running_state": "Charging", "active": True, "discharging": False}
+    s.inputs = {"plugged_in": True, "running_state": "Charging", "active": True, "discharging": False, "charging": True}
     s.readings = {"mode": "V2X", "mode_options": ["V2X", "Fast Charging"], "mode_entity": "input_select.m"}
     return s
 
