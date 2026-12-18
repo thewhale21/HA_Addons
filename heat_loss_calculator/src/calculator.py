@@ -13,7 +13,7 @@ import time
 from typing import Optional
 from zoneinfo import ZoneInfo
 
-from src import heat_loss
+from src import heat_loss, meter
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +38,10 @@ class Calculator:
     def __init__(self, data_dir: Optional[str], settings) -> None:
         self._path = os.path.join(data_dir, "days.json") if data_dir else None
         self.settings = settings  # src.calc_settings.CalcSettings
+        self.readings = meter.Readings(data_dir)  # your own meter readings (Settings › Gas: meter readings)
+        self.view: dict[str, dict] = {}  # the days as shown: with meter readings, their gas shared out
+        self.shared: list[dict] = []  # ...and the stretches between the readings
+        self._gas: dict = {}
         self.days: dict[str, dict] = self._load()
         self.result: dict = {}
         # The sensors changed: summarise the days again. Also days read before 0.1.3, when the
@@ -53,8 +57,11 @@ class Calculator:
     def entities(self, picked: dict) -> dict:
         """{"gas", "outside", "flow" (None when fixed), "floors": [(entity, area, name)]}."""
         s = self.settings.data
+        manual = s.get("gas_source") == "manual"
         return {
-            "gas": picked.get("gas") or None,
+            "gas": None if manual else (picked.get("gas") or None),
+            "manual": manual,
+            "sun": s.get("sun_entity") or None,
             "outside": picked.get("outside") or None,
             "flow": (picked.get("flow") or None) if s["flow_mode"] == "sensor" else None,
             "floors": [(f["entity"], f.get("area"), f["name"]) for f in s["floors"] if f.get("entity")],
@@ -64,7 +71,7 @@ class Calculator:
     def missing(self, picked: dict) -> list[str]:
         e = self.entities(picked)
         out = []
-        if not e["gas"]:
+        if not e["gas"] and not e["manual"]:
             out.append("the gas sensor")
         if not e["outside"]:
             out.append("the outside temperature")
@@ -118,10 +125,14 @@ class Calculator:
         start, end = heat_loss.day_bounds(day, self.tz)
         if start > now:
             return None  # not arrived yet
-        ids = [e["outside"]] + ([e["flow"]] if e["flow"] else []) + [f[0] for f in e["floors"]] + [x[0] for x in e["extra"]]
+        ids = [e["outside"]] + ([e["flow"]] if e["flow"] else []) + [f[0] for f in e["floors"]] + [x[0] for x in e["extra"]] \
+            + ([e["sun"]] if e["sun"] else [])
         rows = await link.history(sorted(set(ids)), start - BEFORE_S, min(end + 60, now))
-        gas_ids = [e["gas"]] + ([companion_gas(e["gas"])] if companion_gas(e["gas"]) else [])
-        gas_rows = await link.history(gas_ids, start - BEFORE_S, min(end + GAS_AFTER_S, now))
+        if e["manual"]:
+            gas_ids, gas_rows = [], {}
+        else:
+            gas_ids = [e["gas"]] + ([companion_gas(e["gas"])] if companion_gas(e["gas"]) else [])
+            gas_rows = await link.history(gas_ids, start - BEFORE_S, min(end + GAS_AFTER_S, now))
         charges = {}
         for entity in reversed(gas_ids):  # the sensor picked wins where both have a half hour
             charges.update(heat_loss.gas_charges(gas_rows.get(entity, [])))
@@ -130,7 +141,7 @@ class Calculator:
         s = self.settings.data
         return heat_loss.summarise_day(
             day, self.tz,
-            gas=heat_loss.series([r for r in gas_rows.get(e["gas"], []) if heat_loss.parse_ts(r.get("last_changed")) is None
+            gas=[] if e["manual"] else heat_loss.series([r for r in gas_rows.get(e["gas"], []) if heat_loss.parse_ts(r.get("last_changed")) is None
                                   or heat_loss.parse_ts(r.get("last_changed")) <= min(end + 3600, now)]),
             charges=charges,
             outside=temp(e["outside"]),
@@ -142,19 +153,54 @@ class Calculator:
                      if entity.startswith("climate.")],
             calling_from=self._calling_from(rows, e),
             extra=[(heat_loss.energy_series(rows.get(entity, [])), cop, name) for entity, cop, name in e["extra"]],
-            now=now)
+            now=now, gas_source="manual" if e["manual"] else "sensor", sun=self._sun(rows.get(e["sun"], [])) if e["sun"] else None)
+
+    @staticmethod
+    def _sun(rows: list) -> Optional[tuple]:
+        """A sunshine sensor's history: (points, "irradiance") for W/m², else (kWh, "energy")."""
+        units = {str((r.get("attributes") or {}).get("unit_of_measurement") or "").strip().lower() for r in rows}
+        if any(u in ("w/m²", "w/m2") for u in units):
+            return heat_loss.series(rows, gaps=True), "irradiance"
+        return heat_loss.energy_series(rows), "energy"
 
     @staticmethod
     def _calling_from(rows: dict, e: dict) -> Optional[str]:
         found = {heat_loss.calling_from(rows.get(entity, [])) for entity, _, _ in e["floors"] if entity.startswith("climate.")}
         return "reported" if "reported" in found else "worked out" if "worked out" in found else None
 
+    def _share(self) -> None:
+        """With meter readings: each stretch's gas shared out over its half hours (self.view);
+        else the days as they are."""
+        s = self.settings.data
+        if s.get("gas_source") != "manual":
+            self.view, self.shared = self.days, []
+            return
+        tz = self.tz or ZoneInfo("UTC")
+        gas, self.shared = meter.share_out(self.days, self.readings.items, tz, unit=s["meter_unit"], cv=s["calorific_value"],
+                                           hot_water=s["hot_water"], hot_water_kwh=s["hot_water_kwh"])
+        self._gas = gas
+        self.view = meter.apply(self.days, gas, flow_fixed=s["flow_fixed"] if s["flow_mode"] == "fixed" else None,
+                                efficiency_fixed=s["efficiency"], hot_water=s["hot_water"])
+
     def refit(self) -> dict:
         s = self.settings.data
+        self._share()
         recent = self.recent_days()
-        self.result = heat_loss.results(
-            recent, min_dt=s["min_dt"], excluded=s["excluded"], design_in=s["design_in"],
-            design_out=s["design_out"], area_m2=self.settings.area)
+        kw = dict(min_dt=s["min_dt"], excluded=s["excluded"], design_in=s["design_in"],
+                  design_out=s["design_out"], area_m2=self.settings.area, sun=bool(s.get("sun_entity")))
+        if s.get("gas_source") == "manual":
+            first, last = self.period_bounds()
+            pts, meta = meter.fit_points(self.view, self._gas, self.shared, self.tz or ZoneInfo("UTC"), min_dt=s["min_dt"],
+                                         excluded=s["excluded"], first=first, last=last,
+                                         flow_fixed=s["flow_fixed"] if s["flow_mode"] == "fixed" else None,
+                                         efficiency_fixed=s["efficiency"], sun=kw["sun"])
+            self.result = heat_loss.results(recent, points=pts, meta=meta, **kw)
+            used = {k for k in self.result.get("used") or []}
+            # (the days the stretches used cover: for the efficiency and the Days tab)
+            self.result["used_stretches"] = sorted(used)
+            self.result["used"] = sorted({d for k in used for d in _dates(meta[k]["from_date"], meta[k]["to_date"])})
+        else:
+            self.result = heat_loss.results(recent, **kw)
         first, last = self.period_bounds()
         self.result["period"] = {"mode": s["period"], "window_days": s["window_days"], "from": first, "to": last,
                                  "days_in": len(recent)}
@@ -168,23 +214,38 @@ class Calculator:
             return None, None
         if s["period"] == "range":
             return s["date_from"], s["date_to"]
-        keys = sorted(self.days)
+        days = self.view or self.days
+        keys = sorted(days)
         if not keys:
             return None, None
         # A day only just started (today before there's enough of it) shouldn't shift the window
-        usable = [k for k in keys if self.days[k].get("complete") or self.days[k].get("fit_heat_kwh") is not None]
+        usable = [k for k in keys if days[k].get("complete") or days[k].get("fit_heat_kwh") is not None
+                  or (days[k].get("manual") and days[k].get("readings_cover"))]
         last = datetime.date.fromisoformat((usable or keys)[-1])
         return (last - datetime.timedelta(days=s["window_days"] - 1)).isoformat(), last.isoformat()
 
     def recent_days(self) -> list[dict]:
         """The days in the period, oldest first."""
         first, last = self.period_bounds()
-        return [self.days[k] for k in sorted(self.days)
+        days = self.view or self.days
+        return [days[k] for k in sorted(days)
                 if (first is None or k >= first) and (last is None or k <= last)]
 
     def day_list(self) -> list[dict]:
         """Every day without its half hours (for the page), newest first."""
-        return [{k: v for k, v in self.days[key].items() if k != "hh"} for key in sorted(self.days, reverse=True)]
+        days = self.view or self.days
+        return [{k: v for k, v in days[key].items() if k != "hh"} for key in sorted(days, reverse=True)]
+
+    def day(self, key: str) -> Optional[dict]:
+        """A day with its half hours (with meter readings: the gas shared out)."""
+        return (self.view or self.days).get(key)
+
+    def reading_list(self) -> dict:
+        """Your meter readings, newest first, and the stretches between them (for the page)."""
+        s = self.settings.data
+        return {"readings": list(reversed(self.readings.items)), "unit": s["meter_unit"], "cv": s["calorific_value"],
+                "stretches": [{k: v for k, v in st.items() if k != "parts"} for st in reversed(self.shared)],
+                "fit": [x for x in self.result.get("stretches") or []]}
 
     def forget(self) -> None:
         """Start again (e.g. a new gas meter): forget every day."""
@@ -236,3 +297,8 @@ class Calculator:
             os.replace(tmp, self._path)
         except Exception:
             logger.warning("Could not save the days", exc_info=True)
+
+
+def _dates(first: str, last: str) -> list[str]:
+    a, b = datetime.date.fromisoformat(first), datetime.date.fromisoformat(last)
+    return [(a + datetime.timedelta(days=n)).isoformat() for n in range((b - a).days + 1)]

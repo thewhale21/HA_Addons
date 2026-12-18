@@ -51,6 +51,9 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.router.add_get("/api/day/{date}", handle_get_day)
     app.router.add_post("/api/days/exclude", handle_exclude_day)
     app.router.add_post("/api/recalculate", handle_recalculate)
+    app.router.add_get("/api/readings", handle_get_readings)
+    app.router.add_post("/api/readings", handle_add_reading)
+    app.router.add_post("/api/readings/delete", handle_delete_reading)
     # Settings made on the web page (src/app_settings.py)
     app.router.add_get("/api/settings", handle_get_settings)
     app.router.add_post("/api/settings", handle_set_settings)
@@ -197,12 +200,50 @@ async def handle_set_calc(request: web.Request) -> web.Response:
     return web.json_response({"status": "ok", **_calc_view(calc)}, dumps=_dumps)
 
 
+async def handle_get_readings(request: web.Request) -> web.Response:
+    """Your gas meter readings (src/meter.py), the stretches between them and what the fit made of each."""
+    calc = request.app["calc"]
+    if calc is None:
+        return _unavailable()
+    return web.json_response(calc.reading_list(), dumps=_dumps)
+
+
+async def handle_add_reading(request: web.Request) -> web.Response:
+    """{"at": ISO time (or "ts": s since the epoch), "value": the meter's reading, "note"}."""
+    calc = request.app["calc"]
+    if calc is None:
+        return _unavailable()
+    try:
+        calc.readings.add(await request.json(), time.time())
+    except (ValueError, TypeError, AttributeError, json.JSONDecodeError) as err:
+        return _bad_request(err)
+    calc.refit()
+    _after_change(request)
+    return web.json_response({"status": "ok", **calc.reading_list()}, dumps=_dumps)
+
+
+async def handle_delete_reading(request: web.Request) -> web.Response:
+    """{"ts": the reading's time (s since the epoch)}."""
+    calc = request.app["calc"]
+    if calc is None:
+        return _unavailable()
+    try:
+        body = await request.json()
+        if not calc.readings.delete(float(body.get("ts"))):
+            raise ValueError("No reading at that time")
+    except (ValueError, TypeError, AttributeError, json.JSONDecodeError) as err:
+        return _bad_request(err)
+    calc.refit()
+    _after_change(request)
+    return web.json_response({"status": "ok", **calc.reading_list()}, dumps=_dumps)
+
+
 async def handle_get_day(request: web.Request) -> web.Response:
     """A day with its half hours (gas, outside, inside, flow)."""
     calc = request.app["calc"]
     if calc is None:
         return _unavailable()
-    day = calc.days.get(request.match_info["date"])
+    day = calc.day(request.match_info["date"])
     if day is None:
         return web.json_response({"status": "error", "message": "No such day"}, status=404)
     return web.json_response(day, dumps=_dumps)

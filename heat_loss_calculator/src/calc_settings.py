@@ -37,6 +37,15 @@ DEFAULTS = {
     # Other heating (air con heat pumps, electric heaters): [{"name", "entity" (an energy sensor,
     # kWh), "cop" (heat out for each kWh in)}]
     "extra_heat": [],
+    # Where the gas comes from: "sensor" (a smart meter's, e.g. Octopus Energy's) or "manual"
+    # (readings you take from the meter: src/meter.py), in meter_unit ("m3", "ft3": an imperial
+    # meter's hundreds of cubic feet, or "kwh") at calorific_value (MJ/m³, on your bill)
+    "gas_source": "sensor",
+    "meter_unit": "m3",
+    "calorific_value": 39.5,
+    # Sunshine, for the fit to take into account (src/heat_loss.py fit_points): solar panels'
+    # generation (kWh) or an irradiance sensor (W/m²); "" for none
+    "sun_entity": "",
     "min_dt": 5.0,  # days warmer than this inside than out count (milder ones barely heat)
     # Which days the fit uses: "last" (the last window_days), "all", or "range" (date_from to
     # date_to, either open)
@@ -135,6 +144,21 @@ def validate(raw: dict, current: Optional[dict] = None) -> dict:
                 raise ValueError(f"Heating {n}: an energy sensor (kWh)")
             out["extra_heat"].append({"name": str(x.get("name") or "").strip()[:30] or f"Heating {n}", "entity": entity,
                                       "cop": _num(x.get("cop", 3.5), f"Heating {n}'s COP", 0.5, 8)})
+    if "gas_source" in raw:
+        if raw["gas_source"] not in ("sensor", "manual"):
+            raise ValueError("gas_source must be sensor or manual")
+        out["gas_source"] = raw["gas_source"]
+    if "meter_unit" in raw:
+        if raw["meter_unit"] not in ("m3", "ft3", "kwh"):
+            raise ValueError("meter_unit must be m3, ft3 or kwh")
+        out["meter_unit"] = raw["meter_unit"]
+    if "calorific_value" in raw:
+        out["calorific_value"] = _num(raw["calorific_value"], "Calorific value", 30, 45)
+    if "sun_entity" in raw:
+        sun = str(raw["sun_entity"] or "").strip()
+        if sun and sun.split(".", 1)[0] not in ("sensor", "input_number"):
+            raise ValueError("Sunshine: an energy sensor (kWh) or an irradiance sensor (W/m²)")
+        out["sun_entity"] = sun
     if "min_dt" in raw:
         out["min_dt"] = _num(raw["min_dt"], "Smallest ΔT", 0, 20)
     if "window_days" in raw:

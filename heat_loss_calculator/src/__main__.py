@@ -51,7 +51,8 @@ def live_readings(link: HaLink, calc: Calculator) -> dict:
     inside = sum(t * a for t, a in pairs) / sum(a for _, a in pairs) if pairs else None
     flow = get(link.settings.get("flow")) if s["flow_mode"] == "sensor" else s["flow_fixed"]
     return {"outside": get(link.settings.get("outside")), "inside": None if inside is None else round(inside, 2),
-            "floors": floors, "flow": flow, "gas_today": get(link.settings.get("gas"))}
+            "floors": floors, "flow": flow,
+            "gas_today": None if s.get("gas_source") == "manual" else get(link.settings.get("gas"))}
 
 
 def describe(state: SharedState, calc: Calculator) -> None:
@@ -61,12 +62,18 @@ def describe(state: SharedState, calc: Calculator) -> None:
         state.status_note = "Pick " + ", ".join(state.missing) + " on the Settings tab."
     elif r.get("ok") and r.get("method") == "estimate":
         state.status = "Estimating"
-        n = r["days"]
-        state.status_note = (f"An estimate from {n} day{'' if n == 1 else 's'}: the full fit needs "
-                             f"{heat_loss.MIN_DAYS} days at different temperatures.")
+        n, unit = r["days"], ("stretch" if r.get("unit") == "stretch" else "day")
+        plural = lambda k: unit + ("" if k == 1 else "es" if unit == "stretch" else "s")  # noqa: E731
+        state.status_note = (f"An estimate from {n} {plural(n)}: the full fit needs "
+                             f"{heat_loss.MIN_DAYS} {plural(2)} at different temperatures.")
     elif r.get("ok"):
         state.status = "Working"
-        state.status_note = f"From {r['days']} days, ΔT {r['dt_range'][0]:g} to {r['dt_range'][1]:g} °C."
+        what = (f"{r['days']} stretches between your meter readings ({r.get('weight_days')} days)" if r.get("unit") == "stretch"
+                else f"{r['days']} days")
+        state.status_note = f"From {what}, ΔT {r['dt_range'][0]:g} to {r['dt_range'][1]:g} °C."
+    elif calc.settings.data.get("gas_source") == "manual" and len(calc.readings.items) < 2:
+        state.status = "Collecting days"
+        state.status_note = "Enter your gas meter readings on the Days tab: two or more, ideally about the same time each day."
     elif not calc.days:
         state.status = "Collecting days"
         state.status_note = "Reading Home Assistant's history: the first days appear shortly."
@@ -124,7 +131,7 @@ async def run() -> None:
     def calc_changed(raw: dict) -> None:
         """Your home changed (src/calc_settings.py): the floors, flow temperature or hot water change the
         days themselves; the rest just the fit."""
-        if {"floors", "flow_mode", "flow_fixed", "efficiency", "hot_water", "hot_water_kwh", "extra_heat"} & set(raw):
+        if {"floors", "flow_mode", "flow_fixed", "efficiency", "hot_water", "hot_water_kwh", "extra_heat", "gas_source", "sun_entity"} & set(raw):
             calc.redo = True
         if "floors" in raw or "extra_heat" in raw:
             link.watch_again()

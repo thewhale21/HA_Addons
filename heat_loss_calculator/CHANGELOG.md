@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.8.0 — Meter readings, and a more accurate fit
+
+- **Feature:** no smart meter? Settings › Gas › **Meter readings I take**:
+  enter your gas meter's reading with its date and time on the Days tab
+  (m³, an imperial meter's hundreds of cubic feet, or kWh, with the
+  calorific value from your bill). The heat loss is fitted straight from
+  the gas used between readings against the average inside − outside
+  temperature over the same time, so nothing is guessed; once a day at
+  about the same time is best. Each day's gas is also shared out over its
+  half hours (by when your thermostats called for heat and how cold it
+  was) for the day chart and the Days tab, marked estimated.
+- **Feature:** Settings › **Sunshine** (optional): solar generation or an
+  irradiance sensor. The fit measures how much the sun saves and takes it
+  out, so sunny cold days no longer make the heat loss read low.
+- **Improvement:** the **±** is worked out from the days' worth the fit
+  rests on (a part-day counts as part of one), so it no longer looks
+  surer than it is; with too few days' worth to say, it isn't shown.
+- **Improvement:** days with the inside temperature more than 2 °C off
+  your usual are named in the fit's warnings, to check and leave out.
+- **Docs:** meter readings, sunshine, and getting the most accurate result.
+
 ## 0.7.0 — Today so far counts in the fit
 
 - **Feature:** **today so far** now joins the heat-loss fit. Its heat is

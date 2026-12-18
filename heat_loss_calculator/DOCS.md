@@ -82,13 +82,78 @@ isn't limited to the 10 days of history Home Assistant keeps by default;
 today's totals are refreshed each time. The half hours of each day are
 kept for 45 days (for the day chart), then just its totals.
 
+## No smart meter: meter readings
+
+Settings › Gas › **Meter readings I take**, then enter each reading on the
+**Days** tab with when you read it (it starts at now). Set **Your meter**:
+cubic metres (most meters), an imperial meter's hundreds of cubic feet,
+or kWh, and the **calorific value** from your bill (about 39.5 MJ/m³): the
+meter's units become kWh as your bill works it out (m³ × 1.02264 × the
+calorific value ÷ 3.6).
+
+- **The fit uses the readings themselves.** Each stretch between two
+  readings is one point: the heat a day over it (its gas at the boiler's
+  efficiency, plus any other heating) against how much warmer it was
+  inside than out on average over the same time, from Home Assistant's
+  history, counting for as many days as it lasted (up to 7). A stretch
+  shorter than 20 hours is joined to the next. Nothing is guessed, so the
+  heat loss is as accurate as with a smart meter, given enough stretches.
+- **Best: once a day at about the same time** (e.g. each morning). The
+  house warming up and cooling down over the day then evens out. Every few
+  days works too; it just takes longer to get 5 stretches at different
+  temperatures.
+- **Each day's gas, half hour by half hour** (the Days tab and the day
+  chart, marked *estimated*) is each stretch's gas shared out by how much
+  heat each half hour was likely to need: how much of it your thermostats
+  were calling for heat (when they say; otherwise all of it) times how much
+  warmer it was inside than out. Hot water you set (Settings › Hot water ›
+  A set amount) goes over the waking hours first. This is only for
+  showing; the fit never uses it, as days made up that way would only show
+  the model back.
+- Readings must go up (a meter only counts up), and Home Assistant needs
+  the temperatures for the time between them: it keeps about 10 days of
+  history, so enter readings within a few days of taking them.
+- **Hot water › When the heating's off** needs half hourly gas, so with
+  meter readings it's taken as **Leave it in**.
+
+## Sunshine (optional)
+
+Settings › **Sunshine**: your solar panels' generation (an energy sensor,
+kWh) or an irradiance sensor (W/m²). The sun warms the house, so a sunny
+day needs less gas, and in winter the sunny days are often the cold ones:
+without this the line comes out flatter and the heat loss reads low,
+most of all in spring and autumn. With it, the fit measures the sun's part
+(heat = heat loss × ΔT × 24 h + the sun's effect × sunshine + baseline)
+and takes it out, once there are 10 days (or stretches) with sunshine.
+It's only kept when the sun shows as saving heat; the Overview says what
+each kWh of sunshine saves, and what the heat loss would be without it.
+The chart then shows each day as if it had the average sunshine.
+
+## Getting it accurate
+
+- **More days at more different temperatures** narrow the ± most: a cold
+  snap helps more than many mild days. The design ΔT (e.g. 24 °C) is
+  usually beyond your coldest day, so the line is carried on to it.
+- **Every heated room's temperature** (Settings › Floors, with their
+  areas): a thermostat in the warmest room makes the house look leakier.
+- **Odd days:** a day whose inside temperature was over 2 °C off your
+  usual is named in the fit's warnings: if the heating wasn't as normal
+  (away, a party, the thermostat turned up), leave it out on the Days tab.
+- **Other heat** (a wood burner, an electric heater) not set under Other
+  heating makes the heat loss read low: add it, or leave those days out.
+- **Sunshine:** set it (above), especially outside midwinter.
+- **±** is from the days' worth the fit rests on (today so far counts as
+  the part of the day that's passed; a stretch between readings as the
+  days it lasted), so it's honest about how little a few part-days say.
+
 ## Setting it up
 
 Everything is on the **Settings** tab and saved as you change it.
 
 | Setting | What to put |
 | --- | --- |
-| **Gas** | An accumulating gas sensor in kWh. Octopus Energy's *current accumulative consumption (kWh)* is found for you. The *previous accumulative consumption* sensor works too, a day later |
+| **Gas** | An accumulating gas sensor in kWh. Octopus Energy's *current accumulative consumption (kWh)* is found for you. The *previous accumulative consumption* sensor works too, a day later. No smart meter: **Meter readings I take** (above) |
+| **Sunshine** | Optional: solar generation (kWh) or irradiance (W/m²), for the fit to take the sun into account (above) |
 | **Outside temperature** | A temperature sensor outside (out of the sun), or a weather entity |
 | **Flow temperature** | **I set it:** the flow temperature you set on the boiler (37.5 °C to start). **A sensor:** the boiler's flow temperature sensor; each half hour then uses its own |
 | **Floors** | For each floor: a name, its thermostat (a climate entity's current temperature, or a temperature sensor) and its floor area (m²) |

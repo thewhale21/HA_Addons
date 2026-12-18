@@ -459,6 +459,18 @@
 
   <!-- ============ Days ============ -->
   <section id="tab-days" class="stack" hidden>
+    <div class="card" id="d-readings-card" hidden>
+      <h2>Gas meter readings</h2>
+      <div class="note" style="margin:0 0 10px">The numbers on your gas meter, with when you read them. Once a day at about the same time is best. <span id="d-unit-note"></span></div>
+      <div class="row" style="margin-top:0;flex-wrap:wrap;gap:8px">
+        <span class="ctl"><input type="datetime-local" id="d-r-at" aria-label="When you read it"></span>
+        <span class="ctl"><input type="number" id="d-r-value" step="0.001" min="0" placeholder="Reading" aria-label="Meter reading" style="width:140px"> <span id="d-r-unit">m³</span></span>
+        <button class="btn small" id="d-r-now">Now</button>
+        <button class="btn" id="d-r-add">Add reading</button>
+      </div>
+      <div class="note" id="d-r-hint" style="margin:8px 0 0"></div>
+      <div class="table-wrap" style="margin-top:10px"><table id="d-readings"></table></div>
+    </div>
     <div class="card">
       <h2>Days <span class="spacer"></span><button class="btn small" id="d-recalc">Read the days again</button></h2>
       <div class="note" style="margin:0 0 10px">Newest first. Click a day to leave it out of the fit (e.g. you were away, or the oven was on all day), and again to put it back. Read the days again after changing a sensor: Home Assistant keeps about 10 days of history, so older days stay as they were.</div>
@@ -477,15 +489,29 @@
     <div class="masonry">
       <div class="card">
         <h2>Gas</h2>
+        <div class="row" style="margin-top:0"><div class="seg" id="s-gas-source" role="group" aria-label="Where the gas comes from"><button data-mode="sensor">A smart meter sensor</button><button data-mode="manual">Meter readings I take</button></div></div>
+        <div id="s-gas-manual" hidden>
+          <div class="note" style="margin:8px 0">No smart meter? Read your gas meter now and then and enter each reading with its time on the <b>Days</b> tab. Once a day at about the same time is best (the house's warming and cooling over the day then evens out); every few days works too. <details class="more"><summary>How it's worked out</summary><div>The heat loss is fitted straight from the gas used between your readings, against how much warmer it was inside than out over the same time (from Home Assistant's history), so nothing is guessed. For the day charts, each stretch's gas is also shared out over its half hours by when your thermostats were calling for heat and how cold it was; that's marked estimated and isn't used for the fit.</div></details></div>
+          <div class="row"><div class="grow">Your meter</div><div class="seg" id="s-meter-unit" role="group" aria-label="Meter units"><button data-mode="m3">m³ (metric)</button><button data-mode="ft3">ft³ (imperial)</button><button data-mode="kwh">kWh</button></div></div>
+          <div class="row"><div class="grow">Calorific value<div class="note" style="margin:0">On your gas bill (about 38 to 40 MJ/m³): turns the meter's units into kWh, as your bill does.</div></div><span class="ctl"><input type="number" id="s-cv" min="30" max="45" step="0.1" aria-label="Calorific value"> MJ/m³</span></div>
+        </div>
+        <div id="s-gas-sensor">
         <div class="note" style="margin:0 0 8px">An accumulating gas sensor in kWh, e.g. Octopus Energy's <i>current accumulative consumption</i> (found for you when it's there). It can start again at midnight. <details class="more"><summary>More</summary><div>The previous accumulative consumption sensor works too, but only gets each day's half hours the next day.</div></details></div>
         <span class="picker" data-key="gas" data-domain="sensor" data-class="gas,energy" data-units="kWh"></span>
         <dl class="kv" id="s-gas" style="margin-top:10px"></dl>
+        </div>
       </div>
       <div class="card">
         <h2>Outside temperature</h2>
         <div class="note" style="margin:0 0 8px">A temperature sensor outside (out of the sun), or a weather entity.</div>
         <span class="picker" data-key="outside" data-domain="sensor,weather" data-class="temperature" data-units="°C"></span>
         <dl class="kv" id="s-outside" style="margin-top:10px"></dl>
+      </div>
+      <div class="card">
+        <h2>Sunshine</h2>
+        <div class="note" style="margin:0 0 8px">Optional, for a more accurate heat loss: your solar panels' generation (kWh) or an irradiance sensor (W/m²). On a sunny day the sun warms the house and it needs less gas, so sunny cold days make the heat loss read low; with this the fit measures the sun's part and takes it out, once there are 10 days with it.</div>
+        <span class="picker" data-key="sun" data-domain="sensor,input_number" data-class="energy,irradiance" data-units="kWh,Wh,W/m²" data-none="None"></span>
+        <div class="note" id="s-sun-note" style="margin-top:8px"></div>
       </div>
       <div class="card">
         <h2>Flow temperature</h2>
@@ -899,16 +925,26 @@ function drawNow(l) {
     + floors.map((f) => cell(f.name, t1(f.temp), f.area ? `${num(f.area, 0)} m²` : '')).join('')
     + cell('Flow', t1(l.flow), calc.data && calc.data.settings.flow_mode === 'fixed' ? 'set by you' : '')
     + wc
-    + cell('Gas today', l.gas_today == null ? '—' : `${num(l.gas_today, 1)} kWh`);
+    + (cs && cs.gas_source === 'manual'
+      ? cell('Last meter reading', rd.data && rd.data.readings.length ? num(rd.data.readings[0].value, 3) : '—',
+        rd.data && rd.data.readings.length ? new Date(rd.data.readings[0].ts * 1000).toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}) : 'enter readings on the Days tab')
+      : cell('Gas today', l.gas_today == null ? '—' : `${num(l.gas_today, 1)} kWh`));
 }
 
 // Heat per day against ΔT, with the fitted line
 function drawScatter(days, r) {
-  // A part-day (today so far) sits where it acts in the fit: its heat scaled to a whole day
-  const heatOf = (d) => (d.fit_heat_kwh != null ? d.fit_heat_kwh : d.heat_kwh);
+  // A part-day (today so far) sits where it acts in the fit: its heat scaled to a whole day; with
+  // the sunshine taken into account, as if each day had the average sunshine (so they sit on the line)
+  const sunAdj = (d) => (r.sun && d.fit_sun != null ? -r.sun.coef * (d.fit_sun - r.sun.mean) : 0);
+  const heatOf = (d) => (d.fit_heat_kwh != null ? d.fit_heat_kwh + sunAdj(d) : d.manual ? null : d.heat_kwh);
+  if (r.unit === 'stretch') {
+    // with meter readings: each stretch between them (as wide as how long it lasted)
+    days = (r.stretches || []).filter((p) => p.dt != null && p.heat_per_day != null).map((p) => ({date: p.to_date, dt: p.dt, fit_heat_kwh: p.heat_per_day + (r.sun && p.sun != null ? -r.sun.coef * (p.sun - r.sun.mean) : 0),
+      stretch: p, key: p.key}));
+  }
   const pts = days.filter((d) => d.dt != null && heatOf(d) != null);
   if (!pts.length) { $('o-scatter').innerHTML = '<div class="empty">No days yet: the first appear once a whole day has been read.</div>'; return; }
-  const used = new Set(r.used || []);
+  const used = new Set(r.unit === 'stretch' ? (r.stretches || []).filter((p) => p.used).map((p) => p.key) : (r.used || []));
   const W = 560, H = 300, L = 42, B = 34, T = 10, R = 12;
   const xMax = Math.max(5, Math.ceil(Math.max(...pts.map((d) => d.dt)) / 5) * 5), xMin = Math.min(0, Math.floor(Math.min(...pts.map((d) => d.dt)) / 5) * 5);
   const yStep = Math.max(...pts.map(heatOf)) > 80 ? 20 : 10;
@@ -924,6 +960,11 @@ function drawScatter(days, r) {
     s += `<line x1="${X(x0)}" y1="${Y(m * x0 + c)}" x2="${X(xMax)}" y2="${Y(m * xMax + c)}" class="fit"/>`;
   }
   for (const d of pts) {
+    if (d.stretch) {
+      const p = d.stretch, on = used.has(d.key), rad = 3.5 + Math.min(4, Math.sqrt(p.days || 1) * 2);
+      s += `<circle cx="${X(d.dt)}" cy="${Y(heatOf(d))}" r="${rad.toFixed(1)}" class="pt ${on ? 'on' : 'off'}" data-date="${d.date}"><title>${esc(p.label)}: ${num(p.heat_per_day, 1)} kWh of heat a day over ${num(p.days, 1)} days at ΔT ${num(p.dt, 1)} °C${on ? '' : ` (left out: ${esc(p.why || 'not used')})`}</title></circle>`;
+      continue;
+    }
     const on = used.has(d.date), heat = heatOf(d);
     const how = d.partial ? `so far today (${Math.round((d.covered || 0) * 100)}% of the day, scaled to ${num(heat, 1)} kWh)` : `${num(heat, 1)} kWh of heat`;
     s += `<circle cx="${X(d.dt)}" cy="${Y(heat)}" r="5.5" class="pt ${on ? 'on' : 'off'}${d.partial ? ' sofar' : ''}" data-date="${d.date}"><title>${fmtDate(d.date)}: ${how} at ΔT ${num(d.dt, 1)} °C${on ? '' : ` (left out: ${esc(whyOut(d, r))})`}</title></circle>`;
@@ -1020,8 +1061,11 @@ function drawAssumptions(r) {
   $('o-assume-kv').innerHTML = kv([
     ['Design temperatures', `${num(r.design_in, 1)} °C inside, ${num(r.design_out, 1)} °C outside (ΔT ${num(design_dt, 1)} °C)`],
     ['Fit quality', `<b>${esc(q.label || (r.method === 'estimate' ? 'Estimate' : 'Fit'))}</b>` + (r.r2 != null ? `, R² ${num(r.r2, 2)}` : '') + `, ${daysText(r)} used` + (q.dt_max != null ? `, measured ΔT up to ${num(q.dt_max,1)} °C` : '') + (qWarn.length ? `<div class="sub">${esc(qWarn.join('. '))}</div>` : '')],
-    ['Method', r.method === 'estimate' ? `an estimate: the heat over the ΔT of ${r.days === 1 ? 'one day' : `${r.days} days`}, as if hot water and the free heat cancel out. The full fit (a line through the days) comes with 5 days at different temperatures`
-      : `a straight line through ${daysText(r)}`],
+    ['Method', (r.unit === 'stretch' ? `from your gas meter readings: each of the ${r.days} stretch${r.days === 1 ? '' : 'es'} between them (${num(r.weight_days, 1)} days) is a point, its heat a day against its average ΔT. ` : '')
+      + (r.method === 'estimate' ? `An estimate: the heat over the ΔT, as if hot water and the free heat cancel out. The full fit comes with 5 at different temperatures`
+      : r.unit === 'stretch' ? 'A straight line through them' : `a straight line through ${daysText(r)}`)],
+    ['Sunshine', r.sun ? `taken into account: each kWh of it saves ${num(-r.sun.coef, 2)} kWh of heat; without it the heat loss would read ${num(r.sun.slope_without * 1000 / 24, 0)} W/K`
+      : s.sun_entity ? esc(r.sun_note || 'not yet') : 'not taken into account (Settings › Sunshine): sunny cold days make the heat loss read a little low'],
     ['Heat loss', `${num(r.heat_loss_w_k, 0)}${r.plus_minus_w_k != null ? ` ± ${num(r.plus_minus_w_k, 0)}` : ''} W/K × ${num(design_dt, 1)} °C = ${num(r.design_kw, 2)}${r.design_plus_minus_kw != null ? ` ± ${num(r.design_plus_minus_kw, 2)}` : ''} kW` + (r.validation && r.validation.summary ? `<div class="sub">Measured days imply ${num(r.validation.summary.implied_design_kw_min,1)}–${num(r.validation.summary.implied_design_kw_max,1)} kW at design (avg ${num(r.validation.summary.implied_design_kw_avg,1)} kW).</div>` : '')],
     ['Measured over', `${daysText(r)}, ${span}` + (outs.length ? ` · outside ${num(Math.min(...outs), 1)} to ${num(Math.max(...outs), 1)} °C` : '')
       + (dts.length ? ` · ΔT ${num(Math.min(...dts), 1)} to ${num(maxDt, 1)} °C` : '') + extrap + partText],
@@ -1042,7 +1086,7 @@ function drawAssumptions(r) {
       }).join('<br>') : 'none: only the boiler'],
     ['Days left out', `milder than ΔT ${num(s.min_dt, 1)} °C, incomplete days` + (left ? `, and ${left} you left out` : '')],
     ['Floor area', r.area_m2 ? `${num(r.area_m2, 0)} m² (${Math.round(r.design_w_m2)} W/m² at design)` : 'not set'],
-    ['Not counted', 'heat not added under Settings > Other heating (e.g. a wood burner), and the sun on the coldest days'],
+    ['Not counted', 'heat not added under Settings > Other heating (e.g. a wood burner)' + (r.sun ? '' : ', and the sun')],
   ]);
 }
 
@@ -1052,11 +1096,11 @@ function drawCompare(r) {
   const surveys = calc.data ? calc.data.settings.surveys : [];
   const v = (state && state.result && state.result.validation && state.result.validation.summary) ? state.result.validation.summary : null;
   const rows = [...(r.ok ? [['Measured (fit)', r.design_kw, 'var(--gas)', r.design_plus_minus_kw]] : []),
-    ...(v ? [['Measured (days)', v.implied_design_kw_avg, '#ffb74d', null]] : []),
+    ...(v ? [[r.unit === 'stretch' ? 'Measured (stretches)' : 'Measured (days)', v.implied_design_kw_avg, '#ffb74d', null]] : []),
     ...surveys.map((sv, k) => [sv.name, sv.kw, ['#5c6bc0', '#26a69a', '#8d6e63', '#ec407a', '#7e57c2', '#78909c'][k % 6], null])];
   if (!rows.length) { $('o-cmp').innerHTML = '<div class="empty">Add your surveys under Settings > Your heat pump surveys.</div>'; $('o-cmp-note').textContent = ''; $('o-quality').textContent = ''; if ($('o-validation')) $('o-validation').hidden = true; return; }
   const max = Math.max(...rows.map((x) => x[1] + (x[3] || 0))) * 1.08 || 1;
-  $('o-cmp').innerHTML = rows.map(([n, val, c, pm]) => `<div class="cr"><div class="cn">${esc(n)}</div><div class="cb"><span style="width:${val / max * 100}%;background:${c}"></span>${pm ? `<i style="left:${Math.max(0, (val - pm)) / max * 100}%;width:${2 * pm / max * 100}%" title="Measured range"></i>` : ''}</div><div class="cv">${num(val, 1)} kW${pm && n === 'Measured (fit)' ? ` <span class="sub">±${num(pm, 1)}</span>` : ''}${v && n === 'Measured (days)' ? ` <span class="sub">(${num(v.implied_design_kw_min,1)}–${num(v.implied_design_kw_max,1)})</span>` : ''}</div></div>`).join('');
+  $('o-cmp').innerHTML = rows.map(([n, val, c, pm]) => `<div class="cr"><div class="cn">${esc(n)}</div><div class="cb"><span style="width:${val / max * 100}%;background:${c}"></span>${pm ? `<i style="left:${Math.max(0, (val - pm)) / max * 100}%;width:${2 * pm / max * 100}%" title="Measured range"></i>` : ''}</div><div class="cv">${num(val, 1)} kW${pm && n === 'Measured (fit)' ? ` <span class="sub">±${num(pm, 1)}</span>` : ''}${v && n.startsWith('Measured (') && n !== 'Measured (fit)' ? ` <span class="sub">(${num(v.implied_design_kw_min,1)}–${num(v.implied_design_kw_max,1)})</span>` : ''}</div></div>`).join('');
   let note = '';
   if (r.ok && surveys.length) {
     const pm = r.design_plus_minus_kw;
@@ -1092,13 +1136,13 @@ function drawValidation(r) {
   box.hidden = false;
   const sum = v.summary || {};
   const part = sum.partial_days ? ` Today so far is scaled to a whole day and counted as the part of it that has passed (${sum.partial_days === 1 ? '1 part-day' : `${sum.partial_days} part-days`}), so its heat is the day-equivalent used in the fit.` : '';
-  $('o-val-note').innerHTML = `Each fitted day’s <b>implied heat loss</b> at design = (that day’s space heat ÷ ΔT) × design ΔT. Avg <b>${num(sum.implied_design_kw_avg,1)} kW</b> (range ${num(sum.implied_design_kw_min,1)}–${num(sum.implied_design_kw_max,1)} kW, ${sum.n} days). Residual = actual heat − the fit’s prediction for that day (avg ${num(sum.residual_mean_kwh,2)} kWh).${part}`;
+  $('o-val-note').innerHTML = (r.unit === 'stretch' ? 'Each stretch between your meter readings is a row. ' : '') + `Each fitted day’s <b>implied heat loss</b> at design = (that day’s space heat ÷ ΔT) × design ΔT. Avg <b>${num(sum.implied_design_kw_avg,1)} kW</b> (range ${num(sum.implied_design_kw_min,1)}–${num(sum.implied_design_kw_max,1)} kW, ${sum.n} days). Residual = actual heat − the fit’s prediction for that day (avg ${num(sum.residual_mean_kwh,2)} kWh).${part}`;
   $('o-val-days').innerHTML = `<tr><th>Day</th><th class="num">ΔT</th><th class="num">Heat</th><th class="num">Implied</th><th class="num">At design</th><th class="num">Residual</th><th class="num">DHW</th></tr>`
     + v.days.map((d) => {
       const part = d.partial ? ' <span class="chip info" title="So far today: scaled to a whole day, counted as the part of it covered">so far</span>' : '';
       const heatTitle = d.partial && d.actual_heat_kwh != null
         ? ` title="So far today: ${num(d.actual_heat_kwh, 1)} kWh measured, scaled to a whole day for the fit"` : '';
-      return `<tr><td>${fmtDate(d.date)}${part}</td><td class="num">${num(d.dt,1)}°C</td><td class="num"${heatTitle}>${num(d.heat_kwh,1)} kWh</td><td class="num">${Math.round(d.implied_w_k)} W/K</td><td class="num">${num(d.implied_design_kw,1)} kW</td><td class="num" title="Actual − fit">${d.residual_kwh > 0 ? '+' : ''}${num(d.residual_kwh,1)} kWh</td><td class="num">${d.dhw_kwh == null ? '–' : num(d.dhw_kwh,1)+' kWh'}</td></tr>`;
+      return `<tr><td>${d.interval ? esc(d.label) : fmtDate(d.date)}${part}</td><td class="num">${num(d.dt,1)}°C</td><td class="num"${heatTitle}>${num(d.heat_kwh,1)} kWh</td><td class="num">${Math.round(d.implied_w_k)} W/K</td><td class="num">${num(d.implied_design_kw,1)} kW</td><td class="num" title="Actual − fit">${d.residual_kwh > 0 ? '+' : ''}${num(d.residual_kwh,1)} kWh</td><td class="num">${d.dhw_kwh == null ? '–' : num(d.dhw_kwh,1)+' kWh'}</td></tr>`;
     }).join('');
 }
 
@@ -1181,14 +1225,15 @@ function drawDays() {
         <td>${fmtDate(d.date)}</td><td class="num">${t1(d.outside)}</td><td class="num">${t1(d.inside)}</td>
         ${floors.length > 1 ? floors.map((_, k) => `<td class="num">${t1(((d.floors || [])[k] || {}).temp)}</td>`).join('') : ''}
         <td class="num">${d.dt == null ? '—' : num(d.dt, 1)}</td><td class="num">${t1(d.flow)}</td>
-        <td class="num">${num(d.gas_kwh, 1)} kWh</td><td class="num">${d.dhw_kwh == null ? '—' : num(d.dhw_kwh, 1) + ' kWh'}</td>${anyOther ? `<td class="num" title="${esc((d.other || []).map((o) => `${o.name}: ${num(o.kwh, 1)} kWh × ${num(o.cop, 1)}`).join('\n'))}">${(d.other || []).length ? num(d.other.reduce((a, o) => a + o.heat_kwh, 0), 1) + ' kWh' : '—'}</td>` : ''}<td class="num">${d.efficiency ? Math.round(d.efficiency * 100) + '%' : '—'}</td>
+        <td class="num"${d.manual ? ' title="Shared out from your meter readings: estimated (the fit uses the readings themselves)"' : ''}>${num(d.gas_kwh, 1)} kWh${d.manual ? '<sup>e</sup>' : ''}</td><td class="num">${d.dhw_kwh == null ? '—' : num(d.dhw_kwh, 1) + ' kWh'}</td>${anyOther ? `<td class="num" title="${esc((d.other || []).map((o) => `${o.name}: ${num(o.kwh, 1)} kWh × ${num(o.cop, 1)}`).join('\n'))}">${(d.other || []).length ? num(d.other.reduce((a, o) => a + o.heat_kwh, 0), 1) + ' kWh' : '—'}</td>` : ''}<td class="num">${d.efficiency ? Math.round(d.efficiency * 100) + '%' : '—'}</td>
         ${heat}<td>${why}</td></tr>`;
     }).join('');
   if ($('d-note')) {
-    $('d-note').innerHTML = anyPartial
+    const anyManual = days.some((d) => d.manual);
+    $('d-note').innerHTML = (anyPartial && !anyManual
       ? '<b>†</b> Today so far: the heat measured up to now. In the fit it is scaled to a whole day and counts as the part of the day that has passed, so a cold morning helps straight away without counting as a whole day.'
-      : '';
-    $('d-note').hidden = !anyPartial;
+      : '') + (anyManual ? ' <b>e</b> Estimated: the gas between your meter readings, shared out over the half hours by when your thermostats called for heat and how cold it was. The fit uses the stretches between the readings themselves (above), not these.' : '');
+    $('d-note').hidden = !(anyPartial || anyManual);
   }
 }
 $('d-days').addEventListener('click', async (e) => {
@@ -1204,9 +1249,74 @@ $('d-recalc').addEventListener('click', async () => {
   if (await post('recalculate')) { toast('Reading the days again from Home Assistant'); Object.keys(dayCache).forEach((k) => delete dayCache[k]); }
 });
 
+// ---------- Days: your gas meter readings (/api/readings) ----------
+const rd = {data: null};
+const UNIT_NAME = {m3: 'm³', ft3: 'ft³ (hundreds)', kwh: 'kWh'};
+function localInput(ts) {
+  const d = new Date(ts * 1000), p = (v) => String(v).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+async function refreshReadings() {
+  if (!calc.data || calc.data.settings.gas_source !== 'manual') return;
+  try { rd.data = await api('readings'); } catch (e) { return; }
+  drawReadings();
+}
+function drawReadings() {
+  const manual = calc.data && calc.data.settings.gas_source === 'manual';
+  $('d-readings-card').hidden = !manual;
+  if (!manual) return;
+  if (!$('d-r-at').value) $('d-r-at').value = localInput(Date.now() / 1000);
+  const s = calc.data.settings, d = rd.data || {readings: [], stretches: [], fit: []};
+  $('d-r-unit').textContent = UNIT_NAME[s.meter_unit] || s.meter_unit;
+  $('d-unit-note').textContent = s.meter_unit === 'ft3' ? 'An imperial meter counts hundreds of cubic feet: enter the number as it shows.' : s.meter_unit === 'm3' ? 'A metric meter shows cubic metres: the black or white digits (leave out the red ones after the point if you like).' : '';
+  const last = d.readings[0];
+  $('d-r-hint').textContent = !d.readings.length ? 'Your first reading: the next one starts the first stretch.'
+    : `Last reading ${num(last.value, 3)} on ${new Date(last.ts * 1000).toLocaleString([], {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}.`;
+  const byTo = {}; for (const st of d.stretches || []) byTo[st.to] = st;
+  const fitBy = {}; for (const f of d.fit || []) for (const t of [f.to]) fitBy[t] = f;
+  if (!d.readings.length) { $('d-readings').innerHTML = '<tr><td class="empty">No readings yet.</td></tr>'; return; }
+  $('d-readings').innerHTML = '<tr><th>When</th><th class="num">Reading</th><th class="num">Gas since the last</th><th>In the fit</th><th></th></tr>'
+    + d.readings.map((x) => {
+      const st = byTo[x.ts], f = fitBy[x.ts];
+      const used = st ? `${num(st.units, 3)} ${esc(UNIT_NAME[s.meter_unit])} = ${num(st.kwh, 1)} kWh` : '—';
+      const fitCell = f ? (f.used ? `<span class="chip ok" title="${esc(f.label)}">Used</span> ${num(f.heat_per_day, 1)} kWh of heat a day at ΔT ${num(f.dt, 1)} °C`
+          : `<span class="chip warn">${esc(f.why || 'not used')}</span>`)
+        : st && st.why ? `<span class="chip warn">${esc(st.why)}</span>` : st ? '<span class="chip">joined to the next</span>' : '';
+      return `<tr><td>${new Date(x.ts * 1000).toLocaleString([], {weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'})}${x.note ? ` <span class="sub">${esc(x.note)}</span>` : ''}</td>
+        <td class="num">${num(x.value, 3)}</td><td class="num">${used}</td><td>${fitCell}</td>
+        <td><button class="btn small" data-del="${x.ts}" title="Delete this reading" aria-label="Delete this reading">✕</button></td></tr>`;
+    }).join('');
+}
+$('d-r-now').addEventListener('click', () => { $('d-r-at').value = localInput(Date.now() / 1000); });
+$('d-r-add').addEventListener('click', async () => {
+  const at = $('d-r-at').value, value = $('d-r-value').value.trim();
+  if (!at || value === '') { toast('Enter when you read it and the reading'); return; }
+  try {
+    rd.data = await api('readings', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({ts: Math.round(new Date(at).getTime() / 1000), value: Number(value)})});
+    toast('Reading added'); $('d-r-value').value = ''; $('d-r-at').value = localInput(Date.now() / 1000);
+  } catch (e) { toast('Not added: ' + e.message); return; }
+  Object.keys(dayCache).forEach((k) => delete dayCache[k]);
+  drawReadings(); pollState();
+});
+$('d-readings').addEventListener('click', async (e) => {
+  const btn = e.target, ts = btn.dataset && btn.dataset.del; if (!ts) return;
+  // (twice to delete: the first click asks)
+  if (!btn.dataset.armed) {
+    btn.dataset.armed = '1'; btn.textContent = 'Delete?';
+    setTimeout(() => { if (btn.isConnected) { delete btn.dataset.armed; btn.textContent = '✕'; } }, 4000);
+    return;
+  }
+  try { rd.data = await api('readings/delete', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ts: Number(ts)})}); toast('Reading deleted'); }
+  catch (err) { toast('Failed: ' + err.message); return; }
+  Object.keys(dayCache).forEach((k) => delete dayCache[k]);
+  drawReadings(); pollState();
+});
+
 // ---------- Settings: your home (/api/calc) ----------
 async function refreshCalc() {
   try { calc.data = await api('calc'); } catch (e) { return; }
+  if (calc.data.settings.gas_source === 'manual' && !rd.data) await refreshReadings();
   drawCalc();
   if (state) renderState(state);
 }
@@ -1223,6 +1333,16 @@ const setVal = (id, v) => { if (document.activeElement !== $(id)) $(id).value = 
 function drawCalc() {
   if (!calc.data) return;
   const s = calc.data.settings;
+  const manual = s.gas_source === 'manual';
+  $('s-gas-source').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === s.gas_source));
+  $('s-gas-manual').hidden = !manual; $('s-gas-sensor').hidden = manual;
+  $('s-meter-unit').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === s.meter_unit));
+  setVal('s-cv', s.calorific_value);
+  if ((sim.edit.sun || '') !== (s.sun_entity || '')) { sim.edit.sun = s.sun_entity || ''; if (sim.entities.length) drawPickers(); }
+  const rr = (state && state.result) || {};
+  $('s-sun-note').textContent = !s.sun_entity ? '' : rr.sun ? `Taken into account: each kWh of it saves about ${num(-rr.sun.coef, 2)} kWh of heat (the heat loss is ${num((rr.sun.slope_without || 0) * 1000 / 24, 0)} W/K without it).`
+    : rr.sun_note || 'Read with each day from now (and the days Home Assistant still has).';
+  drawReadings();
   $('s-flow-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === s.flow_mode));
   $('s-flow-fixed-row').hidden = s.flow_mode !== 'fixed';
   $('s-flow-sensor-row').hidden = s.flow_mode !== 'sensor';
@@ -1342,6 +1462,14 @@ $('s-surveys').addEventListener('click', (e) => {
   const surveys = calc.data.settings.surveys.map((s2) => ({...s2})); surveys.splice(+x.closest('.sv').dataset.k, 1);
   saveCalc({surveys}, 'Survey removed');
 });
+$('s-gas-source').addEventListener('click', (e) => {
+  const m = e.target.dataset.mode; if (!m) return;
+  saveCalc({gas_source: m}, m === 'manual' ? 'Gas: meter readings you take (enter them on the Days tab)' : 'Gas: from a smart meter sensor');
+});
+$('s-meter-unit').addEventListener('click', (e) => {
+  const m = e.target.dataset.mode; if (!m) return;
+  saveCalc({meter_unit: m}, `Meter: ${m === 'm3' ? 'cubic metres' : m === 'ft3' ? 'hundreds of cubic feet' : 'kWh'}`);
+});
 $('s-dhw-mode').addEventListener('click', (e) => {
   const m = e.target.dataset.mode; if (!m) return;
   saveCalc({hot_water: m}, m === 'auto' ? 'Hot water: when the heating\'s off' : m === 'fixed' ? 'Hot water: a set amount' : 'Hot water: left in');
@@ -1353,7 +1481,7 @@ $('s-eff-mode').addEventListener('click', (e) => {
 });
 for (const [id, key, label, scale] of [['s-flow-fixed', 'flow_fixed', 'Flow temperature', 1], ['s-design-in', 'design_in', 'Design inside', 1],
   ['s-design-out', 'design_out', 'Design outside', 1], ['s-area', 'area_m2', 'Floor area', 1], ['s-eff', 'efficiency', 'Efficiency', 0.01],
-  ['s-min-dt', 'min_dt', 'Smallest ΔT', 1], ['s-dhw', 'hot_water_kwh', 'Hot water a day', 1],
+  ['s-min-dt', 'min_dt', 'Smallest ΔT', 1], ['s-dhw', 'hot_water_kwh', 'Hot water a day', 1], ['s-cv', 'calorific_value', 'Calorific value', 1],
   ['s-wc-cold-out', 'wc_cold_outside', 'Weather compensation', 1], ['s-wc-cold-flow', 'wc_cold_flow', 'Weather compensation', 1],
   ['s-wc-warm-out', 'wc_warm_outside', 'Weather compensation', 1], ['s-wc-warm-flow', 'wc_warm_flow', 'Weather compensation', 1]]) {
   $(id).addEventListener('change', (e) => {
@@ -1395,6 +1523,9 @@ function picked(key, value) {
     if (!f) return;
     f.entity = value;
     saveCalc({floors}, value ? 'Thermostat saved' : 'Thermostat removed');
+  } else if (key === 'sun') {
+    sim.edit.sun = value;
+    saveCalc({sun_entity: value}, value ? 'Sunshine sensor saved' : 'Sunshine sensor removed');
   } else saveSensors({[key]: value}, value ? 'Entity saved' : 'Entity removed');
 }
 // <span class="picker" data-key="..." data-domain="sensor,..." [data-class="power"] [data-units="W,kW"] [data-none="None"]>
@@ -1573,7 +1704,7 @@ $('d-bundle').addEventListener('click', async () => {
 // ---------- refresh loop ----------
 function refreshTab(full) {
   if (activeTab === 'settings') { refreshSensors(full); if (full) refreshCalc(); }
-  else if (activeTab === 'days') { if (full) refreshCalc(); drawDays(); }
+  else if (activeTab === 'days') { if (full) refreshCalc(); drawDays(); refreshReadings(); }
   else if (activeTab === 'health') refreshHealth();
   else if (activeTab === 'debug') refreshDebug();
 }
@@ -1581,6 +1712,7 @@ setInterval(() => { if (!document.hidden) refreshTab(false); }, 10000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTab(false); });
 
 const ROW_ICON = {
+  sun: 'M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM4 10.5H1v2h3v-2zm9-9.95h-2V3.5h2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM20 10.5v2h3v-2h-3zm-8-5c-3.31 0-6 2.69-6 6s2.69 6 6 6 6-2.69 6-6-2.69-6-6-6zm-1 16.95h2V19.5h-2v2.95zm-7.45-3.91l1.41 1.41 1.79-1.8-1.41-1.41-1.79 1.8z',
   fire: 'M17.66 11.2c-.23-.3-.51-.56-.77-.82-.67-.6-1.43-1.03-2.07-1.66C13.33 7.26 13 4.85 13.95 3c-.95.23-1.78.75-2.49 1.32-2.59 2.08-3.61 5.75-2.39 8.9.04.1.08.2.08.33 0 .22-.15.42-.35.5-.23.1-.47.04-.66-.12a.58.58 0 0 1-.14-.17c-1.13-1.43-1.31-3.48-.55-5.12C5.78 10 4.87 12.3 5 14.47c.06.5.12 1 .29 1.5.14.6.41 1.2.71 1.73 1.08 1.73 2.95 2.97 4.96 3.22 2.14.27 4.43-.12 6.07-1.6 1.83-1.66 2.47-4.32 1.53-6.6l-.13-.26c-.21-.46-.77-1.26-.77-1.26Z',
   thermo: 'M15 13V5a3 3 0 0 0-6 0v8a5 5 0 1 0 6 0Zm-3-9a1 1 0 0 1 1 1v3h-2V5a1 1 0 0 1 1-1Z',
   water: 'M12 2c-5.33 4.55-8 8.48-8 11.8 0 4.98 3.8 8.2 8 8.2s8-3.22 8-8.2c0-3.32-2.67-7.25-8-11.8Z',
@@ -1705,7 +1837,10 @@ function setupRows() {
   const pick = (key) => { const e = ((sim.data || {}).entities || {})[key]; return e ? esc(e.name) : '<span class="chip warn">Not set</span>'; };
   const cs = () => (calc.data || {}).settings || {};
   rowList('tab-settings', 'Sensors', [
-    {t: 'Gas', id: 'gas', icon: 'fire', sum: () => pick('gas') + (kvLine('s-gas', 'Today so far') ? ' · today ' + kvLine('s-gas', 'Today so far').replace(/\s*·[\s\S]*$/, '') : '')},
+    {t: 'Gas', id: 'gas', icon: 'fire', sum: () => cs().gas_source === 'manual'
+      ? esc(`Meter readings you take (${UNIT_NAME[cs().meter_unit]})` + (rd.data ? ` · ${rd.data.readings.length} so far` : ''))
+      : pick('gas') + (kvLine('s-gas', 'Today so far') ? ' · today ' + kvLine('s-gas', 'Today so far').replace(/\s*·[\s\S]*$/, '') : '')},
+    {t: 'Sunshine', id: 'sun', icon: 'sun', sum: () => cs().sun_entity ? esc(cs().sun_entity) + (state && state.result && state.result.sun ? ' · taken into account' : '') : 'Not set (optional)'},
     {t: 'Outside temperature', id: 'outside', icon: 'thermo', sum: () => pick('outside') + (kvLine('s-outside', 'Now') ? ' · now ' + kvLine('s-outside', 'Now').replace(/\s*·[\s\S]*$/, '') : '')},
     {t: 'Flow temperature', id: 'flow', icon: 'tune', sum: () => cs().flow_mode === 'sensor' ? 'From ' + pick('flow') : `${num(cs().flow_fixed, 1)} °C, set by you`},
   ]);

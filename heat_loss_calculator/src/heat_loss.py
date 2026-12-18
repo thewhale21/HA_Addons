@@ -235,7 +235,8 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
                   efficiency_fixed: Optional[float] = None, charges: Optional[dict] = None,
                   hot_water: str = "none", calling: Optional[list] = None, hot_water_kwh: float = 0.0,
                   calling_from: Optional[str] = None, extra: Optional[list] = None,
-                  now: Optional[float] = None) -> dict:
+                  now: Optional[float] = None, gas_source: str = "sensor",
+                  sun: Optional[tuple] = None) -> dict:
     """One day's summary. gas/outside/flow: [(ts, value)] (gas: the accumulating readings, from
     a little before the day); charges: each half hour's gas by its start (gas_charges), used
     instead of the readings when it has any of the day; floors: [(points, area, name)]. Returns
@@ -255,14 +256,28 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
 
     hot_water: "auto" takes the gas of each half hour no floor called for heat in (calling:
     heating_series per floor) as hot water; "fixed" takes hot_water_kwh a day; "none" counts
-    all the gas as heating. Hot water isn't heat for the house, so it's left out of heat_kwh."""
+    all the gas as heating. Hot water isn't heat for the house, so it's left out of heat_kwh.
+
+    gas_source "manual": the gas comes from meter readings you enter (src/meter.py), shared out
+    over the half hours afterwards, so here the day has no gas yet: its half hours carry what the
+    sharing needs (each half hour's ΔT, and "call": how much of it the thermostats called for heat).
+
+    sun: (points, kind): a sunshine sensor, as a second thing the fit can take account of: kind
+    "energy" (kWh adding up, e.g. solar panels' generation: the day's kWh) or "irradiance" (W/m²:
+    the day's kWh/m²). sun_kwh is the day's, scaled to a whole day for a part-day in fit_sun."""
     start, end = day_bounds(day, tz)
     now = end if now is None else min(max(now, start), end)
     partial = now < end
     edges = [start + n * HH for n in range(int(round((end - start) / HH)) + 1)]
     slots = [a for a in edges[:-1] if a + HH <= now]  # the half hours that have finished
     starts = [int(round(a)) for a in slots]
-    if starts and charges and any(t in charges for t in starts):  # each half hour's own figure, whenever it arrived
+    manual = gas_source == "manual"
+    if manual:  # (the gas comes later, from your meter readings)
+        gas_from, in_day, gas_why = "meter readings", [], None
+        period_end = max(starts) + HH if starts else start
+        if hot_water == "auto":
+            hot_water = "none"  # (which half hours had the gas isn't known: nothing to tell hot water by)
+    elif starts and charges and any(t in charges for t in starts):  # each half hour's own figure, whenever it arrived
         gas_from = "half hours"
         in_day = [(t, charges[t]) for t in starts if t in charges]
         missing = [t for t in starts if t not in charges]
@@ -323,6 +338,8 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
         hh.append({"gas": round(g, 3), "out": _r(out_t), "in": _r(_weighted(floor_t, [f[1] for f in floors])),
                    "flow": _r(flow_t), "dhw": _hot_water(g, calling, a, b) if hot_water == "auto" else None,
                    "extra": round(other, 3) if extra else None})
+        if manual:
+            hh[-1]["call"] = _call_share(calling, a, b)
     gas_kwh = sum(kwh for _, kwh in in_day)
     measured = [i for i, a in enumerate(edges[:-1]) if a + HH <= period_end]
     known = [hh[i]["dhw"] for i in measured if hh[i]["dhw"] is not None]
@@ -347,6 +364,7 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
                "heat_kwh": round(sum(k for _, k in e_day) * cop, 2), "read": any(v is not None for _, v in points)}
               for e_day, (points, cop, name) in zip(extra_in_day, extra)]
     heat += sum(o["heat_kwh"] for o in others)
+    sun_kwh = _sun(sun, start, period_end) if sun else None
     out_mean, out_cover = step_mean(outside, start, period_end)
     floor_means = [step_mean(points, start, period_end) for points, _, _ in floors]
     in_mean = _weighted([m for m, _ in floor_means], [f[1] for f in floors])
@@ -366,6 +384,8 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
     usable = partial and why_data is None and covered >= MIN_PARTIAL_COVER
     fit_heat = (round(heat / covered, 2) if usable
                 else round(heat, 2) if not partial and why_data is None else None)
+    if manual:
+        fit_heat = None  # (the fit takes the gas between your readings: src/meter.py)
     return {
         "date": day.isoformat(),
         "gas_kwh": round(gas_kwh, 2), "heat_kwh": round(heat, 2), "boiler_heat_kwh": round(boiler_heat, 2),
@@ -379,8 +399,35 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
         "partial": partial, "covered": round(covered, 4),
         "fit_heat_kwh": fit_heat, "fit_weight": round(covered, 4) if fit_heat is not None else None,
         "gas_from": gas_from,
+        "sun_kwh": _r(sun_kwh, 3),
+        "fit_sun": (_r(sun_kwh / covered, 3) if partial and covered else _r(sun_kwh, 3)) if sun_kwh is not None and fit_heat is not None else None,
+        "manual": manual or None,
         "hh": hh,
     }
+
+
+def _call_share(calling: Optional[list], a: float, b: float) -> Optional[float]:
+    """How much of a half hour the thermostats called for heat (0..1; the most any floor did),
+    None when they didn't say."""
+    best = None
+    for series in calling or []:
+        frac, cover = step_mean(series, a, b)
+        if cover >= 0.5 and frac is not None:
+            best = frac if best is None else max(best, frac)
+    return None if best is None else round(best, 3)
+
+
+def _sun(sun: tuple, start: float, end: float) -> Optional[float]:
+    """The sunshine between start and end: kWh from an energy sensor (adding up, may start again
+    at midnight), or kWh/m² from an irradiance sensor (W/m²)."""
+    points, kind = sun
+    if not points or end <= start:
+        return None
+    if kind == "irradiance":
+        mean, cover = step_mean(points, start, end)
+        return None if mean is None or cover < MIN_TEMP_COVER else max(0.0, mean) * (end - start) / 3600 / 1000
+    deltas = [kwh for ts, kwh in gas_deltas(points, 50.0) if start <= ts < end]
+    return sum(deltas) if any(ts <= end for ts, _ in points) else None
 
 
 def _hot_water(gas: float, calling: Optional[list], a: float, b: float) -> Optional[float]:
@@ -440,11 +487,11 @@ def _r(v, d: int = 2):
 # --- the fit -----------------------------------------------------------------------------
 
 
-def _fit_points(days: list[dict], min_dt: float, excluded) -> list[tuple[str, float, float, float]]:
-    """(date, ΔT, heat a day, weight) for the days the fit can use. A part-day (today so far)
-    uses its heat scaled to a whole day (fit_heat_kwh) and counts as the part of the day it
-    covers (fit_weight); days stored before part-days were used have neither, so a complete
-    day's heat counts once."""
+def _fit_points(days: list[dict], min_dt: float, excluded) -> list[tuple]:
+    """(date, ΔT, heat a day, weight, sunshine a day or None) for the days the fit can use. A
+    part-day (today so far) uses its heat scaled to a whole day (fit_heat_kwh) and counts as the
+    part of the day it covers (fit_weight); days stored before part-days were used have neither,
+    so a complete day's heat counts once."""
     skip = set(excluded or ())
     pts = []
     for d in days:
@@ -455,58 +502,120 @@ def _fit_points(days: list[dict], min_dt: float, excluded) -> list[tuple[str, fl
             continue
         y, w = d.get("fit_heat_kwh"), d.get("fit_weight")
         if y is None:  # a whole day stored before part-days were weighed
-            if not d.get("complete") or d.get("heat_kwh") is None:
+            if not d.get("complete") or d.get("heat_kwh") is None or d.get("manual"):
                 continue
             y, w = d["heat_kwh"], 1.0
         if w is None or w <= 0 or y is None:
             continue
-        pts.append((d["date"], x, y, min(float(w), 1.0)))
+        pts.append((d["date"], x, y, min(float(w), 1.0), d.get("fit_sun")))
     return pts
 
 
 def _weighted_sums(pts) -> tuple[float, float, float, float, float, float]:
-    sw = sum(w for *_, w in pts)
-    mx = sum(w * x for _, x, _, w in pts) / sw
-    my = sum(w * y for _, _, y, w in pts) / sw
-    sxx = sum(w * (x - mx) ** 2 for _, x, _, w in pts)
-    sxy = sum(w * (x - mx) * (y - my) for _, x, y, w in pts)
-    syy = sum(w * (y - my) ** 2 for _, _, y, w in pts)
+    sw = sum(p[3] for p in pts)
+    mx = sum(p[3] * p[1] for p in pts) / sw
+    my = sum(p[3] * p[2] for p in pts) / sw
+    sxx = sum(p[3] * (p[1] - mx) ** 2 for p in pts)
+    sxy = sum(p[3] * (p[1] - mx) * (p[2] - my) for p in pts)
+    syy = sum(p[3] * (p[2] - my) ** 2 for p in pts)
     return sw, mx, my, sxx, sxy, syy
 
 
-def fit(days: list[dict], min_dt: float = 5.0, excluded: Iterable[str] = ()) -> dict:
+SUN_MIN_POINTS = 10  # the sunshine's taken account of with at least this many days (or stretches) that have it
+SUN_MIN_DAYS = 10.0  # ...worth this many days
+
+
+def fit(days: list[dict], min_dt: float = 5.0, excluded: Iterable[str] = (), sun: bool = False) -> dict:
     """The straight line through heat per day against ΔT, from the days with ΔT at least min_dt
     that aren't excluded. heat_loss (W/K) is its slope ÷ 24 h; baseline (kWh/day) is where it
     crosses ΔT 0 (hot water and cooking, less the free heat). Today so far joins as a part-day:
-    its heat is scaled to a whole day and it pulls on the line by the part of the day it covers."""
-    pts = _fit_points(days, min_dt, excluded)
+    its heat is scaled to a whole day and it pulls on the line by the part of the day it covers.
+    sun: take the days' sunshine into account too, when there's enough of it (fit_points)."""
+    return fit_points(_fit_points(days, min_dt, excluded), min_dt, sun=sun)
+
+
+def fit_points(pts: list[tuple], min_dt: float = 5.0, sun: bool = False, unit: str = "day") -> dict:
+    """The fit through points (label, ΔT, heat a day, weight in days, sunshine a day or None):
+    days, or the stretches between your meter readings (src/meter.py). The weight is how many
+    days' worth each is, so the ± is from the days' worth there are (a part-day counts as part).
+
+    With sun and enough points that have it, the heat's fitted against the sunshine too
+    (heat = slope × ΔT + sun_coef × sunshine + baseline): a sunny day needs less gas, so without
+    it sunny cold days pull the line flatter and the heat loss reads low. It's only kept when the
+    sun shows as making less heat needed (sun_coef below 0) and the heat loss is still positive;
+    the baseline is then given at the average sunshine, so the line drawn is the average day's."""
     out = {"ok": False, "days": len(pts), "weight_days": round(sum(p[3] for p in pts), 2),
-           "used": [p[0] for p in pts], "method": None}
+           "used": [p[0] for p in pts], "method": None, "unit": unit}
     if len(pts) < MIN_DAYS:
-        out["why"] = f"Needs {MIN_DAYS} days with ΔT of {min_dt:g} °C or more for the full fit: {len(pts)} so far"
+        out["why"] = f"Needs {MIN_DAYS} {unit}s with ΔT of {min_dt:g} °C or more for the full fit: {len(pts)} so far"
         return estimate(pts, out)
     xs = [p[1] for p in pts]
     if max(xs) - min(xs) < MIN_SPREAD:
-        out["why"] = f"Needs days at more different temperatures for the full fit (ΔT spans {max(xs) - min(xs):.1f} °C so far)"
+        out["why"] = f"Needs {unit}s at more different temperatures for the full fit (ΔT spans {max(xs) - min(xs):.1f} °C so far)"
         return estimate(pts, out)
     sw, mx, my, sxx, sxy, syy = _weighted_sums(pts)
     if sxx <= 0:
         return estimate(pts, out)
     slope = sxy / sxx
     intercept = my - slope * mx
-    resid = sum(w * (y - (slope * x + intercept)) ** 2 for _, x, y, w in pts)
-    n = len(pts)
-    se = math.sqrt(resid / (n - 2) / sxx) if n > 2 else 0.0
+    resid = sum(p[3] * (p[2] - (slope * p[1] + intercept)) ** 2 for p in pts)
+    dof = sw - 2  # (the days' worth there are, less the line's two numbers)
+    se = math.sqrt(resid / dof / sxx) if dof > 0.5 else None  # (too few days' worth to say)
+    r2 = round(sxy * sxy / (sxx * syy), 3) if syy else 1.0
+    sun_note = None
+    if sun:
+        with_sun = [p for p in pts if p[4] is not None]
+        if len(with_sun) >= SUN_MIN_POINTS and sum(p[3] for p in with_sun) >= SUN_MIN_DAYS and len(with_sun) >= 0.8 * len(pts):
+            two = _fit_with_sun(with_sun)
+            if two and two["coef"] < 0 and two["slope"] > 0:
+                slope, se, r2 = two["slope"], two["se"], two["r2"]
+                intercept = two["intercept"] + two["coef"] * two["mean_sun"]
+                out["sun"] = {"coef": round(two["coef"], 3), "mean": round(two["mean_sun"], 2),
+                              "slope_without": round(sxy / sxx, 3), "points": len(with_sun)}
+                pts = with_sun
+                out["used"] = [p[0] for p in pts]
+                out["days"], out["weight_days"] = len(pts), round(sum(p[3] for p in pts), 2)
+            else:
+                sun_note = "The sunshine made no clear difference, so it's not taken into account"
+        else:
+            sun_note = f"The sunshine is taken into account once there are {SUN_MIN_POINTS} {unit}s with it"
+    if sun_note:
+        out["sun_note"] = sun_note
     out.update({
         "ok": slope > 0, "method": "fit",
         "slope_kwh_per_k_day": round(slope, 3), "baseline_kwh": round(intercept, 2),
-        "heat_loss_w_k": round(slope * 1000 / 24, 1), "plus_minus_w_k": round(1.96 * se * 1000 / 24, 1),
-        "r2": round(sxy * sxy / (sxx * syy), 3) if syy else 1.0,
-        "dt_range": [round(min(xs), 1), round(max(xs), 1)],
+        "heat_loss_w_k": round(slope * 1000 / 24, 1), "plus_minus_w_k": None if se is None else round(1.96 * se * 1000 / 24, 1),
+        "r2": r2,
+        "dt_range": [round(min(p[1] for p in pts), 1), round(max(p[1] for p in pts), 1)],
     })
     if slope <= 0:
-        out["why"] = "The days don't show more heat on colder days yet"
+        out["why"] = f"The {unit}s don't show more heat on colder {unit}s yet"
     return out
+
+
+def _fit_with_sun(pts: list[tuple]) -> Optional[dict]:
+    """Weighted least squares of heat against ΔT and sunshine: {slope, coef, intercept, se (of
+    the slope), r2, mean_sun}, or None when the two can't be told apart."""
+    sw = sum(p[3] for p in pts)
+    mx = sum(p[3] * p[1] for p in pts) / sw
+    ms = sum(p[3] * p[4] for p in pts) / sw
+    my = sum(p[3] * p[2] for p in pts) / sw
+    sxx = sum(p[3] * (p[1] - mx) ** 2 for p in pts)
+    sss = sum(p[3] * (p[4] - ms) ** 2 for p in pts)
+    sxs = sum(p[3] * (p[1] - mx) * (p[4] - ms) for p in pts)
+    sxy = sum(p[3] * (p[1] - mx) * (p[2] - my) for p in pts)
+    ssy = sum(p[3] * (p[4] - ms) * (p[2] - my) for p in pts)
+    syy = sum(p[3] * (p[2] - my) ** 2 for p in pts)
+    det = sxx * sss - sxs * sxs
+    if sxx <= 0 or sss <= 0 or det <= 1e-9 * sxx * sss:
+        return None
+    a = (sxy * sss - ssy * sxs) / det
+    b = (ssy * sxx - sxy * sxs) / det
+    c = my - a * mx - b * ms
+    resid = sum(p[3] * (p[2] - (a * p[1] + b * p[4] + c)) ** 2 for p in pts)
+    dof = sw - 3
+    se = math.sqrt(resid / dof * sss / det) if dof > 0.5 else None
+    return {"slope": a, "coef": b, "intercept": c, "se": se, "r2": round(1 - resid / syy, 3) if syy else 1.0, "mean_sun": ms}
 
 
 def estimate(pts, out: dict) -> dict:
@@ -516,14 +625,14 @@ def estimate(pts, out: dict) -> dict:
     days = [p for p in pts if p[1] and p[1] > 0 and p[2] is not None]
     if not days:
         return out
-    sw = sum(w for *_, w in days)
-    per_day = [y / x for _, x, y, _ in days]  # kWh a day per °C
-    mean = sum(w * v for (_, _, _, w), v in zip(days, per_day)) / sw
-    slope = sum(w * y for _, _, y, w in days) / sum(w * x for _, x, _, w in days)
+    sw = sum(p[3] for p in days)
+    per_day = [p[2] / p[1] for p in days]  # kWh a day per °C
+    mean = sum(p[3] * v for p, v in zip(days, per_day)) / sw
+    slope = sum(p[3] * p[2] for p in days) / sum(p[3] * p[1] for p in days)
     n = len(days)
     pm = None
     if n >= 2:
-        sd = math.sqrt(sum(w * (v - mean) ** 2 for (_, _, _, w), v in zip(days, per_day)) / (n - 1))
+        sd = math.sqrt(sum(p[3] * (v - mean) ** 2 for p, v in zip(days, per_day)) / (n - 1))
         pm = round(1.96 * sd / math.sqrt(n) * 1000 / 24, 1)
     xs = [p[1] for p in days]
     out.update({
@@ -590,6 +699,8 @@ def _validation(days: list[dict], f: dict, design_in: float, design_out: float) 
             continue
         implied_w_k = heat * 1000 / (24 * d["dt"])
         predicted = slope * d["dt"] + baseline
+        if f.get("sun") and d.get("fit_sun") is not None:  # (the line's at the average sunshine)
+            predicted += f["sun"]["coef"] * (d["fit_sun"] - f["sun"]["mean"])
         rows.append({
             "date": d["date"], "dt": d["dt"], "heat_kwh": heat,
             "outside": d.get("outside"), "inside": d.get("inside"),
@@ -618,11 +729,65 @@ def _validation(days: list[dict], f: dict, design_in: float, design_out: float) 
     return {"days": rows, "summary": summary}
 
 
+def _validation_points(pts: list[tuple], meta: dict, f: dict, design_in: float, design_out: float) -> Optional[dict]:
+    """Measured validation for the stretches between meter readings (src/meter.py): as
+    _validation, a row for each, labelled by its dates."""
+    used = set(f.get("used") or [])
+    design_dt = design_in - design_out
+    slope, baseline = f.get("slope_kwh_per_k_day"), f.get("baseline_kwh") or 0.0
+    if not f.get("ok") or slope is None or design_dt <= 0:
+        return None
+    rows = []
+    for label, x, y, w, sun in pts:
+        if label not in used or not x or x <= 0:
+            continue
+        m = meta.get(label, {})
+        predicted = slope * x + baseline + (f["sun"]["coef"] * (sun - f["sun"]["mean"]) if f.get("sun") and sun is not None else 0.0)
+        implied = y * 1000 / (24 * x)
+        rows.append({"date": m.get("to_date") or label, "label": m.get("label") or label, "from": m.get("from"), "to": m.get("to"),
+                     "dt": round(x, 2), "heat_kwh": round(y, 2), "outside": m.get("outside"), "inside": m.get("inside"),
+                     "implied_w_k": round(implied, 1), "implied_design_kw": round(implied * design_dt / 1000, 2),
+                     "predicted_kwh": round(predicted, 2), "residual_kwh": round(y - predicted, 2),
+                     "dhw_kwh": m.get("dhw_kwh"), "dhw_from": m.get("dhw_from"), "partial": False, "covered": None,
+                     "actual_heat_kwh": m.get("heat_kwh"), "weight": round(w, 3), "interval": True})
+    rows.sort(key=lambda r: r["from"] or r["date"], reverse=True)
+    if not rows:
+        return None
+    sw = sum(r["weight"] for r in rows)
+    vals = [r["implied_design_kw"] for r in rows]
+    return {"days": rows, "summary": {
+        "implied_design_kw_avg": round(sum(r["implied_design_kw"] * r["weight"] for r in rows) / sw, 2),
+        "implied_design_kw_min": round(min(vals), 2), "implied_design_kw_max": round(max(vals), 2),
+        "residual_mean_kwh": round(sum(r["residual_kwh"] * r["weight"] for r in rows) / sw, 2),
+        "n": len(rows), "partial_days": 0}}
+
+
+UNUSUAL_INSIDE = 2.0  # a day this much warmer or cooler inside than the usual is worth a look (°C)
+
+
+def unusual_days(days: list[dict], used: Iterable[str]) -> list[dict]:
+    """The days used whose inside temperature was well off the usual (the median of the days
+    used): the thermostats turned up or down, away, a party. They pull the line, so worth a look."""
+    used = set(used or ())
+    temps = sorted(d["inside"] for d in days if d.get("date") in used and d.get("inside") is not None)
+    if len(temps) < 5:
+        return []
+    mid = temps[len(temps) // 2] if len(temps) % 2 else (temps[len(temps) // 2 - 1] + temps[len(temps) // 2]) / 2
+    return [{"date": d["date"], "inside": d["inside"], "usual": round(mid, 1)} for d in days
+            if d.get("date") in used and d.get("inside") is not None and abs(d["inside"] - mid) > UNUSUAL_INSIDE]
+
+
 def results(days: list[dict], *, min_dt: float, excluded: Iterable[str], design_in: float, design_out: float,
-            area_m2: Optional[float], efficiency_note: str = "") -> dict:
+            area_m2: Optional[float], efficiency_note: str = "", sun: bool = False,
+            points: Optional[list] = None, meta: Optional[dict] = None) -> dict:
     """The fit, and what it means: the heat loss at the design temperatures (kW, as a heat pump
-    survey quotes it) and per m² of floor."""
-    f = fit(days, min_dt, excluded)
+    survey quotes it) and per m² of floor. points (with meta): the stretches between your meter
+    readings (src/meter.py), fitted instead of the days."""
+    if points is not None:
+        f = fit_points(points, min_dt, sun=sun, unit="stretch")
+        f["unit"] = "stretch"
+    else:
+        f = fit(days, min_dt, excluded, sun=sun)
     if f["ok"]:
         design_w = f["heat_loss_w_k"] * (design_in - design_out)
         f["design_kw"] = round(design_w / 1000, 2)
@@ -633,7 +798,27 @@ def results(days: list[dict], *, min_dt: float, excluded: Iterable[str], design_
             f["heat_loss_w_k_m2"] = round(f["heat_loss_w_k"] / area_m2, 2)
     f["design_in"], f["design_out"], f["area_m2"] = design_in, design_out, area_m2
     f["quality"] = _fit_quality(f, design_in, design_out)
-    validation = _validation(days, f, design_in, design_out)
+    if points is not None:
+        validation = _validation_points(points, meta or {}, f, design_in, design_out)
+        by_key = {p[0]: p for p in points}
+        used = set(f.get("used") or [])
+        f["stretches"] = []
+        for key, m in (meta or {}).items():  # (every stretch: those not used say why)
+            p = by_key.get(key)
+            f["stretches"].append({**m, "key": key, "heat_per_day": round(p[2], 2) if p else None,
+                                   "days": round(p[3], 2) if p else round(m.get("hours", 0) / 24, 2), "sun": p[4] if p else None,
+                                   "used": key in used, "why": m.get("why") or (None if key in used else "Not used")})
+    else:
+        validation = _validation(days, f, design_in, design_out)
+        odd = unusual_days(days, f.get("used") or [])
+        if odd:
+            f["unusual"] = odd
+            f["quality"]["warnings"].append(
+                f"{len(odd)} day{'s' if len(odd) != 1 else ''} had the inside temperature over {UNUSUAL_INSIDE:g} °C off your usual "
+                f"({', '.join(o['date'] for o in odd[:3])}{'…' if len(odd) > 3 else ''}): if the heating wasn't as normal, leave "
+                f"{'them' if len(odd) != 1 else 'it'} out on the Days tab")
+    if f.get("sun_note"):
+        f["quality"]["warnings"].append(f["sun_note"])
     if validation is not None:
         f["validation"] = validation
     return f
