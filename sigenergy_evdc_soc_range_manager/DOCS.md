@@ -366,7 +366,9 @@ to String 4).
   power is the strings that report added together, used for the statistics
   (the losses) and the power flow's solar circle. The inverter's own total can
   drop to nothing while its strings still report. Only when none of them report
-  does it go back to **Statistics › Solar power**. It's posted as
+  does it go back to **Statistics › Solar power**, whose row then says what
+  it's using (e.g. "Using your 2 solar strings added together: 3.4 kW"). It's
+  posted as
   `sensor.sigen_dc_charger_solar_power` for use elsewhere in Home Assistant. A solar sensor picked under
   the power flow card's own sensors still wins for the card.
 - **Beside the solar circle.** Each string's name and power is shown to the

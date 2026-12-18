@@ -1239,6 +1239,7 @@ function actLine(x) {
 function renderState(s) {
   if (typeof activeTab !== 'undefined' && activeTab === 'settings') setTimeout(drawModeOptions);  // (the mode's options, live)
   state = s;
+  if (typeof activeTab !== 'undefined' && activeTab === 'settings') drawSolarTotal();  // (the strings' total, live)
   const i = s.inputs || {}, t = s.timers || {}, e = s.energy || {}, r = s.readings || {};
   $('o-status').textContent = s.status || '—';
   $('o-reason').textContent = s.reason || '';
@@ -2484,7 +2485,7 @@ const PICKERS = [
   ['Statistics', 'charged_energy', 'Total charged energy', "The charger's lifetime kWh into the car.", 'sensor'],
   ['Statistics', 'discharged_energy', 'Total discharged energy', "The charger's lifetime kWh out of the car.", 'sensor'],
   ['Statistics', 'charger_power', 'Charger power', 'Either sign. W or kW.', 'sensor'],
-  ['Statistics', 'pv_power', 'Solar power', 'For the losses. W or kW. With solar strings picked below, they\'re used instead, added together.', 'sensor'],
+  ['Statistics', 'pv_power', 'Solar power', 'For the losses and the power flow. W or kW. With solar strings picked (below), they\'re added together and used instead: this one only while none of them report.', 'sensor'],
   ['Statistics', 'home_power', 'House power', "The house's use, for the power flow diagram. Optional: worked out from the others without it.", 'sensor'],
   ['Statistics', 'inverter_power', 'Inverter AC power', "The inverter's AC side, for the losses. W or kW.", 'sensor'],
   ['Mode and limits', 'charge_signal', 'Charge signal', 'On = charge the car now if there\'s room, e.g. Predbat charging. Optional.', 'binary_sensor,input_boolean,switch'],
@@ -2511,6 +2512,19 @@ $('s-show-auto').addEventListener('change', (ev) => {
   try { localStorage.setItem('evdc-show-auto', showAuto ? '1' : '0'); } catch (e) {}
   drawSensors();
 });
+// Statistics › Solar power: with solar strings picked, what's used is them added together (this
+// sensor only while none report), so its row says so, with the total now
+function drawSolarTotal() {
+  const box = document.querySelector('.pk[data-pk="pv_power"]'); if (!box) return;
+  const strs = (state && state.flow && state.flow.pv_strings) || [], using = strs.some((s) => s.kw != null);
+  let tag = box.querySelector('.pv-total');
+  if (!tag) { tag = document.createElement('div'); tag.className = 'pv-total'; tag.style.marginTop = '6px'; box.querySelector('.grow').appendChild(tag); }
+  const total = state && state.readings ? state.readings.pv_kw : null;
+  tag.innerHTML = !strs.length ? '' : using
+    ? `<span class="chip ok">Using your ${strs.length} solar string${strs.length === 1 ? '' : 's'} added together: ${esc(kwShort(total))}</span>`
+    : '<span class="chip warn">Your solar strings have no reading: using this sensor meanwhile</span>';
+  if (strs.length) box.hidden = false;
+}
 function drawSensors() {
   const ents = (sim.data || {}).entities || {}, auto = (sim.data || {}).automatic || {};
   for (const key of ['flow_pv_power', 'flow_pv1_power', 'flow_pv2_power', 'flow_pv3_power', 'flow_pv4_power', 'flow_grid_power', 'flow_battery_power', 'flow_home_power', 'flow_car_power', 'grid_voltage']) {
@@ -2539,6 +2553,7 @@ function drawSensors() {
       none.textContent = 'All set up automatically and working: turn on "Show the ones set up automatically" above to see them.'; c.querySelector('.rb').appendChild(none); }
     none.hidden = any;
   });
+  drawSolarTotal();
   $('s-auto-note').textContent = showAuto ? 'Showing all of them.'
     : hidden ? `${hidden} set up automatically and working, hidden. Any with a problem, or that you've picked yourself, stay shown.` : '';
 }

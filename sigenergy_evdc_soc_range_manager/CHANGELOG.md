@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.69.1 — Solar power shows the strings' total
+
+- **Improvement:** Settings › Statistics › Solar power says when your solar
+  strings are used instead, with their total now ("Using your 2 solar strings
+  added together: 3.4 kW"), rather than only showing its own sensor's reading.
+
 ## 0.69.0 — Solar power sensor
 
 - **Feature:** `sensor.sigen_dc_charger_solar_power`: the solar power (kW), your
