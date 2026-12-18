@@ -291,6 +291,7 @@ you add to it gets its two sensors, and one you take away goes unavailable.
 | `sensor.sigen_dc_charger_battery_rate_car` | The car's share of it (kW) |
 | `sensor.sigen_dc_charger_battery_rate_house` | The home battery's share of it (kW) |
 | `sensor.sigen_dc_charger_presses_today` | Button presses today |
+| `sensor.sigen_dc_charger_solar_power` | The solar power (kW): your solar strings added together when picked (Settings › Statistics › Solar strings), else Statistics › Solar power. Each string's kW by name (`strings`) and `source` (`strings` or `inverter`) as attributes. Kept in the long-term statistics, so it works in history graphs, statistics cards and a Riemann sum (integral) helper for kWh |
 | `sensor.sigen_dc_charger_power_flow` | The house's use (kW), with each reading, the kW along each line and the entity behind each reading (`entities`) as attributes, for the power flow card (below) |
 
 The combined battery SoC adds the kWh in the virtual battery to the kWh in
@@ -365,7 +366,8 @@ to String 4).
   power is the strings that report added together, used for the statistics
   (the losses) and the power flow's solar circle. The inverter's own total can
   drop to nothing while its strings still report. Only when none of them report
-  does it go back to **Statistics › Solar power**. A solar sensor picked under
+  does it go back to **Statistics › Solar power**. It's posted as
+  `sensor.sigen_dc_charger_solar_power` for use elsewhere in Home Assistant. A solar sensor picked under
   the power flow card's own sensors still wins for the card.
 - **Beside the solar circle.** Each string's name and power is shown to the
   left of the solar circle, on the Overview and the dashboard card (e.g.

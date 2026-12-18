@@ -48,6 +48,11 @@ SENSORS = {
     "combined_soc": (f"sensor.{PREFIX}_combined_battery_soc", {
         "friendly_name": f"{NAME} Combined Battery SoC", "unit_of_measurement": "%", "device_class": "battery",
         "state_class": "measurement"}),
+    # The solar power: the solar strings added together when picked (else the inverter's own
+    # total), each string's kW as an attribute, for use elsewhere in Home Assistant
+    "solar_power": (f"sensor.{PREFIX}_solar_power", {
+        "friendly_name": f"{NAME} Solar Power", "unit_of_measurement": "kW", "device_class": "power",
+        "state_class": "measurement", "icon": "mdi:solar-power-variant"}),
     # The power flow for the dashboard card (evdc-power-flow-card.js): the house's use, with
     # the rest as attributes. No state_class, so it isn't kept in the long-term statistics.
     "power_flow": (f"sensor.{PREFIX}_power_flow", {
@@ -90,7 +95,7 @@ ALL_SENSORS = [entity_id for entity_id, _ in SENSORS.values()]
 REFRESH_S = 300  # everything posted again at least this often, even unchanged
 # The power flow changes all the time: posted at most this often (s). Just enough to fold
 # one burst of readings into one post; otherwise it follows the readings as they come.
-THROTTLE_S = {f"sensor.{PREFIX}_power_flow": 1}
+THROTTLE_S = {f"sensor.{PREFIX}_power_flow": 1, f"sensor.{PREFIX}_solar_power": 5}
 
 
 def _pct(fraction) -> Optional[float]:
@@ -125,6 +130,7 @@ def values(state) -> dict:
         "vb_max": (energy.get("window_kwh"), vb_attrs),
         "combined_soc": _combined(state),
         "power_flow": _power_flow(state),
+        "solar_power": _solar(state),
         "battery_rate": (state.rates or {}).get("rate_kw"),
         "battery_rate_car": (state.rates or {}).get("car_kw"),
         "battery_rate_house": (state.rates or {}).get("house_kw"),
@@ -150,6 +156,15 @@ def _combined(state):
 
 def _r2(v):
     return None if v is None else round(float(v), 2)
+
+
+def _solar(state):
+    """The solar power (kW): the strings that report added together, else the inverter's own
+    total; each string's kW by its name, and which it came from, as attributes."""
+    strings = (state.flow or {}).get("pv_strings") or []
+    got = [s for s in strings if s.get("kw") is not None]
+    attrs = {s.get("name") or f"String {s.get('n')}": _r2(s.get("kw")) for s in strings}
+    return (_r2((state.readings or {}).get("pv_kw")), {"source": "strings" if got else "inverter", "strings": attrs})
 
 
 def _power_flow(state):

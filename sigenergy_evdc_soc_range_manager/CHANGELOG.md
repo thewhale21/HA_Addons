@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.69.0 — Solar power sensor
+
+- **Feature:** `sensor.sigen_dc_charger_solar_power`: the solar power (kW), your
+  solar strings added together (else the inverter's own total), with each
+  string's kW and where it came from as attributes, for use elsewhere in Home
+  Assistant (long-term statistics kept).
+
 ## 0.68.0 — Up to 4 solar strings, added together
 
 - **Feature:** up to 4 solar strings, now under Settings › Statistics › Solar
