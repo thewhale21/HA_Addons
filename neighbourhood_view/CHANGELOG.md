@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28.1 — Its own icon
+
+- **Change:** its own icon and logo in the add-on store (a chunk of street
+  with a house and a pin), instead of the template's.
+
 ## 0.28.0 — What's happening at your house
 
 - **Feature:** your power, flowing: solar, the home battery and its
