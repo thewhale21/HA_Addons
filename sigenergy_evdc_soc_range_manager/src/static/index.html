@@ -346,6 +346,7 @@
   .flow text.lbl { fill: var(--text2); font-size: 12.5px; }
   .flow text.big { font-size: 13px; font-weight: 500; }
   .flow text.sm { fill: var(--text2); font-size: 10.5px; }
+  .flow .pvs text { text-anchor: end; font-size: 11.5px; } .flow .pvs tspan.sm { fill: var(--text2); }
   .flow .tap { cursor: pointer; }
   .flow .tap:hover > .node { stroke-width: 4.5; }
   /* Settings › Power flow card */
@@ -375,6 +376,7 @@
   .fsrc .pkx { padding: 12px 14px; border-radius: 10px; background: var(--hover); }
   .fsrc .pkx .lab { font-size: 13px; font-weight: 500; display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
   .fsrc .pkx .lab span { color: var(--text2); font-weight: 400; font-size: 12px; }
+  .fsrc .pkx .pvname { margin-top: 6px; width: 100%; box-sizing: border-box; }
   .flow .ico { fill: var(--text); }
   :root { --f-solar: #ff9800; --f-import: #488fc2; --f-export: #8353d1; --f-bin: #f06292; --f-bout: #4db6ac; --f-home: #5ec9b6; --f-car: var(--primary); }
   @media (prefers-reduced-motion: reduce) { .flow animateMotion { display: none; } }
@@ -880,13 +882,15 @@
       <div class="note" style="margin:0">The card uses the sensors under Home power and Statistics below. Pick others here to change what the card shows only; the car is always first off the house.</div>
       <div class="fsrc">
         <div class="pkx"><div class="lab">Solar<span id="s-read-flow_pv_power"></span></div><span class="picker" data-key="flow_pv_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Statistics › Solar power"></span></div>
+        <div class="pkx"><div class="lab">Solar string 1<span id="s-read-flow_pv1_power"></span></div><span class="picker" data-key="flow_pv1_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="None"></span><input type="text" class="pvname" data-k="0" maxlength="16" placeholder="Its name, e.g. East" aria-label="Solar string 1's name"></div>
+        <div class="pkx"><div class="lab">Solar string 2<span id="s-read-flow_pv2_power"></span></div><span class="picker" data-key="flow_pv2_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="None"></span><input type="text" class="pvname" data-k="1" maxlength="16" placeholder="Its name, e.g. West" aria-label="Solar string 2's name"></div>
         <div class="pkx"><div class="lab">Grid<span id="s-read-flow_grid_power"></span></div><span class="picker" data-key="flow_grid_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Home power › Grid power"></span></div>
         <div class="pkx"><div class="lab">Home battery<span id="s-read-flow_battery_power"></span></div><span class="picker" data-key="flow_battery_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Home power › Home battery power"></span></div>
         <div class="pkx"><div class="lab">House<span id="s-read-flow_home_power"></span></div><span class="picker" data-key="flow_home_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Statistics › House power"></span></div>
         <div class="pkx"><div class="lab">Car (the DC charger)<span id="s-read-flow_car_power"></span></div><span class="picker" data-key="flow_car_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Statistics › Charger power"></span></div>
         <div class="pkx"><div class="lab">Grid voltage (phase A)<span id="s-read-grid_voltage"></span></div><span class="picker" data-key="grid_voltage" data-domain="sensor" data-class="voltage" data-units="V" data-none="None (not shown)"></span></div>
       </div>
-      <div class="note">Grid voltage: shown on the grid circle (the Sigenergy inverter's phase A voltage to start with). Grid: positive while importing. Home battery: negative while discharging. House: its whole use, your devices off it included. Car: either sign (it's drawn charging or discharging from the charger's state).</div>
+      <div class="note">Solar strings: each string's (MPPT's) power, with its name, beside the solar circle, e.g. "East 2.1 kW" and "West 1.3 kW". Grid voltage: shown on the grid circle (the Sigenergy inverter's phase A voltage to start with). Grid: positive while importing. Home battery: negative while discharging. House: its whole use, your devices off it included. Car: either sign (it's drawn charging or discharging from the charger's state).</div>
     </div>
     <div class="section-title">Advanced</div>
     <div class="setbar">
@@ -2308,9 +2312,16 @@ function drawFlowDevices() {
       <div class="fstat">${status}</div></div>`;
   }).join('');
   $('s-flow-sub').checked = !sim.data || sim.data.settings.flow_subtract !== false;
+  const pvNames = (sim.data && sim.data.settings.flow_pv_names) || ['String 1', 'String 2'];
+  document.querySelectorAll('#s-flow .pvname').forEach((inp) => { if (document.activeElement !== inp) inp.value = pvNames[+inp.dataset.k] || ''; });
   $('s-flow-add').disabled = list.length >= 6;
   $('s-flow-max').textContent = list.length >= 6 ? 'Up to 6 devices' : '';
 }
+// (the solar strings' names, beside the solar circle)
+document.querySelectorAll('#s-flow .pvname').forEach((inp) => inp.addEventListener('change', () => {
+  const names = [...document.querySelectorAll('#s-flow .pvname')].map((x, k) => x.value.trim() || `String ${k + 1}`);
+  saveSensors({flow_pv_names: names}, 'Solar strings\' names saved');
+}));
 $('s-flow-sub').addEventListener('change', (ev) => saveSensors({flow_subtract: ev.target.checked},
   ev.target.checked ? 'The house shows what\'s left after its devices' : 'The house shows its whole use'));
 $('s-flow-add').addEventListener('click', () => {
@@ -2486,7 +2497,7 @@ $('s-show-auto').addEventListener('change', (ev) => {
 });
 function drawSensors() {
   const ents = (sim.data || {}).entities || {}, auto = (sim.data || {}).automatic || {};
-  for (const key of ['flow_pv_power', 'flow_grid_power', 'flow_battery_power', 'flow_home_power', 'flow_car_power', 'grid_voltage']) {
+  for (const key of ['flow_pv_power', 'flow_pv1_power', 'flow_pv2_power', 'flow_grid_power', 'flow_battery_power', 'flow_home_power', 'flow_car_power', 'grid_voltage']) {
     const ent = ents[key], el = $('s-read-' + key);
     if (el) el.innerHTML = !ent ? '' : ent.state == null ? '<span class="chip warn">no reading</span>' : esc(ent.state) + (ent.unit ? ' ' + esc(ent.unit) : '');
   }

@@ -53,3 +53,13 @@ def test_flow_devices_are_checked():
         validate_settings({"flow_devices": [{"power": "switch.x"}]}, s)
     with pytest.raises(ValueError):
         validate_settings({"flow_devices": [{}] * 7}, s)
+
+
+def test_solar_strings_beside_the_solar_circle(tmp_path):
+    """0.67.0: two solar strings, each with its name, on the power flow."""
+    from src.ha_link import validate_settings
+    s = validate_settings({"flow_pv1_power": "sensor.pv_string_1", "flow_pv2_power": "sensor.pv_string_2", "flow_pv_names": ["East ", ""]})
+    assert s["flow_pv_names"] == ["East", "String 2"]
+    import pytest
+    with pytest.raises(ValueError):
+        validate_settings({"flow_pv_names": ["Only one"]})

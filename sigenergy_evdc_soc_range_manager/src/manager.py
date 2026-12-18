@@ -412,7 +412,8 @@ class Manager:
         # The power flow card's own sensors for solar, the grid and the home battery, when picked
         for key, entity_key in (("flow_pv_kw", "flow_pv_power"), ("flow_grid_kw", "flow_grid_power"),
                                 ("flow_battery_kw", "flow_battery_power"), ("flow_home_kw", "flow_home_power"),
-                                ("flow_car_kw", "flow_car_power")):
+                                ("flow_car_kw", "flow_car_power"), ("flow_pv1_kw", "flow_pv1_power"),
+                                ("flow_pv2_kw", "flow_pv2_power")):
             if entities.get(entity_key):
                 self.readings[key] = power_kw(get(entity_key))
         self._settings = settings
@@ -853,7 +854,14 @@ class Manager:
                 "house_kw": None if house is None else round(house, 3),
                 "home_kw": rest if devices and r.get("flow_subtract", True) else None,
                 "home_soc": r.get("home_soc"), "devices": devices, "grid_v": r.get("grid_v"),
+                # your solar's strings, when picked: shown beside the solar circle
+                "pv_strings": [{"name": name, "kw": r[key]} for key, name in zip(("flow_pv1_kw", "flow_pv2_kw"), self._pv_names())
+                               if key in r],
                 "lines": flows(pv, grid, batt, car, house)}
+
+    def _pv_names(self) -> list:
+        names = (getattr(self, "_entities", None) or {}).get("flow_pv_names")
+        return names if isinstance(names, list) and len(names) == 2 else ["String 1", "String 2"]
 
     def _flow_entities(self) -> dict:
         """The entity behind each of the power flow's readings (the card's own sensor when
@@ -863,7 +871,8 @@ class Manager:
         out = {"pv": pick("flow_pv_power", "pv_power"), "grid": pick("flow_grid_power", "grid_power"),
                "battery": pick("flow_battery_power", "battery_power"), "home": pick("flow_home_power", "home_power"),
                "car": pick("flow_car_power", "charger_power"), "grid_v": e.get("grid_voltage"),
-               "home_soc": e.get("home_battery_soc"), "car_soc": e.get("vehicle_soc")}
+               "home_soc": e.get("home_battery_soc"), "car_soc": e.get("vehicle_soc"),
+               "pv1": e.get("flow_pv1_power"), "pv2": e.get("flow_pv2_power")}
         return {k: v for k, v in out.items() if isinstance(v, str) and v}
 
     def stats_sample(self, states: dict, entities: dict, now: float) -> Optional[Sample]:

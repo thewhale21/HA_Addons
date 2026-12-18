@@ -354,6 +354,16 @@ one. For each:
 The car on the DC charger is always first in that column, in blue, with
 its SoC and whether it's charging or discharging into the house.
 
+### Solar strings
+
+Two solar strings (MPPTs) can be shown beside the solar circle, each with
+its name and power, e.g. **East 2.1 kW** and **West 1.3 kW** (the circle
+still shows the total). **Settings › Power flow card › Solar string 1 /
+Solar string 2**: each string's power sensor (W or kW, e.g. the Sigenergy
+integration's PV string powers) and its name (up to 16 letters; empty: String
+1 and String 2). Click one to open its sensor. One string set shows just that
+one; neither: nothing beside the circle.
+
 ### Grid voltage
 
 The grid circle shows the grid's phase A voltage above its icon (e.g.

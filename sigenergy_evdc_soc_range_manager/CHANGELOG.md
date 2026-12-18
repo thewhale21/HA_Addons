@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.67.0 — Solar strings
+
+- **Feature:** two solar strings on the power flow (the Overview and the
+  dashboard card): each one's name and power beside the solar circle, e.g.
+  "East 2.1 kW" and "West 1.3 kW". Settings › Power flow card › Solar string
+  1 and 2: a power sensor and a name for each.
+
 ## 0.66.0 — Faster under the hood
 
 - **Improvement:** the web page opens faster: your browser keeps it and only checks whether it
