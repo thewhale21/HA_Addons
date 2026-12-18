@@ -115,7 +115,7 @@ def check(bundle) -> dict:
 def stage(data_dir: str, bundle: dict) -> None:
     """Keep the file for the next start (apply_pending), checked first."""
     check(bundle)
-    if not jsonfile.save(os.path.join(data_dir, PENDING), bundle, "the settings to import", backup=False):
+    if not jsonfile.save(os.path.join(data_dir, PENDING), bundle, "the settings to import", backup=False, sync=True):
         raise ValueError("Couldn't save the settings to import (is /data full?)")
 
 

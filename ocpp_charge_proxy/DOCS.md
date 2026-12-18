@@ -1231,6 +1231,18 @@ open transaction is closed on the next start. A StopTransaction with reason
 `PowerLoss` is sent, using the last meter reading saved before the
 interruption.
 
+Files in `/data` are written safely (a temporary file, forced to disk, then
+swapped in, with a `.bak` of the previous one), by a background thread: a slow
+disk such as an SD card never holds up the charger's messages or Home
+Assistant. Only the newest data for each file is written, and anything still
+waiting is written when the add-on stops.
+
+The web page is kept by your browser and checked each time it's opened, so an
+unchanged page loads from the browser instead of being downloaded again, and
+after an update you always get the new one. Open pages share one live update:
+the add-on works out what's changed once a second and sends the same update to
+each of them.
+
 When the add-on is restarted mid-charge (an update, a restart from Home
 Assistant), it leaves the session open by default
 (**Continue session after a restart**, Settings › Controls): no StopTransaction or Unavailable, just

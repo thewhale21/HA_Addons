@@ -290,12 +290,17 @@ async def test_post_ramp(aiohttp_client, shared_state, mock_commands):
 
 
 @pytest.mark.asyncio
-async def test_index_is_never_cached(client):
+async def test_index_is_checked_every_time(client):
+    """2.143.0: kept by the browser, but checked each time ("no-cache"), so an unchanged page is a
+    304 and an updated add-on's page (a new ETag) is never the old one."""
     resp = await client.get("/")
     assert resp.status == 200
-    assert "no-store" in resp.headers["Cache-Control"]
-    assert "Last-Modified" not in resp.headers and "ETag" not in resp.headers
+    assert resp.headers["Cache-Control"] == "no-cache" and "Last-Modified" not in resp.headers
+    etag = resp.headers["ETag"]
     assert "OCPP Charge Proxy" in await resp.text()
+    again = await client.get("/", headers={"If-None-Match": etag})
+    assert again.status == 304 and again.headers["ETag"] == etag and await again.read() == b""
+    assert (await client.get("/", headers={"If-None-Match": '"other"'})).status == 200
 
 
 @pytest.mark.asyncio

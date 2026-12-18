@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -11,6 +12,7 @@ from typing import Callable, Awaitable
 from aiohttp import web
 
 from src.charger_sim import VALID_CURRENT_SETTINGS
+from src.event_hub import EventHub
 from src.shared_state import SharedState
 
 logger = logging.getLogger(__name__)
@@ -67,6 +69,9 @@ def create_api_app(
     app["activity"] = activity  # src.activity.ActivityLog: What it did and why, or None
     # Open /api/events streams (web pages)
     app["event_clients"] = {"gui": 0}
+    # ...fed by one loop for them all (src/event_hub.py)
+    app["event_hub"] = EventHub(lambda: _state_snapshot(app), _significant,
+                                EVENTS_CHECK_INTERVAL, EVENTS_LIVE_INTERVAL)
     app.on_shutdown.append(_close_event_streams)
 
     # Ingress serves the status page — use relative path for API calls
@@ -139,20 +144,25 @@ def _index_body(index: Path) -> bytes:
         _index_cache["body"] = index.read_bytes().replace(
             b'<meta name="addon-version" content="">',
             f'<meta name="addon-version" content="{_version()}">'.encode(), 1)
+        _index_cache["etag"] = '"' + hashlib.sha1(_index_cache["body"]).hexdigest()[:20] + '"'
         _index_cache["key"] = key
     return _index_cache["body"]
 
 
 async def handle_index(request: web.Request) -> web.Response:
     static_dir: Path = request.app["static_dir"]
-    # Never cached by the browser: after an update it (or HA's ingress) must
-    # not keep showing the old page
+    # Kept by the browser but checked every time ("no-cache"): unchanged, it's a short
+    # "not modified" instead of the whole page again; after an update (a new version,
+    # so a new ETag) the new page, never the old one
     body = _index_body(static_dir / "index.html")
+    headers = {"Cache-Control": "no-cache", "ETag": _index_cache["etag"]}
+    if _index_cache["etag"] in request.headers.get("If-None-Match", ""):
+        return web.Response(status=304, headers=headers)
     return web.Response(
         body=body,
         content_type="text/html",
         charset="utf-8",
-        headers={"Cache-Control": "no-store, max-age=0"},
+        headers=headers,
     )
 
 
@@ -365,31 +375,24 @@ async def handle_events(request: web.Request) -> web.StreamResponse:
     """
     app = request.app
     stop: asyncio.Event = app["events_stop"]
+    hub: EventHub = app["event_hub"]
     resp = web.StreamResponse(headers={
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         "X-Accel-Buffering": "no",
     })
     await resp.prepare(request)
-    last_sig = None
-    last_sent = 0.0
     app["event_clients"]["gui"] += 1
+    payload = hub.join()  # (worked out once, the same text for every open page)
     try:
-        while not stop.is_set():
-            sig = _significant(app["shared_state"].to_dict())
-            now = time.monotonic()
-            if sig != last_sig or now - last_sent >= EVENTS_LIVE_INTERVAL:
-                data = _state_snapshot(app)
-                await resp.write(f"data: {json.dumps(data, default=str)}\n\n".encode())
-                last_sig = _significant(data)
-                last_sent = now
-            try:
-                await asyncio.wait_for(stop.wait(), EVENTS_CHECK_INTERVAL)
-            except asyncio.TimeoutError:
-                pass
+        while payload is not None and not stop.is_set():
+            seen = hub.version
+            await resp.write(payload)
+            payload = await hub.next(seen)
     except (ConnectionResetError, ConnectionError):
         pass  # page closed
     finally:
+        hub.leave()
         app["event_clients"]["gui"] -= 1
     return resp
 
@@ -397,6 +400,7 @@ async def handle_events(request: web.Request) -> web.StreamResponse:
 async def _close_event_streams(app: web.Application) -> None:
     """End open event streams so add-on shutdown isn't held up by them."""
     app["events_stop"].set()
+    app["event_hub"].stop()
 
 
 # --- Web GUI -----------------------------------------------------------------

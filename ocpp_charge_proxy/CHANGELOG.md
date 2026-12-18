@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.143.0 — Faster under the hood
+
+- **Improvement:** the web page opens faster: your browser keeps it and only checks whether it
+  changed (a short "not modified" instead of the whole 570 KB page each time). After an update you
+  still always get the new page.
+- **Improvement:** open pages (two tabs and a phone, say) share one live update, worked out once a
+  second, instead of each copying the whole state every second and refreshing the live power on
+  its own.
+- **Improvement:** saving files in `/data` (the open session, the offline queue, the energy
+  register, the logs) happens in a background thread, so a slow disk such as an SD card no longer
+  pauses the charger's messages or Home Assistant while it writes. Files are still written safely,
+  only the newest data for each is written, and anything waiting is written when the add-on stops.
+
 ## 2.142.6 — Seasonal touches
 
 - **Improvement:** one of the seasonal surprises grows more naturally, and only one of the big

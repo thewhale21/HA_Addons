@@ -25,7 +25,7 @@ from src.gui_data import GuiSources, Health, PowerHistory, sample_loop
 from src.ha_history import ChartHistory
 from src.automation import AUTO_SOURCE, CAR_PLUGGED_SOURCE, CHARGE_NOW_SOURCE, Automation, charge_shown, auto_plug_charge, automation_loop, SLOT_LEAD_MIN
 from src.ha_link import HaLink
-from src import auto_schedule, log_filters, log_notify, migrate, schedule_notify, suppliers
+from src import auto_schedule, jsonfile, log_filters, log_notify, migrate, schedule_notify, suppliers
 from src.persistence import Persistence
 from src.shared_state import SharedState
 from src.activity import ActivityLog, LogEvents
@@ -121,6 +121,9 @@ async def run() -> None:
     imported = migrate.apply_pending(data_dir, suppliers.OVERRIDE_PATH)
     if imported:
         suppliers.refresh(force=True)
+    # Saving /data's files from now on: in a background thread, so a slow disk (an SD card)
+    # never holds up the charger's messages or Home Assistant (src/jsonfile.py)
+    jsonfile.start_background()
     persistence = Persistence(data_dir=data_dir)
     # Log level and continue session: set on the web page, no longer add-on options
     app_settings = AppSettings(persistence)
@@ -995,6 +998,7 @@ async def run() -> None:
         await _cancel_all(charger_tasks)
         cp.message_log.save()  # keep the messages (Diagnostics › Debug) across the restart
         await runner.cleanup()
+        await asyncio.to_thread(jsonfile.stop_background)  # everything queued, on disk
         logger.info("OCPP Charge Proxy stopped")
 
 
