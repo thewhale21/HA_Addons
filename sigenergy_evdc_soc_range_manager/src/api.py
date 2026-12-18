@@ -7,14 +7,15 @@ endpoint: a handler below and a line in create_api_app().
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
-import time
 from pathlib import Path
 
 from aiohttp import web
 
 from src.controller import check_limit
+from src.event_hub import EventHub
 from src.helpers import capacity_target, make_capacity_helper
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,10 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app["schedule"] = schedule  # src.schedule.Schedule, or None
     app["events_stop"] = asyncio.Event()
     app["event_clients"] = {"gui": 0}
+    # ...fed by one loop for them all (src/event_hub.py)
+    app["event_hub"] = EventHub(lambda: app["shared_state"].to_dict(),
+                                lambda data: {k: v for k, v in data.items() if k not in LIVE_FIELDS},
+                                EVENTS_CHECK_INTERVAL, EVENTS_KEEPALIVE)
     app["static_dir"] = Path(__file__).parent / "static"
     app.on_shutdown.append(_close_event_streams)
 
@@ -87,12 +92,27 @@ def _bad_request(err) -> web.Response:
     return web.json_response({"status": "error", "message": str(err)}, status=400)
 
 
+_index_cache: dict = {}  # the page: read once (again only if the file changes), and its ETag
+
+
+def _index_body(index: Path) -> bytes:
+    st = index.stat()
+    key = (str(index), st.st_mtime, st.st_size)
+    if _index_cache.get("key") != key:
+        body = index.read_bytes()
+        _index_cache.update(key=key, body=body, etag='"' + hashlib.sha1(body).hexdigest()[:20] + '"')
+    return _index_cache["body"]
+
+
 async def handle_index(request: web.Request) -> web.Response:
-    index = request.app["static_dir"] / "index.html"
-    # Never cached: after an update the browser (or HA's ingress) must not
-    # keep showing the old page
-    return web.Response(body=index.read_bytes(), content_type="text/html", charset="utf-8",
-                        headers={"Cache-Control": "no-store, max-age=0"})
+    # Kept by the browser but checked every time ("no-cache"): unchanged, it's a short
+    # "not modified" instead of the whole page again; after an update (a changed page,
+    # so a new ETag) the new page, never the old one
+    body = _index_body(request.app["static_dir"] / "index.html")
+    headers = {"Cache-Control": "no-cache", "ETag": _index_cache["etag"]}
+    if _index_cache["etag"] in request.headers.get("If-None-Match", ""):
+        return web.Response(status=304, headers=headers)
+    return web.Response(body=body, content_type="text/html", charset="utf-8", headers=headers)
 
 
 async def handle_get_state(request: web.Request) -> web.Response:
@@ -108,23 +128,18 @@ async def handle_events(request: web.Request) -> web.StreamResponse:
         "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no",
     })
     await resp.prepare(request)
-    last_sig, last_sent = None, 0.0
+    hub: EventHub = app["event_hub"]
     app["event_clients"]["gui"] += 1
+    payload = hub.join()  # (worked out once, the same text for every open page)
     try:
-        while not stop.is_set():
-            data = app["shared_state"].to_dict()
-            sig = {k: v for k, v in data.items() if k not in LIVE_FIELDS}
-            now = time.monotonic()
-            if sig != last_sig or now - last_sent >= EVENTS_KEEPALIVE:
-                await resp.write(f"data: {_dumps(data)}\n\n".encode())
-                last_sig, last_sent = sig, now
-            try:
-                await asyncio.wait_for(stop.wait(), EVENTS_CHECK_INTERVAL)
-            except asyncio.TimeoutError:
-                pass
+        while payload is not None and not stop.is_set():
+            seen = hub.version
+            await resp.write(payload)
+            payload = await hub.next(seen)
     except (ConnectionResetError, ConnectionError):
         pass  # page closed
     finally:
+        hub.leave()
         app["event_clients"]["gui"] -= 1
     return resp
 
@@ -132,6 +147,7 @@ async def handle_events(request: web.Request) -> web.StreamResponse:
 async def _close_event_streams(app: web.Application) -> None:
     """End open event streams so shutting down isn't held up by them."""
     app["events_stop"].set()
+    app["event_hub"].stop()
 
 
 async def handle_health(request: web.Request) -> web.Response:

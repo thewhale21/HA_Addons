@@ -28,6 +28,10 @@ async def client(aiohttp_client, state, tmp_path):
 async def test_page_and_state(client):
     resp = await client.get("/")
     assert resp.status == 200 and "SigEnergy DC Charger" in await resp.text()
+    # 0.66.0: kept by the browser but checked each time: unchanged, a 304
+    assert resp.headers["Cache-Control"] == "no-cache"
+    again = await client.get("/", headers={"If-None-Match": resp.headers["ETag"]})
+    assert again.status == 304 and await again.read() == b""
     data = await (await client.get("/api/state")).json()
     assert data["status"] == "Discharging" and data["inputs"]["high"] == 80
 

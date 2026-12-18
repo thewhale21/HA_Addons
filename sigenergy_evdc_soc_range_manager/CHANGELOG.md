@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.66.0 — Faster under the hood
+
+- **Improvement:** the web page opens faster: your browser keeps it and only checks whether it
+  changed (a short "not modified" instead of the whole 330 KB page each time), and the add-on keeps
+  it in memory instead of reading it from disk for every visit. After an update you still always
+  get the new page.
+- **Improvement:** open pages (two tabs and a phone, say) share one live update, worked out once a
+  second, instead of each copying the whole state every second.
+
 ## 0.65.1 — Charging states
 
 - **Improvement:** Settings › Advanced › **Charging**: the charger's running states that mean the

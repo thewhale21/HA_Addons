@@ -592,6 +592,11 @@ and the button presses in `src/manager.py`, the helpers in `src/helpers.py`
 and the sensors in `src/ha_entities.py`. The dashboard card is
 `src/static/evdc-power-flow-card.js`, installed by `src/card.py`. Tests: `python -m pytest tests/`.
 
+The web page is kept by the browser but checked each time it's opened (an
+ETag: unchanged, a short "not modified"). Open pages share one live update
+(`src/event_hub.py`): what's changed is worked out once a second and the same
+update sent to each.
+
 To release a change: bump `version` in `config.yaml`, add a `CHANGELOG.md`
 entry, commit, tag `sigenergy_evdc_soc_range_manager-X.Y.Z` and push the
 branch and the tag.
