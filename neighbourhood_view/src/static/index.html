@@ -291,6 +291,8 @@
   .nv-btn { width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; font-size: 18px; line-height: 1; background: transparent; color: #fff; }
   .nv-btn:hover { background: rgba(255,255,255,.16); }
   .nv-pick[hidden], .nv-top[hidden] { display: none; }
+  /* (a phone: the credit and the back-home button above the buttons, not under them) */
+  @media (max-width: 480px) { .nv-map .nvcredit { bottom: 58px; } .nv-map .nvback { bottom: 76px; } }
   .nv-card.picking .bld { cursor: pointer; }
   .nv-card.picking .bld:hover { filter: brightness(1.15) saturate(1.4); }
 </style>
@@ -336,15 +338,7 @@
   <section id="tab-settings" class="stack" hidden>
     <div class="bnr">
       <div class="top" style="margin-bottom:8px"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>Settings</span></div>
-      <div class="sm" style="margin-left:26px">Your address (for the map) and the dashboard card.</div>
-    </div>
-    <div class="section-title">How it looks</div>
-    <div class="masonry">
-      <div class="card">
-        <h2>Appearance</h2>
-        <div class="row" style="margin-top:0"><div class="grow">Theme<div class="note" style="margin:0">Colourful puts a coloured banner at the top of each tab; Basic keeps them as plain cards. Saved in this browser.</div></div></div>
-        <div class="row" style="margin-top:8px"><div class="seg" id="c-theme" role="group" aria-label="Theme"><button data-theme="colour">Colourful</button><button data-theme="basic">Basic</button></div></div>
-      </div>
+      <div class="sm" style="margin-left:26px">Your address, what's on the map, and the screens it's on.</div>
     </div>
     <div class="section-title">Your home</div>
     <div class="masonry">
@@ -405,7 +399,6 @@
           <select id="s-houses" aria-label="Houses round here"><option value="brick">Mostly brick</option><option value="render">Mostly rendered</option><option value="stone">Mostly stone</option><option value="mixed">A mix</option></select></div>
       </div>
     </div>
-    <div class="section-title">Other places</div>
     <div class="masonry">
       <div class="card">
         <h2>Other places</h2>
@@ -414,7 +407,6 @@
         <div class="row" style="margin-top:8px"><div class="grow note" style="margin:0" id="s-places-status"></div><button class="btn small" id="s-place-add">Add a place</button><button class="btn small primary" id="s-places-save">Save</button></div>
       </div>
     </div>
-    <div class="section-title">Occasions</div>
     <div class="masonry">
       <div class="card">
         <h2>Occasions</h2>
@@ -426,7 +418,6 @@
         <div class="row" style="margin-top:8px"><div class="grow note" style="margin:0" id="s-occ-status"></div><button class="btn small" id="s-bd-add">Add a birthday</button><button class="btn small primary" id="s-occ-save">Save</button></div>
       </div>
     </div>
-    <div class="section-title">Screensaver</div>
     <div class="masonry">
       <div class="card">
         <h2>Screensaver</h2>
@@ -449,7 +440,6 @@
         <div class="row" style="margin-top:12px"><div class="grow note" style="margin:0" id="s-scr-status"></div><button class="btn small primary" id="s-scr-save">Save</button></div>
       </div>
     </div>
-    <div class="section-title">Dashboard card</div>
     <div class="masonry">
       <div class="card">
         <h2>Dashboard card</h2>
@@ -460,6 +450,14 @@
       </div>
     </div>
     <label class="live" style="display:none"><input type="checkbox" id="sim-all" checked> Show all entities in the lists</label>
+    <div class="section-title">This page</div>
+    <div class="masonry">
+      <div class="card">
+        <h2>Appearance</h2>
+        <div class="row" style="margin-top:0"><div class="grow">Theme<div class="note" style="margin:0">Colourful puts a coloured banner at the top of each tab; Basic keeps them as plain cards. Saved in this browser.</div></div></div>
+        <div class="row" style="margin-top:8px"><div class="seg" id="c-theme" role="group" aria-label="Theme"><button data-theme="colour">Colourful</button><button data-theme="basic">Basic</button></div></div>
+      </div>
+    </div>
   </section>
 
   <!-- ============ Diagnostics › Debug ============ -->
@@ -740,7 +738,9 @@ function drawMap() {
   if (!sc || !window.NeighbourhoodView) return;
   nv.live = liveNow();
   nv.liveKey = JSON.stringify(nv.live || {});
-  NeighbourhoodView.render($('o-map'), sc, {rot: getRot(), zoom: NeighbourhoodView.zoom(0), live: nv.live, places: nv.places, occasions: nv.occasions, look: nv.look, label: sc.number ? `NO. ${sc.number}`.toUpperCase() : 'HOME', pick: true, hideLabel: nv.picking});
+  // (in layers, as the card is, but while picking your house: then its buildings can be clicked)
+  NeighbourhoodView.render($('o-map'), sc, {rot: getRot(), zoom: NeighbourhoodView.zoom(0), live: nv.live, places: nv.places, occasions: nv.occasions, look: nv.look, label: sc.number ? `NO. ${sc.number}`.toUpperCase() : 'HOME',
+    pick: nv.picking, split: true, hideLabel: nv.picking, wheel: true});
   showMsg('');
   $('o-top').hidden = false;
   $('o-addr').textContent = [sc.number, sc.postcode].filter(Boolean).join(', ');
@@ -766,7 +766,7 @@ function setPicking(on) {
 document.querySelector('.nv-tools').addEventListener('click', (e) => {
   const d = e.target.dataset || {}, r = Number(d.r), z = Number(d.z);
   if (r) { NeighbourhoodView.setRot((getRot() + r + 8) % 8); drawMap(); }
-  if (z) { NeighbourhoodView.zoom(z); drawMap(); }
+  if (z) NeighbourhoodView.zoomBy ? NeighbourhoodView.zoomBy($('o-map'), z) : (NeighbourhoodView.zoom(z), drawMap());
 });
 $('o-pick').addEventListener('click', () => {
   if (!nv.scene) { toast('There\'s no map yet: set your address on the Settings tab'); return; }
@@ -1312,6 +1312,10 @@ const ROW_ICON = {
   limit: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9A7.9 7.9 0 0 1 4 12Zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1A7.9 7.9 0 0 1 20 12c0 4.42-3.58 8-8 8Z',
   info: 'M11 7h2v2h-2V7Zm0 4h2v6h-2v-6Zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20Z',
   link: 'M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7a5 5 0 0 0 0 10h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1ZM8 13h8v-2H8v2Zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4a5 5 0 0 0 0-10Z',
+  person: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8Zm0 10c4.42 0 8 1.79 8 4v2H4v-2c0-2.21 3.58-4 8-4Z',
+  gift: 'M20 7h-2.18c.11-.31.18-.65.18-1a3 3 0 0 0-5.5-1.65L12 5l-.5-.67A3 3 0 0 0 6 6c0 .35.07.69.18 1H4a2 2 0 0 0-2 2v2a1 1 0 0 0 1 1h1v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7h1a1 1 0 0 0 1-1V9a2 2 0 0 0-2-2Zm-5-2a1 1 0 1 1 0 2 1 1 0 0 1 0-2ZM9 5a1 1 0 1 1 0 2 1 1 0 0 1 0-2Zm2 14H6v-7h5v7Zm0-9H4V9h7v1Zm7 9h-5v-7h5v7Zm2-9h-7V9h7v1Z',
+  monitor: 'M21 2H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7v2H8v2h8v-2h-2v-2h7a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2Zm0 14H3V4h18v12Z',
+  dash: 'M13 3v6h8V3h-8Zm0 18h8V11h-8v10ZM3 21h8v-6H3v6Zm0-8h8V3H3v10Z',
   heart: 'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35Z',
   home: 'M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8h5Z',
   queue: 'M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6Zm16-4H8a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2Zm-1 9H9V9h10v2Zm-4 4H9v-2h6v2Zm4-8H9V5h10v2Z',
@@ -1412,9 +1416,6 @@ function drawRowSums() {
 // one-line summary (kept up to date), opened in place. Add a card to a list: its h2's text in
 // `t`, an id (remembers it open), an icon from ROW_ICON and what it says while folded in `sum`.
 function setupRows() {
-  rowList('tab-settings', 'How it looks', [
-    {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme')},
-  ]);
   rowList('tab-settings', 'Your home', [
     {t: 'Address', id: 'address', icon: 'home', sum: () => {
       const s = state || {};
@@ -1426,7 +1427,7 @@ function setupRows() {
       const e = ((sim.data || {}).entities || {}).weather_entity;
       return e ? esc(`${e.name} · ${e.state ?? '—'}`) : '<span class="chip">Not set</span>No weather on the map';
     }},
-    {t: 'People', id: 'people', icon: 'home', sum: () => {
+    {t: 'People', id: 'people', icon: 'person', sum: () => {
       const ents = (sim.data || {}).entities || {};
       const ps = Object.keys(ents).filter((k) => k.startsWith('person_') && ents[k]).map((k) => ents[k]);
       return ps.length ? esc(ps.map((p) => `${p.name}: ${p.state === 'home' ? 'home' : p.state === 'not_home' ? 'away' : p.state ?? '—'}`).join(' · ')) : '<span class="chip">Not set</span>Nobody yet';
@@ -1435,33 +1436,30 @@ function setupRows() {
       const ents = (sim.data || {}).entities || {}, bits = [['solar_entity', 'Solar'], ['car_entity', 'Car'], ['heat_pump_entity', 'Heat pump'], ['bins_entity', 'Bins'], ['door_entity', 'Door'], ['garage_entity', 'Garage'], ['garden_lights_entity', 'Garden lights']].filter(([k]) => ents[k]);
       return bits.length ? esc(bits.map(([k, n]) => `${n}: ${ents[k].state ?? '—'}`).join(' · ')) : '<span class="chip">Not set</span>Solar panels, your car, a heat pump, bins, door, garage, garden lights';
     }},
-  ]);
-  rowList('tab-settings', 'Other places', [
-    {t: 'Other places', id: 'places', icon: 'layers', sum: () => {
-      const st = ((state || {}).extra || {}).places || [];
-      return st.length ? esc(st.map((p) => p.name).join(' · ')) : '<span class="chip">None</span>Maps of other places beside yours';
-    }},
-  ]);
-  rowList('tab-settings', 'Occasions', [
-    {t: 'Occasions', id: 'occasions', icon: 'sched', sum: () => {
+    {t: 'Occasions', id: 'occasions', icon: 'gift', sum: () => {
       const o = nvOcc.data || {}, on = OCC.filter(([k]) => (o[k] || {}).on).map(([, n]) => n);
       const bd = ((o.birthdays || {}).on ? (o.birthdays.dates || []).length : 0);
       return esc(on.length ? on.join(' · ') : 'None') + (bd ? ` · ${bd} birthday${bd === 1 ? '' : 's'}` : '');
     }},
+    {t: 'Other places', id: 'places', icon: 'layers', sum: () => {
+      const st = ((state || {}).extra || {}).places || [];
+      return st.length ? esc(st.map((p) => p.name).join(' · ')) : '<span class="chip">None</span>Maps of other places beside yours, while someone\'s there';
+    }},
   ]);
-  rowList('tab-settings', 'Screensaver', [
-    {t: 'Screensaver', id: 'screen', icon: 'sched', sum: () => {
+  rowList('tab-settings', 'Screens', [
+    {t: 'Dashboard card', id: 'card', icon: 'dash', sum: () => {
+      const c = (state || {}).card || {};
+      return c.status === 'manual' ? '<span class="chip warn">Add it by hand</span>' : c.status ? 'Ready: custom:neighbourhood-view-card' : 'Setting up…';
+    }},
+    {t: 'Screensaver', id: 'screen', icon: 'monitor', sum: () => {
       const s = ((nvScr.data || {}).screen) || {};
       if (!s.enabled) return '<span class="chip">Off</span>The map stays the map';
       const to = s.target === 'ours' ? `a dashboard of ${(s.areas || []).length} room${(s.areas || []).length === 1 ? '' : 's'}` : esc(s.path);
       return `<span class="chip ok">On</span>Tap → ${to} · back after ${s.idle >= 60 ? Math.round(s.idle / 60) + ' min' : s.idle + ' s'}`;
     }},
   ]);
-  rowList('tab-settings', 'Dashboard card', [
-    {t: 'Dashboard card', id: 'card', icon: 'layers', sum: () => {
-      const c = (state || {}).card || {};
-      return c.status === 'manual' ? '<span class="chip warn">Add it by hand</span>' : c.status ? 'Ready: custom:neighbourhood-view-card' : 'Setting up…';
-    }},
+  rowList('tab-settings', 'This page', [
+    {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme')},
   ]);
   rowList('tab-health', 'Status', [
     {t: 'Add-on', id: 'addon', icon: 'info', sum: () => `Version ${kvLine('h-addon', 'Version')} · running for ${kvLine('h-addon', 'Running for')}`},

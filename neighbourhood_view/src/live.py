@@ -5,6 +5,7 @@ page; the dashboard card builds the same from Home Assistant's states itself
 from __future__ import annotations
 
 import datetime
+import math
 import re
 from typing import Optional
 
@@ -17,6 +18,28 @@ OPEN_WORDS = {"on", "open", "opening", "unlocked", "unlocking", "true"}
 EVENING = 18  # bins go out the evening before
 ON_WORDS = {"on", "charging", "heating", "heat", "cooling", "cool", "running", "true", "active", "producing", "heat_pump", "eco", "performance"}
 
+
+
+def _half_up(v: float) -> int:
+    return math.floor(v + 0.5)  # (as JavaScript's Math.round: the card does the same)
+
+
+def sun_steps(az: float, el: float) -> dict:
+    """The sun's place, in the steps the map's drawn again at (the same as the card's sunSteps()):
+    by the degree while it's low (the golden light near sunrise and sunset), then once while the
+    shadows are at their longest (up to 17°: they're capped), every 5° up to 30° and every 10°
+    above; its direction every 5° while it's low, then every 10°. Every change draws the whole map
+    again, so about a third as often as by the degree."""
+    if el < 9.5:
+        e = _half_up(el)
+    elif el < 17:
+        e = 12
+    elif el < 30:
+        e = max(20, _half_up(el / 5) * 5)
+    else:
+        e = _half_up(el / 10) * 10
+    step = 5 if e < 17 else 10
+    return {"az": _half_up(az / step) * step, "el": e}
 
 def entities(settings: dict) -> dict:
     """The entities the map follows: {"weather": entity or "", "people": [entity, ...], "sun": "sun.sun",
@@ -138,7 +161,7 @@ def compute(settings: dict, states: dict) -> dict:
     sa = sun.get("attributes") or {}
     sun_at = None
     if sa.get("azimuth") is not None and sa.get("elevation") is not None:
-        sun_at = {"az": round(float(sa["azimuth"]) / 5) * 5, "el": round(float(sa["elevation"]))}
+        sun_at = sun_steps(float(sa["azimuth"]), float(sa["elevation"]))
     en = ents.get("energy") or {}
     energy = {"solar": active(states.get(en.get("solar"))) if en.get("solar") else None,
               "car": bool(en.get("car")), "charging": active(states.get(en.get("car"))) if en.get("car") else False,

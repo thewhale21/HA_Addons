@@ -133,13 +133,68 @@
     return out;
   }
 
-  function insideRing(x, y, ring) {
+  function insideRingExact(x, y, ring) {
     let hit = false;
     for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
       const [xi, yi] = ring[i], [xj, yj] = ring[j];
       if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) hit = !hit;
     }
     return hit;
+  }
+  /* Whether a point's inside a ring. The island's edge (hundreds of points) is asked tens of
+   * thousands of times a drawing, so a ring asked often enough gets a grid: each cell inside,
+   * outside, or on the edge (only those are worked out exactly), the same answers, much sooner.
+   * Kept per ring (a scene's own arrays, which are never changed), so it lasts between drawings. */
+  const RINGS = new WeakMap();
+  function insideRing(x, y, ring) {
+    if (ring.length < 12) return insideRingExact(x, y, ring);
+    let t = RINGS.get(ring);
+    if (!t) RINGS.set(ring, t = {n: 0, g: null});
+    if (!t.g && ++t.n > 48) t.g = ringGrid(ring);
+    if (t.g) {
+      const g = t.g, cx = Math.floor((x - g.x0) / g.c), cy = Math.floor((y - g.y0) / g.c);
+      if (cx < 0 || cy < 0 || cx >= g.nx || cy >= g.ny) return false;
+      const v = g.cells[cy * g.nx + cx];
+      if (v !== 2) return v === 1;
+    }
+    return insideRingExact(x, y, ring);
+  }
+  function ringGrid(ring) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const c = Math.max(0.5, Math.sqrt(((x1 - x0) * (y1 - y0)) / 160000)), nx = Math.ceil((x1 - x0) / c) + 1, ny = Math.ceil((y1 - y0) / c) + 1;
+    const cells = new Uint8Array(nx * ny);
+    // (the cells an edge passes through, or near: worked out exactly)
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [ax, ay] = ring[j], [bx, by] = ring[i];
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / (c * 0.5)));
+      for (let k = 0; k <= steps; k++) {
+        const px = ax + (bx - ax) * k / steps, py = ay + (by - ay) * k / steps;
+        const gx = Math.floor((px - x0) / c), gy = Math.floor((py - y0) / c);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const ux = gx + dx, uy = gy + dy;
+          if (ux >= 0 && uy >= 0 && ux < nx && uy < ny) cells[uy * nx + ux] = 2;
+        }
+      }
+    }
+    // (the rest: one line across each row of cells, inside between its crossings)
+    const xs = [];
+    for (let gy = 0; gy < ny; gy++) {
+      const y = y0 + (gy + 0.5) * c;
+      xs.length = 0;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i], [xj, yj] = ring[j];
+        if ((yi > y) !== (yj > y)) xs.push((xj - xi) * (y - yi) / (yj - yi) + xi);
+      }
+      xs.sort((p, q) => p - q);
+      for (let gx = 0, k = 0; gx < nx; gx++) {
+        const x = x0 + (gx + 0.5) * c;
+        while (k < xs.length && xs[k] <= x) k++;
+        // (inside: an odd number of crossings to the right, as insideRingExact counts them)
+        if (cells[gy * nx + gx] !== 2 && (xs.length - k) % 2 === 1) cells[gy * nx + gx] = 1;
+      }
+    }
+    return {x0, y0, c, nx, ny, cells};
   }
 
   // a colour between two (t 0..1)
@@ -2149,10 +2204,13 @@
     }
     // the pin over your home (or the place's middle), and who's there over it
     if (!pin) pin = V.p(home.x || 0, home.y || 0, 0);
-    const zs = Math.pow(opts.zoom || 1, 0.9), fs = PIN_H * 0.034 / zs, pc = opts.pinColour || C.pin;
+    // (drawn at the size for zoom 1, in a group fit() shrinks round where it stands, so it's the
+    // same size on the screen however far it's zoomed in, without drawing the map again)
+    const zs = 1, fs = PIN_H * 0.034 / zs, pc = opts.pinColour || C.pin;
+    const pinG = (x, y, body) => `<g class="nvpin" data-a="${f(x)} ${f(y)}">${body}</g>`;
     let top = pin[1];
     if (!opts.hideLabel) {
-      // (the same size on the screen however far it's zoomed in)
+      const pinOut = out.length;
       const label = esc(opts.label || 'HOME'), w = label.length * fs * 0.66 + fs * 1.6, ph = fs * 1.9;
       top = pin[1] - PIN_H * 0.13 / zs;
       out.push(`<line x1="${f(pin[0])}" y1="${f(pin[1])}" x2="${f(pin[0])}" y2="${f(top)}" stroke="${pc}" stroke-width="${f(fs * 0.14)}"/>`
@@ -2165,13 +2223,14 @@
       here.forEach((p, i) => {
         out.push(avatar(pin[0] + (i - (here.length - 1) / 2) * r * 2.3, top - r * 1.45, r, fs, p, `${p.name}: ${opts.isHome ? 'home' : opts.label}`));
       });
+      out.push(pinG(pin[0], pin[1], out.splice(pinOut).join('')));
     }
     // people out and about on this map: their face on a stalk where they are
     for (const {p, x, y} of opts.onMap || []) {
       const g = V.p(x, y, 0), r = fs * 0.85, ty = g[1] - PIN_H * 0.07 / zs;
-      out.push(`<ellipse cx="${f(g[0])}" cy="${f(g[1])}" rx="${f(r * 0.6)}" ry="${f(r * 0.6 * SE)}" fill="#000000" opacity=".25"/>`
+      out.push(pinG(g[0], g[1], `<ellipse cx="${f(g[0])}" cy="${f(g[1])}" rx="${f(r * 0.6)}" ry="${f(r * 0.6 * SE)}" fill="#000000" opacity=".25"/>`
         + `<line x1="${f(g[0])}" y1="${f(g[1])}" x2="${f(g[0])}" y2="${f(ty)}" stroke="#ffffff" stroke-width="${f(fs * 0.16)}"/>`
-        + avatar(g[0], ty - r, r, fs, p, `${p.name}: here`));
+        + avatar(g[0], ty - r, r, fs, p, `${p.name}: here`)));
     }
     // the box around it all (for the viewBox)
     const corners = [];
@@ -2183,7 +2242,8 @@
     const layers = split ? [out.slice(0, cut1).join(''), `<g clip-path="url(#${clip})">${gAnim.join('')}</g>${gAnim2.join('')}`,
       out.slice(cut1, cut2).join(''), CTX.top.join('') + out.slice(cut2).join('')] : [out.join(''), '', '', ''];
     CTX.split = false; CTX.top = [];
-    return {svg: layers.join(''), layers, box: [x0, y0, w, h], pin: [pin[0], pin[1] - PIN_H * 0.06 / zs], ends, edgeEnds};
+    // (pin: where to centre on, and how far above that its label's middle is at zoom 1)
+    return {svg: layers.join(''), layers, box: [x0, y0, w, h], pin: [pin[0], pin[1], PIN_H * 0.06], ends, edgeEnds};
   }
 
   // A point's place on a map (metres from its middle), from latitude and longitude
@@ -2330,7 +2390,7 @@
     const place = (I, tx, ty, sc) => {
       const [bx, by, bw, bh] = I.box;
       const dx = tx - bx * sc, dy = ty - by * sc;
-      addIsl(I, ` data-k="${esc(I.key)}" data-f="${f(dx + I.pin[0] * sc)} ${f(dy + I.pin[1] * sc)}" transform="translate(${f(dx)} ${f(dy)}) scale(${sc.toFixed(4)})"`);
+      addIsl(I, ` data-k="${esc(I.key)}" data-f="${f(dx + I.pin[0] * sc)} ${f(dy + I.pin[1] * sc)} ${f(I.pin[2] * sc)}" transform="translate(${f(dx)} ${f(dy)}) scale(${sc.toFixed(4)})"`);
       boxes.push([tx, ty, tx + bw * sc, ty + bh * sc]);
       // a bridge from the nearest of your streets to the nearest of its
       const ends = I.ends.map((p) => [dx + p[0] * sc, dy + p[1] * sc, p[2], p[3], p[4], p[5]]);
@@ -2387,7 +2447,7 @@
     const fw = live.night && occasion(opts.date ? new Date(opts.date) : new Date(), opts.occasions).fireworks ? fireworks(x0, y0, w, h) : '';
     const vb = `${f(x0)} ${f(y0)} ${f(w)} ${f(h)}`;
     const svgEl = (L, body, first) => `<svg xmlns="http://www.w3.org/2000/svg" class="nvlayer${first ? '' : ' up'}" viewBox="${vb}" data-box="${vb}"`
-      + (first ? ` data-pin="${f(pin[0])} ${f(pin[1])}" data-zoom="${opts.zoom || 1}" role="img" aria-label="The streets around your home"` : ' aria-hidden="true"')
+      + (first ? ` data-pin="${f(pin[0])} ${f(pin[1])} ${f(pin[2])}" data-zoom="${opts.zoom || 1}" role="img" aria-label="The streets around your home"` : ' aria-hidden="true"')
       + ` preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;position:${first ? 'relative' : 'absolute'};left:0;top:0${L === 0 || L === 2 ? ';will-change:transform' : ''}">${body}</svg>`;
     if (!split) return {svg: svgEl(0, groups[0].join('') + bridges.join('') + birds + fw, true), away: who.away};
     return {svg: svgEl(0, groups[0].join(''), true) + svgEl(1, groups[1].join('')) + svgEl(2, groups[2].join('') + bridges.join('')) + svgEl(3, groups[3].join('') + birds + fw), away: who.away};
@@ -2395,27 +2455,185 @@
 
   /* Fits the drawing to its box: all of it where the box is about its shape; in a much narrower
    * (or flatter) box, e.g. a phone held upright, closer in around your home (up to MAX_ZOOM),
-   * rather than tiny in the middle. Done again as the box changes size. */
-  const MAX_ZOOM = 2.4, MAX_TOTAL = 10;
-  function fit(el) {
+   * rather than tiny in the middle. Done again as the box changes size, and as it's zoomed or
+   * dragged (el._nvZoom, el._nvPan): only the viewBox changes, the map isn't drawn again. */
+  const MAX_ZOOM = 2.4, MAX_TOTAL = 10, ZOOM_MIN = 1, ZOOM_MAX = 9;
+  // (how far in, from the zoom chosen: the box's shape adds up to √MAX_ZOOM from 1.6× in)
+  const totalZoom = (uz, shapeZ) => (uz <= 1 ? 1 : Math.min(MAX_TOTAL, uz * shapeZ ** (0.5 * Math.min(1, (uz - 1) / 0.6))));
+  function viewOf(el) {
     const svg = el.querySelector('svg.nvlayer');
-    if (!svg) return;
+    if (!svg) return null;
     // (round your house, or the place you tapped while it's still shown)
     const fg = el._nvFocus ? [...svg.querySelectorAll('.nvisl')].find((g) => g.dataset.k === el._nvFocus) : null;
     if (el._nvFocus && !fg) el._nvFocus = null;
-    const [x0, y0, w, h] = svg.dataset.box.split(' ').map(Number), [px, py] = (fg ? fg.dataset.f : svg.dataset.pin).split(' ').map(Number);
+    const [x0, y0, w, h] = svg.dataset.box.split(' ').map(Number), [px, py, off = 0] = (fg ? fg.dataset.f : svg.dataset.pin).split(' ').map(Number);
     const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) return;
+    if (!r.width || !r.height) return null;
     const boxAr = r.width / r.height, ar = w / h;
-    // (closer in for a box much narrower or flatter than the drawing, on top of the zoom chosen)
     const shapeZ = Math.min(MAX_ZOOM, Math.max(1, boxAr < ar ? ar / boxAr : boxAr / ar) ** 0.75);
-    // (zoomed right out: all of it, other places too)
-    const uz = Number(svg.dataset.zoom) || 1, z = uz <= 1 ? 1 : Math.min(MAX_TOTAL, uz * Math.sqrt(shapeZ));
+    const uz = el._nvZoom || Number(svg.dataset.zoom) || 1;
+    return {svg, x0, y0, w, h, px, py, off, r, boxAr, ar, shapeZ, uz};
+  }
+  function fit(el) {
+    const v = viewOf(el);
+    if (!v) return;
+    const {x0, y0, w, h, px, off, r, boxAr, ar, shapeZ, uz} = v, z = totalZoom(uz, shapeZ);
+    // (the pins the same size on the screen however far in: shrunk round where each stands)
+    const zs = Math.pow(uz, 0.9), py = v.py - off / zs;
     let vw, vh;
     if (boxAr < ar) { vw = w / z; vh = vw / boxAr; } else { vh = h / z; vw = vh * boxAr; }
     const clampTo = (c, size, lo, full) => (size >= full ? lo + (full - size) / 2 : Math.min(lo + full - size, Math.max(lo, c - size / 2)));
-    const vb = `${f(clampTo(px, vw, x0, w))} ${f(clampTo(py, vh, y0, h))} ${f(vw)} ${f(vh)}`;
+    const pan = el._nvPan || [0, 0];
+    const vx = clampTo(px + pan[0], vw, x0, w), vy = clampTo(py + pan[1], vh, y0, h);
+    // (dragged past an edge: it stays at the edge, rather than having to be dragged back)
+    if (el._nvPan) el._nvPan = [vx + vw / 2 - px, vy + vh / 2 - py];
+    const vb = `${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}`;
     for (const s of el.querySelectorAll('svg.nvlayer')) s.setAttribute('viewBox', vb);
+    const k = (1 / zs).toFixed(4);
+    for (const g of el.querySelectorAll('.nvpin')) {
+      const [ax, ay] = g.dataset.a.split(' ');
+      g.setAttribute('transform', `translate(${ax} ${ay}) scale(${k}) translate(${-ax} ${-ay})`);
+    }
+    // (moved off your home: a button to come back)
+    const moved = (el._nvPan && Math.hypot(el._nvPan[0], el._nvPan[1]) > vw * 0.04) || (el._nvZoom && Math.abs(el._nvZoom - zoomStep(0)) > 0.01);
+    const back = el.querySelector('.nvback');
+    if (back) back.hidden = !moved;
+    el._nvR = r;
+  }
+  // Back to how it was: round your home, at the zoom chosen with + and −
+  function recentre(el) {
+    el._nvPan = null;
+    el._nvZoom = null;
+    el._nvFocus = null;
+    fit(el);
+  }
+  // The zoom buttons: a step in or out from where it is now (kept on the device), without drawing again
+  function zoomBy(el, delta) {
+    const cur = el._nvZoom || zoomStep(0);
+    let i = 0;
+    for (let j = 0; j < ZOOMS.length; j++) if (Math.abs(ZOOMS[j] - cur) < Math.abs(ZOOMS[i] - cur)) i = j;
+    if (delta > 0 && ZOOMS[i] <= cur + 0.01) i++;
+    if (delta < 0 && ZOOMS[i] >= cur - 0.01) i--;
+    i = Math.max(0, Math.min(ZOOMS.length - 1, i));
+    try { localStorage.setItem(ZOOM_KEY, String(i)); } catch (e) { /* (not kept) */ }
+    el._nvZoom = ZOOMS[i];
+    if (i === 0) el._nvPan = null;
+    fit(el);
+  }
+
+  /* Dragging and pinching the map. While a finger or the mouse is down the layers are only slid and
+   * scaled (the browser's compositor: smooth however big the map), and the viewBox is set once
+   * it's let go. Ctrl + the scroll wheel (or a trackpad's pinch) zooms round the pointer; the
+   * add-on's page zooms with the wheel alone. A drag isn't a tap: the click after it is ignored.
+   * Left alone for IDLE_BACK_MS after moving it, it goes back round your home. */
+  const IDLE_BACK_MS = 120000, DRAG_PX = 6, REBASE_MS = 120;
+  function gestures(el) {
+    const pts = new Map();
+    let g = null;
+    const layers = () => el.querySelectorAll('svg.nvlayer');
+    const style = (tf, origin) => { for (const s of layers()) { s.style.transformOrigin = origin || ''; s.style.transform = tf || ''; } };
+    // (where the view would be after the gesture: the content under screen point o moved by t, scaled s)
+    const commit = (s, tx, ty, ox, oy) => {
+      const v = viewOf(el);
+      if (!v) return;
+      const vb = v.svg.getAttribute('viewBox').split(' ').map(Number), k = vb[2] / v.r.width;
+      // (the screen's middle shows what was at o + (middle - t - o) / s)
+      const cx = vb[0] + (ox + (v.r.width / 2 - tx - ox) / s) * k, cy = vb[1] + (oy + (v.r.height / 2 - ty - oy) / s) * k;
+      if (Math.abs(s - 1) > 0.001) {
+        const want = totalZoom(v.uz, v.shapeZ) * s;
+        let lo = ZOOM_MIN, hi = ZOOM_MAX;
+        for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (totalZoom(mid, v.shapeZ) < want) lo = mid; else hi = mid; }
+        el._nvZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (lo + hi) / 2));
+      }
+      const zs = Math.pow(el._nvZoom || v.uz, 0.9);
+      el._nvPan = [cx - v.px, cy - (v.py - v.off / zs)];
+      fit(el);
+    };
+    const idle = () => {
+      clearTimeout(el._nvIdle);
+      el._nvIdle = setTimeout(() => { if (el._nvPan || el._nvZoom) recentre(el); }, IDLE_BACK_MS);
+    };
+    const local = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    el.addEventListener('pointerdown', (e) => {
+      if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target.closest && e.target.closest('button'))) return;
+      pts.set(e.pointerId, local(e));
+      const [a, b] = [...pts.values()];
+      if (pts.size === 1) g = {x: a[0], y: a[1], moved: false, s: 1, tx: 0, ty: 0, ox: a[0], oy: a[1]};
+      else if (pts.size === 2 && g) {
+        // (two fingers: a pinch round the point between them)
+        const ox = (a[0] + b[0]) / 2, oy = (a[1] + b[1]) / 2;
+        if (g.moved) { clearTimeout(g.timer); commit(g.s, g.tx, g.ty, g.ox, g.oy); }
+        style('');
+        g = {pinch: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: ox, y: oy, ox, oy, moved: true, s: 1, tx: 0, ty: 0};
+        try { el.setPointerCapture(e.pointerId); } catch (err) { /* (gone) */ }
+      }
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!g || !pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, local(e));
+      const [a, b] = [...pts.values()];
+      if (g.pinch && b) {
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        g.s = Math.hypot(a[0] - b[0], a[1] - b[1]) / g.pinch;
+        g.tx = mx - g.ox; g.ty = my - g.oy;
+      } else if (!g.pinch) {
+        g.tx = a[0] - g.x; g.ty = a[1] - g.y;
+        if (!g.moved && Math.hypot(g.tx, g.ty) > DRAG_PX) {
+          g.moved = true;
+          try { el.setPointerCapture(e.pointerId); } catch (err) { /* (gone) */ }
+        }
+      }
+      if (g.moved) {
+        style(`translate(${g.tx}px, ${g.ty}px) scale(${g.s})`, `${g.ox}px ${g.oy}px`);
+        // (now and then while it's moving, the view's set for real, so what's come into sight is
+        // drawn rather than left empty; the slide carries on from there)
+        if (!g.timer) g.timer = setTimeout(rebase, REBASE_MS);
+      }
+    });
+    const rebase = () => {
+      if (!g || !g.moved) return;
+      g.timer = null;
+      const [a, b] = [...pts.values()];
+      commit(g.s, g.tx, g.ty, g.ox, g.oy);
+      style('');
+      if (g.pinch && b) {
+        g.pinch = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+        g.ox = (a[0] + b[0]) / 2; g.oy = (a[1] + b[1]) / 2;
+      } else if (a) { g.x = a[0]; g.y = a[1]; g.ox = a[0]; g.oy = a[1]; }
+      g.s = 1; g.tx = 0; g.ty = 0;
+    };
+    const up = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.delete(e.pointerId);
+      if (!g) return;
+      if (pts.size > 0 && !g.pinch) return;
+      if (g.moved) {
+        clearTimeout(g.timer);
+        style('');
+        commit(g.s, g.tx, g.ty, g.ox, g.oy);
+        el._nvDragged = Date.now();
+        idle();
+      }
+      // (one finger left after a pinch: start a drag from there)
+      const rest = [...pts.values()][0];
+      g = rest ? {x: rest[0], y: rest[1], ox: rest[0], oy: rest[1], moved: false, s: 1, tx: 0, ty: 0} : null;
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    // (a drag or pinch isn't a tap: the click that follows it does nothing)
+    el.addEventListener('click', (e) => {
+      if (Date.now() - (el._nvDragged || 0) < 400) { e.stopImmediatePropagation(); e.preventDefault(); }
+    }, true);
+    let wheel = null;
+    el.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !el._nvWheel) return;
+      e.preventDefault();
+      const [ox, oy] = local(e), s = Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.01 : 0.004));
+      wheel = wheel ? {s: wheel.s * s, ox, oy} : {s, ox, oy};
+      if (wheel.queued) return;
+      wheel.queued = true;
+      requestAnimationFrame(() => { const w = wheel; wheel = null; commit(w.s, 0, 0, w.ox, w.oy); idle(); });
+    }, {passive: false});
   }
 
   function personColour(key) {
@@ -2507,6 +2725,10 @@
     .nvvig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 70% at 50% 48%,transparent 60%,rgba(8,16,36,.26) 100%)}
     .nvcredit{position:absolute;left:10px;bottom:6px;font:11px/1.2 sans-serif;color:rgba(20,40,60,.6);pointer-events:none}
     .nvcredit.dark{color:rgba(255,255,255,.55)}
+    .nvback{position:absolute;left:10px;bottom:26px;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.18);cursor:pointer;
+      background:rgba(18,22,30,.82);color:#fff;font-size:20px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.4);padding:0}
+    .nvback:hover{background:rgba(40,46,58,.9)}
+    .nvback[hidden]{display:none}
     .nvsway{transform-box:fill-box;transform-origin:50% 100%;animation:nvsway 2.6s ease-in-out infinite alternate}
     @keyframes nvsway{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
     @media (prefers-reduced-motion: reduce){.nvfx,.nvfx *,.nvsky .cl,.nvsky .st,.nvsway{animation:none!important}}`;
@@ -2558,8 +2780,18 @@
         const b = occasion((opts || {}).date ? new Date(opts.date) : new Date(), (opts || {}).occasions).birthday;
         return b ? '\u{1F382} Happy birthday' + (b.filter(Boolean).length ? ', ' + esc(b.filter(Boolean).join(' & ')) : '') + '!' : '';
       })())
-      + `<div class="nvcredit${live.night ? ' dark' : ''}">\u00a9 OpenStreetMap contributors</div>`;
+      + `<div class="nvcredit${live.night ? ' dark' : ''}">\u00a9 OpenStreetMap contributors</div>`
+      + '<button class="nvback" hidden title="Back to your home" aria-label="Back to your home">\u2316</button>';
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    // (turned, or another map: dragged from where it was no longer means anything)
+    const turn = `${(opts || {}).rot || 0}|${scene.lat},${scene.lon}`;
+    if (el._nvTurn !== turn) { el._nvPan = null; el._nvTurn = turn; }
+    el._nvWheel = !!(opts && opts.wheel);
+    if (opts && opts.gestures !== false) {
+      if (!el._nvGest) { el._nvGest = true; gestures(el); }
+      el.style.touchAction = opts.touch || 'none';
+    }
+    el.querySelector('.nvback').addEventListener('click', (e) => { e.stopPropagation(); recentre(el); });
     fit(el);
     el._nvPick = !!(opts && opts.pick);
     if (!el._nvClick) {
@@ -2640,7 +2872,7 @@
     }
     // the sun's place (rounded, so the map's only drawn again every few minutes), and your house's energy
     const sa = (sun && sun.attributes) || {};
-    out.sun = sa.azimuth != null && sa.elevation != null ? {az: Math.round(Number(sa.azimuth) / 5) * 5, el: Math.round(Number(sa.elevation))} : null;
+    out.sun = sa.azimuth != null && sa.elevation != null ? sunSteps(Number(sa.azimuth), Number(sa.elevation)) : null;
     const en = ents.energy || {};
     out.energy = {solar: en.solar ? active(states[en.solar]) : null, car: !!en.car, charging: en.car ? active(states[en.car]) : false,
       heat: en.heat ? active(states[en.heat]) : null};
@@ -2707,6 +2939,15 @@
     })};
   }
 
+  /* The sun's place in the steps the map's drawn again at (the same as src/live.py sun_steps()): by
+   * the degree while it's low (the golden light), once while the shadows are at their longest (up to
+   * 17°: capped), every 5° to 30° and every 10° above; its direction every 5° while low, else 10°. */
+  function sunSteps(az, el) {
+    const r = (v) => Math.floor(v + 0.5);
+    const e = el < 9.5 ? r(el) : el < 17 ? 12 : el < 30 ? Math.max(20, r(el / 5) * 5) : r(el / 10) * 10, step = e < 17 ? 5 : 10;
+    return {az: r(az / step) * step, el: e};
+  }
+
   // Whether an energy entity says it's going (the same as src/live.py active())
   const ON_WORDS = ['on', 'charging', 'heating', 'heat', 'cooling', 'cool', 'running', 'true', 'active', 'producing', 'heat_pump', 'eco', 'performance'];
   function active(st) {
@@ -2720,7 +2961,7 @@
     return v > (['kw', 'kwh'].includes(String(a.unit_of_measurement || '').toLowerCase()) ? 0.02 : 20);
   }
 
-  window.NeighbourhoodView = {draw, render, fit, zoom: zoomStep, liveFrom, occasion, autoRange, steady, binDay, bins, moonPhase, getRot: () => getRot(), setRot: (r) => setRot(r), version: VERSION};
+  window.NeighbourhoodView = {draw, render, fit, zoom: zoomStep, liveFrom, occasion, autoRange, steady, binDay, bins, moonPhase, sunSteps, zoomBy, recentre, getRot: () => getRot(), setRot: (r) => setRot(r), version: VERSION};
 
   // ---------- the dashboard card ----------
   if (!window.customElements || customElements.get('neighbourhood-view-card')) return;
@@ -2824,15 +3065,13 @@
       this._root.querySelector('.tools').addEventListener('click', (e) => {
         const btn = e.target && e.target.closest ? e.target.closest('button') : null;
         const d = (btn && btn.dataset) || {}, r = Number(d.r), z = Number(d.z);
-        if (r) setRot((getRot() + r + 8) % 8);
-        else if (z) zoomStep(z);
-        else return;
-        this._draw();
+        if (r) { setRot((getRot() + r + 8) % 8); this._draw(); } else if (z) zoomBy(this._root.querySelector('.map'), z);
       });
       // tapping the map goes to the dashboard set (Settings › Screensaver, or the card's tap_navigate)
       this._root.querySelector('.map').addEventListener('click', (e) => {
-        const to = this._tap();
-        if (!to) return;
+        const to = this._tap(), map = this._root.querySelector('.map');
+        // (not after dragging or pinching the map, or on its back-home button)
+        if (!to || Date.now() - (map._nvDragged || 0) < 400 || (e.target.closest && e.target.closest('.nvback'))) return;
         e.stopPropagation();
         navigate(to);
       }, true);
@@ -2948,7 +3187,10 @@
       LITE = this._config.effects === 'lite' ? true : this._config.effects === 'full' ? false : SLOW;
       render(this._root.querySelector('.map'), s, {rot: getRot(), zoom: zoomStep(0), label: String(label).toUpperCase(), live, places: this._places,
         motion: this._config.motion !== false, date: this._config.date || undefined, occasions: this._occasions, look: this._look,
-        split: this._config.layers !== false, rainbow: !!this._config.rainbow});
+        split: this._config.layers !== false, rainbow: !!this._config.rainbow,
+        // (dragged and pinched: in a panel view the whole screen; else a swipe up or down still
+        // scrolls the dashboard; card option pan: false for none)
+        gestures: this._config.pan !== false, touch: this._panel ? 'none' : 'pan-y'});
       this._msg('');
     }
   }

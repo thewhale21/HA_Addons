@@ -219,3 +219,23 @@ def test_your_houses_look():
         s.update({"look": {"houses": "igloo"}})
     with pytest.raises(ValueError):
         s.update({"look": {"door": "tartan"}})
+
+
+def test_the_sun_in_steps():
+    """0.27.0: the map's drawn again when the sun moves a step: by the degree only while it's low."""
+    from src.live import sun_steps
+    assert sun_steps(213.4, 7.6) == {"az": 215, "el": 8}
+    assert sun_steps(100, -3.4) == {"az": 100, "el": -3}  # (golden light from -4°)
+    assert [sun_steps(180, e)["el"] for e in (9.4, 9.5, 12.2, 16.9, 17, 22.4, 22.5, 29.9, 30, 34.9, 35, 61.7)] == \
+        [9, 12, 12, 12, 20, 20, 25, 30, 30, 30, 40, 60]
+    assert sun_steps(213.4, 40)["az"] == 210 and sun_steps(216, 40)["az"] == 220  # (every 10° once it's high)
+    # far fewer drawings in a summer's day: the sun's place every minute, how often it changes
+    import math
+    seen, changes = None, 0
+    for minute in range(4 * 60, 22 * 60):
+        t = (minute - 13 * 60) / (9 * 60)
+        el, az = 62 * math.cos(t * math.pi / 2) - 4, 180 + 130 * t
+        now = sun_steps(az, el)
+        changes += now != seen
+        seen = now
+    assert changes < 75  # (by the degree, and every 5°: over 170)

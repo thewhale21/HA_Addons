@@ -22,7 +22,11 @@ as the add-on's page and as a dashboard card.
    - **+ −** zoom in around your house and back out (it starts close in,
      on your street and the ones round it; − four times shows the whole
      square), **⟲ ⟳** turn it an eighth (45°) at a time (both remembered on
-     each device).
+     each device). Zooming doesn't draw the map again, so it's instant.
+   - **Drag** the map to look around, and **pinch** or **scroll** to zoom
+     in and out round where you are. Once it's moved off your house a
+     **⌖** button (bottom left) brings it back; left alone for 2 minutes it
+     goes back by itself.
    - **⌂** picks your house: click it, then click your house. The map's
      made again centred on it, and it's kept until you change your address.
      Use it when the pin isn't on your house.
@@ -341,7 +345,12 @@ In a panel view it fills the screen below the header; elsewhere it's 4:3,
 or as tall as `height` says. On a screen much narrower (or flatter) than
 the drawing, e.g. a phone held upright, it shows closer in around your
 house instead of the whole square small in the middle. **+ −** zoom in
-and out, **⟲ ⟳** turn it, 45° at a time.
+and out, **⟲ ⟳** turn it, 45° at a time. Drag it to look around and pinch
+to zoom (on a computer, Ctrl and the scroll wheel, or a trackpad's pinch);
+**⌖** goes back to your house, as it does by itself after 2 minutes left
+alone. In a panel view a finger anywhere on it moves the map; elsewhere a
+swipe up or down still scrolls the dashboard. A drag isn't a tap, so it
+doesn't go to the screensaver's dashboard.
 
 Options:
 
@@ -356,6 +365,7 @@ Options:
 | `motion` | `false`: nothing moves (traffic, people, ducks, a train), e.g. on a slow tablet |
 | `layers` | `false`: draw the map as one picture, as before 0.22.0 (it's drawn in layers, so what moves doesn't make the browser draw the whole map again each frame) |
 | `effects` | `lite`: one layer of rain or snow, no drifting cloud, no splashes or puddle ripples, fewer falling leaves, fewer decorated trees and people walking (brickwork and windows are the same: they're drawn once); `full`: all of it. Left out: lite on slower devices (4 cores or fewer, or 2 GB or less), full on the rest |
+| `pan` | `false`: no dragging or pinching (the buttons still zoom and turn it) |
 | `tap_navigate` | Where tapping the map goes, instead of Settings › Screensaver, e.g. `/wall-display-2/home` (`''`: nowhere) |
 
 Any signed-in Home Assistant user can see the card, kiosk and other

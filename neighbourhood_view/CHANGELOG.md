@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.27.0 — Drag, pinch and a faster map
+
+- **Feature:** drag the map to look around, and pinch (or scroll on the
+  add-on's page; Ctrl and scroll, or a trackpad's pinch, on a dashboard) to
+  zoom round where you are, on the Overview and the card. A **⌖** button
+  brings it back to your house, and it goes back by itself after 2 minutes
+  left alone. A drag isn't a tap, so it doesn't open the screensaver's
+  dashboard. Card option `pan: false` turns it off.
+- **Improvement:** the map's drawn about three times faster (on a big map,
+  a quarter of a second instead of most of one): working out what's on the
+  island, in a park or a garden is done with a grid instead of point by
+  point, with exactly the same picture.
+- **Improvement:** **+ −** zoom straight away: the pin's kept the same size
+  on the screen without drawing the map again.
+- **Improvement:** the map's drawn again far less often as the sun moves:
+  by the degree only while it's low (for the golden light), in steps while
+  it's higher. In summer that's about 70 times a day instead of over 170.
+- **Improvement:** the Overview uses the card's layers (except while picking
+  your house), so it's about half as busy for the browser while it's open.
+- **Improvement:** Settings grouped as **Your home**, **On the map** (now
+  with Occasions and Other places), **Screens** (the card and the
+  screensaver) and **This page**, with their own icons.
+- **Fix:** on a phone, the OpenStreetMap credit no longer sits under the
+  Overview's buttons.
+
 ## 0.26.0 — Your house, as it's built
 
 - **Feature:** Settings › Your house › **Your house**: keep it highlighted
