@@ -162,12 +162,13 @@ function flowParts(f) {
   const still = (v) => v == null || Math.abs(v) < 0.05;
   let nodes = node('solar', '--f-solar', 'Solar', true, [[kwShort(f.pv_kw), null, true]], null, ents.pv, undefined, still(f.pv_kw));
   // Your solar's strings (when picked): each one's name and power to the left of the solar circle
-  const strings = (f.pv_strings || []).slice(0, 2);
+  const strings = (f.pv_strings || []).slice(0, 4);
   if (strings.length) {
     const [sx, sy] = nodesAt.solar, esc3 = (t) => String(t).replace(/[&<>"]/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
+    const gap = strings.length > 2 ? 15 : 18;
     strings.forEach((st, k) => {
-      const y = sy - (strings.length - 1) * 9 + k * 18 + 4;
-      nodes += tap(ents['pv' + (k + 1)], `<g class="pvs${still(st.kw) ? ' idle' : ''}"><text x="${sx - 48}" y="${y}" style="text-anchor:end"><tspan class="sm">${esc3(st.name)}</tspan> <tspan style="fill:var(--f-solar)">${kwShort(st.kw)}</tspan></text></g>`);
+      const y = sy - (strings.length - 1) * gap / 2 + k * gap + 4;
+      nodes += tap(ents['pv' + (st.n || k + 1)], `<g class="pvs${still(st.kw) ? ' idle' : ''}"><text x="${sx - 48}" y="${y}" style="text-anchor:end"><tspan class="sm">${esc3(st.name)}</tspan> <tspan style="fill:var(--f-solar)">${kwShort(st.kw)}</tspan></text></g>`);
     });
   }
   // One reading with the way it's going: ← sent to the grid, → taken from it

@@ -80,6 +80,8 @@ ENTITY_KEYS = {
     # ...and your solar's two strings (MPPTs), each shown beside the solar circle
     "flow_pv1_power": ("sensor",),
     "flow_pv2_power": ("sensor",),
+    "flow_pv3_power": ("sensor",),
+    "flow_pv4_power": ("sensor",),
     "grid_voltage": ("sensor",),  # shown on the grid circle (phase A)
 }
 # The power flow card's own devices off the house (a car charger, a heat pump...): each a
@@ -145,11 +147,14 @@ DEFAULT_ENTITIES = {
 }
 
 
+PV_STRINGS = 4  # solar strings: up to 4, added together for the solar power when picked
+
+
 def default_settings() -> dict:
     return {**{key: DEFAULT_ENTITIES.get(key, "") for key in ENTITY_KEYS},
             "flow_devices": [dict(d) for d in DEFAULT_FLOW_DEVICES],
             "flow_subtract": True,  # the house shows what's left after its devices (False: its whole use)
-            "flow_pv_names": ["String 1", "String 2"]}  # the strings' names beside the solar circle
+            "flow_pv_names": [f"String {k}" for k in range(1, PV_STRINGS + 1)]}  # the strings' names beside the solar circle
 
 
 def validate_settings(raw: dict, current: Optional[dict] = None) -> dict:
@@ -174,8 +179,9 @@ def validate_settings(raw: dict, current: Optional[dict] = None) -> dict:
         out["flow_subtract"] = raw["flow_subtract"]
     if "flow_pv_names" in raw:
         names = raw["flow_pv_names"]
-        if not isinstance(names, list) or len(names) != 2 or not all(isinstance(n, str) for n in names):
-            raise ValueError("flow_pv_names must be two names")
+        if not isinstance(names, list) or not 1 <= len(names) <= PV_STRINGS or not all(isinstance(n, str) for n in names):
+            raise ValueError(f"flow_pv_names must be 1 to {PV_STRINGS} names")
+        names = names + [""] * (PV_STRINGS - len(names))
         out["flow_pv_names"] = [n.strip()[:16] or f"String {k}" for k, n in enumerate(names, 1)]
     unknown = [k for k in raw if k not in out]
     if unknown:

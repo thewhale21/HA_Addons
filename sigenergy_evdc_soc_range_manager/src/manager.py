@@ -412,10 +412,12 @@ class Manager:
         # The power flow card's own sensors for solar, the grid and the home battery, when picked
         for key, entity_key in (("flow_pv_kw", "flow_pv_power"), ("flow_grid_kw", "flow_grid_power"),
                                 ("flow_battery_kw", "flow_battery_power"), ("flow_home_kw", "flow_home_power"),
-                                ("flow_car_kw", "flow_car_power"), ("flow_pv1_kw", "flow_pv1_power"),
-                                ("flow_pv2_kw", "flow_pv2_power")):
+                                ("flow_car_kw", "flow_car_power"), *PV_STRING_KEYS):
             if entities.get(entity_key):
                 self.readings[key] = power_kw(get(entity_key))
+        # Solar strings picked: the solar power is them added together (the inverter's own total
+        # can drop out while its strings still report), for the statistics and the card
+        self.readings["pv_kw"] = solar_kw(self.readings["pv_kw"], [self.readings.get(k) for k, _ in PV_STRING_KEYS])
         self._settings = settings
         self._entities = entities  # (the power flow's entities, to open each reading's)
         return self.inputs
@@ -855,13 +857,13 @@ class Manager:
                 "home_kw": rest if devices and r.get("flow_subtract", True) else None,
                 "home_soc": r.get("home_soc"), "devices": devices, "grid_v": r.get("grid_v"),
                 # your solar's strings, when picked: shown beside the solar circle
-                "pv_strings": [{"name": name, "kw": r[key]} for key, name in zip(("flow_pv1_kw", "flow_pv2_kw"), self._pv_names())
+                "pv_strings": [{"name": name, "kw": r[key], "n": k} for k, ((key, _), name) in enumerate(zip(PV_STRING_KEYS, self._pv_names()), 1)
                                if key in r],
                 "lines": flows(pv, grid, batt, car, house)}
 
     def _pv_names(self) -> list:
-        names = (getattr(self, "_entities", None) or {}).get("flow_pv_names")
-        return names if isinstance(names, list) and len(names) == 2 else ["String 1", "String 2"]
+        names = list((getattr(self, "_entities", None) or {}).get("flow_pv_names") or [])
+        return [str(n) if k < len(names) and n else f"String {k + 1}" for k, n in enumerate(names + [""] * len(PV_STRING_KEYS))][:len(PV_STRING_KEYS)]
 
     def _flow_entities(self) -> dict:
         """The entity behind each of the power flow's readings (the card's own sensor when
@@ -872,7 +874,7 @@ class Manager:
                "battery": pick("flow_battery_power", "battery_power"), "home": pick("flow_home_power", "home_power"),
                "car": pick("flow_car_power", "charger_power"), "grid_v": e.get("grid_voltage"),
                "home_soc": e.get("home_battery_soc"), "car_soc": e.get("vehicle_soc"),
-               "pv1": e.get("flow_pv1_power"), "pv2": e.get("flow_pv2_power")}
+               **{f"pv{k}": e.get(entity_key) for k, (_, entity_key) in enumerate(PV_STRING_KEYS, 1)}}
         return {k: v for k, v in out.items() if isinstance(v, str) and v}
 
     def stats_sample(self, states: dict, entities: dict, now: float) -> Optional[Sample]:
@@ -885,7 +887,7 @@ class Manager:
             now=now, direction=_direction(i.active, i.discharging, i.charging),
             soc=_float(get("vehicle_soc")), e_in=energy_kwh(get("charged_energy")),
             e_out=energy_kwh(get("discharged_energy")), car_kw=power_kw(get("charger_power")),
-            pv_kw=power_kw(get("pv_power")), batt_kw=i.battery_kw, ac_kw=power_kw(get("inverter_power")),
+            pv_kw=solar_kw(power_kw(get("pv_power")), [power_kw(get(k)) if entities.get(k) else None for _, k in PV_STRING_KEYS]), batt_kw=i.battery_kw, ac_kw=power_kw(get("inverter_power")),
             grid_kw=i.grid_kw, import_price=price_gbp(get("import_rate")), export_price=price_gbp(get("export_rate")),
         )
 
@@ -910,6 +912,16 @@ class Manager:
             "flow": self.power_flow(),
             "readings": dict(self.readings),
         }
+
+
+PV_STRING_KEYS = tuple((f"flow_pv{k}_kw", f"flow_pv{k}_power") for k in range(1, 5))  # (src/ha_link.py PV_STRINGS)
+
+
+def solar_kw(total: Optional[float], strings: list) -> Optional[float]:
+    """The solar power: the strings that report added together when any are picked and
+    reporting, else the inverter's own total."""
+    got = [s for s in strings if s is not None]
+    return round(sum(got), 3) if got else total
 
 
 def _direction(active: bool, discharging: bool, charging: bool) -> Optional[str]:

@@ -169,7 +169,9 @@ def _power_flow(state):
         "lines": {k: _r2(v) for k, v in (f.get("lines") or {}).items()},
         # Devices off the house: drawn coming off it, the house showing what's left (home_kw)
         "home_kw": _r2(f.get("home_kw")),
-        "devices": [{**d, "kw": _r2(d.get("kw"))} for d in f.get("devices") or []]})
+        "devices": [{**d, "kw": _r2(d.get("kw"))} for d in f.get("devices") or []],
+        # Solar strings (when picked): beside the solar circle
+        "pv_strings": [{**s, "kw": _r2(s.get("kw"))} for s in f.get("pv_strings") or []]})
 
 
 MODE_KINDS = ("plugged_in", "charging")

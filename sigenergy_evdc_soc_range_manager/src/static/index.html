@@ -376,6 +376,7 @@
   .fsrc .pkx { padding: 12px 14px; border-radius: 10px; background: var(--hover); }
   .fsrc .pkx .lab { font-size: 13px; font-weight: 500; display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
   .fsrc .pkx .lab span { color: var(--text2); font-weight: 400; font-size: 12px; }
+  .pvstr .fsrc { margin-top: 8px; } .pvstr .fsrc .pkx { padding: 10px 12px; }
   .fsrc .pkx .pvname { margin-top: 6px; width: 100%; box-sizing: border-box; }
   .flow .ico { fill: var(--text); }
   :root { --f-solar: #ff9800; --f-import: #488fc2; --f-export: #8353d1; --f-bin: #f06292; --f-bout: #4db6ac; --f-home: #5ec9b6; --f-car: var(--primary); }
@@ -881,16 +882,14 @@
       <h2 style="margin-top:22px">Solar, the grid, the home battery, the house and the car</h2>
       <div class="note" style="margin:0">The card uses the sensors under Home power and Statistics below. Pick others here to change what the card shows only; the car is always first off the house.</div>
       <div class="fsrc">
-        <div class="pkx"><div class="lab">Solar<span id="s-read-flow_pv_power"></span></div><span class="picker" data-key="flow_pv_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Statistics › Solar power"></span></div>
-        <div class="pkx"><div class="lab">Solar string 1<span id="s-read-flow_pv1_power"></span></div><span class="picker" data-key="flow_pv1_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="None"></span><input type="text" class="pvname" data-k="0" maxlength="16" placeholder="Its name, e.g. East" aria-label="Solar string 1's name"></div>
-        <div class="pkx"><div class="lab">Solar string 2<span id="s-read-flow_pv2_power"></span></div><span class="picker" data-key="flow_pv2_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="None"></span><input type="text" class="pvname" data-k="1" maxlength="16" placeholder="Its name, e.g. West" aria-label="Solar string 2's name"></div>
+        <div class="pkx"><div class="lab">Solar<span id="s-read-flow_pv_power"></span></div><span class="picker" data-key="flow_pv_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Statistics › Solar power (or its strings added together)"></span></div>
         <div class="pkx"><div class="lab">Grid<span id="s-read-flow_grid_power"></span></div><span class="picker" data-key="flow_grid_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Home power › Grid power"></span></div>
         <div class="pkx"><div class="lab">Home battery<span id="s-read-flow_battery_power"></span></div><span class="picker" data-key="flow_battery_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Home power › Home battery power"></span></div>
         <div class="pkx"><div class="lab">House<span id="s-read-flow_home_power"></span></div><span class="picker" data-key="flow_home_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Statistics › House power"></span></div>
         <div class="pkx"><div class="lab">Car (the DC charger)<span id="s-read-flow_car_power"></span></div><span class="picker" data-key="flow_car_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Statistics › Charger power"></span></div>
         <div class="pkx"><div class="lab">Grid voltage (phase A)<span id="s-read-grid_voltage"></span></div><span class="picker" data-key="grid_voltage" data-domain="sensor" data-class="voltage" data-units="V" data-none="None (not shown)"></span></div>
       </div>
-      <div class="note">Solar strings: each string's (MPPT's) power, with its name, beside the solar circle, e.g. "East 2.1 kW" and "West 1.3 kW". Grid voltage: shown on the grid circle (the Sigenergy inverter's phase A voltage to start with). Grid: positive while importing. Home battery: negative while discharging. House: its whole use, your devices off it included. Car: either sign (it's drawn charging or discharging from the charger's state).</div>
+      <div class="note">Solar strings (Statistics): each one's name and power beside the solar circle. Grid voltage: shown on the grid circle (the Sigenergy inverter's phase A voltage to start with). Grid: positive while importing. Home battery: negative while discharging. House: its whole use, your devices off it included. Car: either sign (it's drawn charging or discharging from the charger's state).</div>
     </div>
     <div class="section-title">Advanced</div>
     <div class="setbar">
@@ -1461,6 +1460,16 @@ function flowParts(f) {
   // (one doing nothing, under 50 W, is faded like its lines)
   const still = (v) => v == null || Math.abs(v) < 0.05;
   let nodes = node('solar', '--f-solar', 'Solar', true, [[kwShort(f.pv_kw), null, true]], null, ents.pv, undefined, still(f.pv_kw));
+  // Your solar's strings (when picked): each one's name and power to the left of the solar circle
+  const strings = (f.pv_strings || []).slice(0, 4);
+  if (strings.length) {
+    const [sx, sy] = nodesAt.solar, esc3 = (t) => String(t).replace(/[&<>"]/g, (ch) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[ch]);
+    const gap = strings.length > 2 ? 15 : 18;
+    strings.forEach((st, k) => {
+      const y = sy - (strings.length - 1) * gap / 2 + k * gap + 4;
+      nodes += tap(ents['pv' + (st.n || k + 1)], `<g class="pvs${still(st.kw) ? ' idle' : ''}"><text x="${sx - 48}" y="${y}" style="text-anchor:end"><tspan class="sm">${esc3(st.name)}</tspan> <tspan style="fill:var(--f-solar)">${kwShort(st.kw)}</tspan></text></g>`);
+    });
+  }
   // One reading with the way it's going: ← sent to the grid, → taken from it
   // (and its phase A voltage above the icon, when there's a reading)
   nodes += node('grid', '--f-export', 'Grid', false, [
@@ -2312,16 +2321,17 @@ function drawFlowDevices() {
       <div class="fstat">${status}</div></div>`;
   }).join('');
   $('s-flow-sub').checked = !sim.data || sim.data.settings.flow_subtract !== false;
-  const pvNames = (sim.data && sim.data.settings.flow_pv_names) || ['String 1', 'String 2'];
-  document.querySelectorAll('#s-flow .pvname').forEach((inp) => { if (document.activeElement !== inp) inp.value = pvNames[+inp.dataset.k] || ''; });
+  const pvNames = (sim.data && sim.data.settings.flow_pv_names) || [];
+  document.querySelectorAll('.pvstr .pvname').forEach((inp) => { if (document.activeElement !== inp) inp.value = pvNames[+inp.dataset.k] || ''; });
   $('s-flow-add').disabled = list.length >= 6;
   $('s-flow-max').textContent = list.length >= 6 ? 'Up to 6 devices' : '';
 }
 // (the solar strings' names, beside the solar circle)
-document.querySelectorAll('#s-flow .pvname').forEach((inp) => inp.addEventListener('change', () => {
-  const names = [...document.querySelectorAll('#s-flow .pvname')].map((x, k) => x.value.trim() || `String ${k + 1}`);
+document.addEventListener('change', (ev) => {
+  if (!ev.target.matches || !ev.target.matches('.pvstr .pvname')) return;
+  const names = [...document.querySelectorAll('.pvstr .pvname')].map((x, k) => x.value.trim() || `String ${k + 1}`);
   saveSensors({flow_pv_names: names}, 'Solar strings\' names saved');
-}));
+});
 $('s-flow-sub').addEventListener('change', (ev) => saveSensors({flow_subtract: ev.target.checked},
   ev.target.checked ? 'The house shows what\'s left after its devices' : 'The house shows its whole use'));
 $('s-flow-add').addEventListener('click', () => {
@@ -2474,7 +2484,7 @@ const PICKERS = [
   ['Statistics', 'charged_energy', 'Total charged energy', "The charger's lifetime kWh into the car.", 'sensor'],
   ['Statistics', 'discharged_energy', 'Total discharged energy', "The charger's lifetime kWh out of the car.", 'sensor'],
   ['Statistics', 'charger_power', 'Charger power', 'Either sign. W or kW.', 'sensor'],
-  ['Statistics', 'pv_power', 'Solar power', 'For the losses. W or kW.', 'sensor'],
+  ['Statistics', 'pv_power', 'Solar power', 'For the losses. W or kW. With solar strings picked below, they\'re used instead, added together.', 'sensor'],
   ['Statistics', 'home_power', 'House power', "The house's use, for the power flow diagram. Optional: worked out from the others without it.", 'sensor'],
   ['Statistics', 'inverter_power', 'Inverter AC power', "The inverter's AC side, for the losses. W or kW.", 'sensor'],
   ['Mode and limits', 'charge_signal', 'Charge signal', 'On = charge the car now if there\'s room, e.g. Predbat charging. Optional.', 'binary_sensor,input_boolean,switch'],
@@ -2483,8 +2493,14 @@ const PICKERS = [
   const cards = [...new Set(PICKERS.map((p) => p[0]))];
   $('s-pickers').innerHTML = cards.map((card) => `<div class="card pkcard"><h2>${esc(card)}</h2>${PICKERS.filter((p) => p[0] === card).map(([, key, label, note, domains]) => `<div class="pk" data-pk="${key}">
     <div class="row"><div class="grow">${esc(label)}${note ? `<div class="note" style="margin:0">${esc(note)}</div>` : ''}</div><span class="muted" id="s-read-${key}" style="text-align:right"></span></div>
-    <div class="row" style="margin-top:6px"><span class="picker" data-key="${key}" data-domain="${domains}"></span></div></div>`).join('')}</div>`).join('');
+    <div class="row" style="margin-top:6px"><span class="picker" data-key="${key}" data-domain="${domains}"></span></div></div>`).join('')}${card === 'Statistics' ? PV_STRINGS_HTML() : ''}</div>`).join('');
 })();
+// Solar strings (up to 4, e.g. each MPPT): added together for the solar power, and each shown
+// with its name beside the power flow's solar circle
+function PV_STRINGS_HTML() {
+  return `<div class="pk pvstr"><div class="grow">Solar strings<div class="note" style="margin:0">Each string's power (W or kW) and a name. Picked: they're added together for the solar power (the inverter's own total can drop out while its strings still report), and each is shown beside the power flow's solar circle. Up to 4.</div></div>
+    <div class="fsrc">${[1, 2, 3, 4].map((k) => `<div class="pkx"><div class="lab">String ${k}<span id="s-read-flow_pv${k}_power"></span></div><span class="picker" data-key="flow_pv${k}_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="None"></span><input type="text" class="pvname" data-k="${k - 1}" maxlength="16" placeholder="Its name, e.g. ${['East', 'West', 'Garage', 'Shed'][k - 1]}" aria-label="Solar string ${k}'s name"></div>`).join('')}</div></div>`;
+}
 // The pickers the add-on filled in itself (Sigenergy's entities, its helpers, the Octopus
 // rates) are hidden unless "Show the ones set up automatically" is on, or they have a problem
 let showAuto = false;
@@ -2497,7 +2513,7 @@ $('s-show-auto').addEventListener('change', (ev) => {
 });
 function drawSensors() {
   const ents = (sim.data || {}).entities || {}, auto = (sim.data || {}).automatic || {};
-  for (const key of ['flow_pv_power', 'flow_pv1_power', 'flow_pv2_power', 'flow_grid_power', 'flow_battery_power', 'flow_home_power', 'flow_car_power', 'grid_voltage']) {
+  for (const key of ['flow_pv_power', 'flow_pv1_power', 'flow_pv2_power', 'flow_pv3_power', 'flow_pv4_power', 'flow_grid_power', 'flow_battery_power', 'flow_home_power', 'flow_car_power', 'grid_voltage']) {
     const ent = ents[key], el = $('s-read-' + key);
     if (el) el.innerHTML = !ent ? '' : ent.state == null ? '<span class="chip warn">no reading</span>' : esc(ent.state) + (ent.unit ? ' ' + esc(ent.unit) : '');
   }
@@ -3067,7 +3083,7 @@ function drawRowSums() {
 
 // What each row says while folded
 const pkSum = (d) => {
-  const reads = [...d.querySelectorAll('.pk')].map((b) => b.querySelector('[id^="s-read-"]'));
+  const reads = [...d.querySelectorAll('.pk:not(.pvstr)')].map((b) => b.querySelector('[id^="s-read-"]'));
   const bad = reads.filter((r) => r && r.querySelector('.chip.warn')).length;
   const unset = reads.filter((r) => r && r.textContent.trim() === 'Not set').length;
   return (bad ? `<span class="chip warn">${bad} with a problem</span>` : '<span class="chip ok">Working</span>')

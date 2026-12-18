@@ -56,10 +56,13 @@ def test_flow_devices_are_checked():
 
 
 def test_solar_strings_beside_the_solar_circle(tmp_path):
-    """0.67.0: two solar strings, each with its name, on the power flow."""
+    """0.67.0: solar strings, each with its name, on the power flow (0.68.0: up to 4; 0.67.0's
+    two names still accepted)."""
     from src.ha_link import validate_settings
-    s = validate_settings({"flow_pv1_power": "sensor.pv_string_1", "flow_pv2_power": "sensor.pv_string_2", "flow_pv_names": ["East ", ""]})
-    assert s["flow_pv_names"] == ["East", "String 2"]
+    s = validate_settings({"flow_pv1_power": "sensor.pv_string_1", "flow_pv4_power": "sensor.pv_string_4", "flow_pv_names": ["East ", ""]})
+    assert s["flow_pv_names"] == ["East", "String 2", "String 3", "String 4"] and s["flow_pv4_power"] == "sensor.pv_string_4"
+    assert validate_settings({"flow_pv_names": ["a", "b", "c", "d"]})["flow_pv_names"] == ["a", "b", "c", "d"]
     import pytest
-    with pytest.raises(ValueError):
-        validate_settings({"flow_pv_names": ["Only one"]})
+    for bad in ([], ["a"] * 5, "East"):
+        with pytest.raises(ValueError):
+            validate_settings({"flow_pv_names": bad})

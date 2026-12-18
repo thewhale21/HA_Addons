@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.68.0 — Up to 4 solar strings, added together
+
+- **Feature:** up to 4 solar strings, now under Settings › Statistics › Solar
+  strings. With any picked, the solar power is the strings added together, for
+  the statistics and the power flow (the inverter's own total can drop out while
+  its strings still report); the total is used only when none report.
+- **Fix:** the strings didn't show: the Overview's diagram didn't draw them, and
+  the dashboard card's sensor didn't pass them on.
+
 ## 0.67.0 — Solar strings
 
 - **Feature:** two solar strings on the power flow (the Overview and the

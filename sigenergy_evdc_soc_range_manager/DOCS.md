@@ -356,13 +356,20 @@ its SoC and whether it's charging or discharging into the house.
 
 ### Solar strings
 
-Two solar strings (MPPTs) can be shown beside the solar circle, each with
-its name and power, e.g. **East 2.1 kW** and **West 1.3 kW** (the circle
-still shows the total). **Settings › Power flow card › Solar string 1 /
-Solar string 2**: each string's power sensor (W or kW, e.g. the Sigenergy
-integration's PV string powers) and its name (up to 16 letters; empty: String
-1 and String 2). Click one to open its sensor. One string set shows just that
-one; neither: nothing beside the circle.
+Up to four solar strings (MPPTs), set under **Settings › Statistics › Solar
+strings**: each string's power sensor (W or kW, e.g. the Sigenergy
+integration's PV string powers) and its name (up to 16 letters; empty: String 1
+to String 4).
+
+- **Added together for the solar power.** With any string picked, the solar
+  power is the strings that report added together, used for the statistics
+  (the losses) and the power flow's solar circle. The inverter's own total can
+  drop to nothing while its strings still report. Only when none of them report
+  does it go back to **Statistics › Solar power**. A solar sensor picked under
+  the power flow card's own sensors still wins for the card.
+- **Beside the solar circle.** Each string's name and power is shown to the
+  left of the solar circle, on the Overview and the dashboard card (e.g.
+  **East 2.1 kW**). Click one to open its sensor.
 
 ### Grid voltage
 
