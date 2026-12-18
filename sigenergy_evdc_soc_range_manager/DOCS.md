@@ -291,7 +291,7 @@ you add to it gets its two sensors, and one you take away goes unavailable.
 | `sensor.sigen_dc_charger_battery_rate_car` | The car's share of it (kW) |
 | `sensor.sigen_dc_charger_battery_rate_house` | The home battery's share of it (kW) |
 | `sensor.sigen_dc_charger_presses_today` | Button presses today |
-| `sensor.sigen_dc_charger_solar_power` | The solar power (kW): your solar strings added together when picked (Settings › Statistics › Solar strings), else Statistics › Solar power. Each string's kW by name (`strings`) and `source` (`strings` or `inverter`) as attributes. Kept in the long-term statistics, so it works in history graphs, statistics cards and a Riemann sum (integral) helper for kWh |
+| `sensor.sigen_dc_charger_solar_power` | The solar power (kW): your Statistics › Solar power sensors added together (the ones that report). Each one's kW by name (`strings`) and how many report (`reporting`) as attributes. Kept in the long-term statistics, so it works in history graphs, statistics cards and a Riemann sum (integral) helper for kWh |
 | `sensor.sigen_dc_charger_power_flow` | The house's use (kW), with each reading, the kW along each line and the entity behind each reading (`entities`) as attributes, for the power flow card (below) |
 
 The combined battery SoC adds the kWh in the virtual battery to the kWh in
@@ -355,25 +355,25 @@ one. For each:
 The car on the DC charger is always first in that column, in blue, with
 its SoC and whether it's charging or discharging into the house.
 
-### Solar strings
+### Solar power
 
-Up to four solar strings (MPPTs), set under **Settings › Statistics › Solar
-strings**: each string's power sensor (W or kW, e.g. the Sigenergy
-integration's PV string powers) and its name (up to 16 letters; empty: String 1
-to String 4).
+**Settings › Statistics › Solar power** is one list used for everything: the
+statistics (the losses), the power flow's solar circle and
+`sensor.sigen_dc_charger_solar_power`.
 
-- **Added together for the solar power.** With any string picked, the solar
-  power is the strings that report added together, used for the statistics
-  (the losses) and the power flow's solar circle. The inverter's own total can
-  drop to nothing while its strings still report. Only when none of them report
-  does it go back to **Statistics › Solar power**, whose row then says what
-  it's using (e.g. "Using your 2 solar strings added together: 3.4 kW"). It's
-  posted as
-  `sensor.sigen_dc_charger_solar_power` for use elsewhere in Home Assistant. A solar sensor picked under
-  the power flow card's own sensors still wins for the card.
-- **Beside the solar circle.** Each string's name and power is shown to the
-  left of the solar circle, on the Overview and the dashboard card (e.g.
-  **East 2.1 kW**). Click one to open its sensor.
+- **One sensor** for the whole array (to start with, the Sigenergy plant's PV
+  power), W or kW.
+- **+ Add a solar sensor** for more, up to 4, e.g. each string (MPPT) when the
+  inverter's own total drops out while its strings still report. Each one gets
+  a name (up to 16 letters), and **×** removes it. They're added together:
+  the ones that report, the total shown at the top right.
+- **Show each one on the power flow** (with 2 or more): each one's name and
+  power to the left of the solar circle, on the Overview and the dashboard card,
+  e.g. **East 2.1 kW** (click one to open its sensor). Off: just the total.
+
+Upgrading from 0.67.0-0.69.x: if you'd picked solar strings, they become the
+list (in the same order, with their names), replacing the total they were
+added up instead of.
 
 ### Grid voltage
 
@@ -383,10 +383,11 @@ The grid circle shows the grid's phase A voltage above its icon (e.g.
 Grid voltage (phase A)** picks another sensor, or **None** to leave it off.
 Without a reading it isn't shown.
 
-The same card can point the drawing at other sensors for **solar**, the
-**grid**, the **home battery**, the **house** (its whole use, your devices
-included) and the **car** than the ones the add-on decides from (Home
-power, Statistics); only the drawing changes.
+The same card can point the drawing at other sensors for the **grid**, the
+**home battery**, the **house** (its whole use, your devices included) and
+the **car** than the ones the add-on decides from (Home power, Statistics);
+only the drawing changes. Solar always comes from **Statistics › Solar
+power** (above).
 
 The add-on installs it itself each time it starts: it copies the card into
 Home Assistant's `www` folder (so it has access to the config folder) and

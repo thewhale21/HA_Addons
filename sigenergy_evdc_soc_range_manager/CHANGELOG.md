@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.70.0 — One solar list
+
+- **Change:** Settings › Statistics › Solar power is now one list for
+  everything (the statistics, the power flow and the solar power sensor): one
+  sensor for the whole array, or **+ Add a solar sensor** for each string, up to
+  4, added together. Each one has a name and a × to remove it. The separate
+  Solar strings section and the power flow card's own solar sensor are gone;
+  strings picked in 0.67.0-0.69.x become the list by themselves.
+- **Feature:** "Show each one on the power flow" (2 or more): each one's name
+  and power beside the solar circle, or off for just the total.
+- **Change:** `sensor.sigen_dc_charger_solar_power`'s `source` attribute is now
+  `reporting` (how many of your solar sensors have a reading).
+
 ## 0.69.1 — Solar power shows the strings' total
 
 - **Improvement:** Settings › Statistics › Solar power says when your solar

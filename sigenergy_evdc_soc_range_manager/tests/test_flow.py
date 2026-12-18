@@ -55,14 +55,26 @@ def test_flow_devices_are_checked():
         validate_settings({"flow_devices": [{}] * 7}, s)
 
 
-def test_solar_strings_beside_the_solar_circle(tmp_path):
-    """0.67.0: solar strings, each with its name, on the power flow (0.68.0: up to 4; 0.67.0's
-    two names still accepted)."""
-    from src.ha_link import validate_settings
-    s = validate_settings({"flow_pv1_power": "sensor.pv_string_1", "flow_pv4_power": "sensor.pv_string_4", "flow_pv_names": ["East ", ""]})
-    assert s["flow_pv_names"] == ["East", "String 2", "String 3", "String 4"] and s["flow_pv4_power"] == "sensor.pv_string_4"
-    assert validate_settings({"flow_pv_names": ["a", "b", "c", "d"]})["flow_pv_names"] == ["a", "b", "c", "d"]
+def test_solar_settings_and_the_move_from_strings(tmp_path):
+    """0.70.0: the solar list's names and "show each one"; 0.67.0-0.69.x's strings (kept apart
+    from Statistics › Solar power) become the list when it loads, the total they replaced dropped."""
+    import json
     import pytest
-    for bad in ([], ["a"] * 5, "East"):
+    from src.ha_link import HaLink, migrate_solar, validate_settings
+    s = validate_settings({"pv_power": "sensor.a", "flow_pv4_power": "sensor.d", "flow_pv_names": ["East ", ""], "flow_pv_show": False})
+    assert s["flow_pv_names"] == ["East", "String 2", "String 3", "String 4"] and s["flow_pv4_power"] == "sensor.d" and s["flow_pv_show"] is False
+    for bad in ({"flow_pv_names": []}, {"flow_pv_names": ["a"] * 5}, {"flow_pv_show": "yes"}, {"flow_pv1_power": "sensor.x"}):
         with pytest.raises(ValueError):
-            validate_settings({"flow_pv_names": bad})
+            validate_settings(bad)
+    old = {"pv_power": "sensor.sigen_plant_pv_power", "flow_pv_power": "sensor.card_pv", "flow_pv1_power": "sensor.s1",
+           "flow_pv2_power": "sensor.s2", "flow_pv_names": ["East", "West", "String 3", "String 4"]}
+    new = migrate_solar(old)
+    assert (new["pv_power"], new["flow_pv2_power"], new["flow_pv3_power"], new["flow_pv4_power"]) == ("sensor.s1", "sensor.s2", "", "")
+    assert new["flow_pv_names"] == ["East", "West"] and "flow_pv1_power" not in new and "flow_pv_power" not in new
+    assert migrate_solar({"pv_power": "sensor.p", "flow_pv_power": "sensor.c"}) == {"pv_power": "sensor.p"}  # no strings: kept
+    saved = {"pv_power": "sensor.s1", "flow_pv2_power": "sensor.s2", "flow_pv_show": True}
+    assert migrate_solar(saved) == saved  # (already the list)
+    (tmp_path / "sensors.json").write_text(json.dumps(old))
+    link = HaLink(str(tmp_path), None, token="")
+    assert link.settings["pv_power"] == "sensor.s1" and link.settings["flow_pv2_power"] == "sensor.s2"
+    assert link.settings["flow_pv_names"][:2] == ["East", "West"] and link.settings["flow_pv_show"] is True

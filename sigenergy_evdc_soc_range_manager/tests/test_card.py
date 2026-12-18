@@ -70,16 +70,16 @@ def test_power_flow_sensor_is_posted_at_most_every_second():
 
 
 def test_solar_power_sensor():
-    """0.69.0: the solar strings added together, posted for use elsewhere in Home Assistant."""
+    """0.69.0: the solar power, your solar's sensors added together, posted for use elsewhere in
+    Home Assistant (each one's kW by name, whether or not shown on the card)."""
     entity = SENSORS["solar_power"][0]
-    state = SharedState(readings={"pv_kw": 3.4012},
-                        flow={"pv_strings": [{"name": "East", "kw": 2.1, "n": 1}, {"name": "West", "kw": 1.3012, "n": 2},
-                                             {"name": "String 3", "kw": None, "n": 3}]})
+    state = SharedState(readings={"pv_kw": 3.4012, "pv_strings": [{"name": "East", "kw": 2.1, "n": 1}, {"name": "West", "kw": 1.3012, "n": 2},
+                                                                  {"name": "String 3", "kw": None, "n": 3}]}, flow={"pv_strings": []})
     pub = SensorPublisher()
     value, attrs = {e: (v, a) for e, v, a in pub.due(state, 0)}[entity]
     assert entity == "sensor.sigen_dc_charger_solar_power" and value == "3.4"
-    assert attrs["strings"] == {"East": 2.1, "West": 1.3, "String 3": None} and attrs["source"] == "strings"
+    assert attrs["strings"] == {"East": 2.1, "West": 1.3, "String 3": None} and attrs["reporting"] == 2
     assert attrs["unit_of_measurement"] == "kW" and attrs["state_class"] == "measurement"
-    state.readings, state.flow = {"pv_kw": 0.5}, {}
+    state.readings = {"pv_kw": None, "pv_strings": []}
     value, attrs = {e: (v, a) for e, v, a in pub.due(state, 10)}[entity]
-    assert value == "0.5" and attrs["source"] == "inverter" and attrs["strings"] == {}
+    assert value == "unknown" and attrs["strings"] == {} and attrs["reporting"] == 0

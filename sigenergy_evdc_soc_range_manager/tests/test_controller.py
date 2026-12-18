@@ -1153,42 +1153,30 @@ def _run_inputs(m, states, ent, settings):
     return m.inputs
 
 
-def test_power_flow_solar_strings(tmp_path):
-    """0.67.0: each solar string's power and name, for beside the solar circle."""
+def test_solar_one_or_more_added_together(tmp_path):
+    """0.70.0: Statistics › Solar power is a list of up to 4 sensors (the whole array, or each
+    string), the ones that report added together for the card and the statistics; with 2 or
+    more each is shown by name beside the solar circle unless flow_pv_show is off."""
     m = Manager(str(tmp_path), press=Presses().press)
     st = _states(running="Available", grid="0", battery="0")
     st.update({"sensor.s1": {"state": "2100", "attributes": {"unit_of_measurement": "W"}},
-               "sensor.s2": {"state": "1.3", "attributes": {"unit_of_measurement": "kW"}}})
-    m.observe(st, _entities(flow_pv1_power="sensor.s1", flow_pv2_power="sensor.s2", flow_pv_names=["East", "West"]), _settings(), 1000.0)
-    f = m.power_flow()
-    assert f["pv_strings"] == [{"name": "East", "kw": 2.1, "n": 1}, {"name": "West", "kw": 1.3, "n": 2}]
-    assert f["entities"]["pv1"] == "sensor.s1" and f["entities"]["pv2"] == "sensor.s2"
-    m.observe(st, _entities(flow_pv1_power="sensor.s1"), _settings(), 1005.0)
-    assert m.power_flow()["pv_strings"] == [{"name": "String 1", "kw": 2.1, "n": 1}]
-
-
-def test_solar_strings_added_together(tmp_path):
-    """0.68.0: up to 4 strings; picked, they're added together for the solar power (the card and
-    the statistics), the inverter's own total only when none report."""
-    m = Manager(str(tmp_path), press=Presses().press)
-    st = _states(running="Available", grid="0", battery="0")
-    st.update({"sensor.s1": {"state": "2100", "attributes": {"unit_of_measurement": "W"}},
-               "sensor.s3": {"state": "1.3", "attributes": {"unit_of_measurement": "kW"}},
-               "sensor.s4": {"state": "unavailable", "attributes": {}},
-               "sensor.pv": {"state": "0", "attributes": {"unit_of_measurement": "W"}}})
-    ent = _entities(pv_power="sensor.pv", flow_pv1_power="sensor.s1", flow_pv3_power="sensor.s3", flow_pv4_power="sensor.s4",
-                    flow_pv_names=["East", "West"])
+               "sensor.s2": {"state": "1.3", "attributes": {"unit_of_measurement": "kW"}},
+               "sensor.s3": {"state": "unavailable", "attributes": {}}})
+    ent = _entities(pv_power="sensor.s1", flow_pv2_power="sensor.s2", flow_pv3_power="sensor.s3",
+                    flow_pv_names=["East", "West", "", "String 4"])
     m.observe(st, ent, _settings(), 1000.0)
     f = m.power_flow()
-    assert f["pv_kw"] == 3.4  # the inverter's total says 0
-    assert [(s["name"], s["n"]) for s in f["pv_strings"]] == [("East", 1), ("String 3", 3), ("String 4", 4)]
-    assert f["entities"]["pv3"] == "sensor.s3"
-    assert m.stats_sample(st, ent, 1000.0).pv_kw == 3.4
-    for e in ("sensor.s1", "sensor.s3"):
+    assert f["pv_kw"] == 3.4 and m.stats_sample(st, ent, 1000.0).pv_kw == 3.4  # (the unavailable one left out)
+    assert f["pv_strings"] == [{"name": "East", "kw": 2.1, "n": 1}, {"name": "West", "kw": 1.3, "n": 2}, {"name": "String 3", "kw": None, "n": 3}]
+    assert f["entities"]["pv2"] == "sensor.s2" and "pv" not in f["entities"]  # (several: each one opens its own)
+    assert m.readings["pv_strings"] == f["pv_strings"]
+    m.observe(st, {**ent, "flow_pv_show": False}, _settings(), 1005.0)
+    assert m.power_flow()["pv_strings"] == [] and m.power_flow()["pv_kw"] == 3.4  # just the total
+    one = _entities(pv_power="sensor.s2")
+    m.observe(st, one, _settings(), 1010.0)
+    f = m.power_flow()
+    assert f["pv_kw"] == 1.3 and f["pv_strings"] == [] and f["entities"]["pv"] == "sensor.s2"  # the whole array: one
+    for e in ("sensor.s1", "sensor.s2"):
         st[e] = {"state": "unavailable", "attributes": {}}
-    m.observe(st, ent, _settings(), 1005.0)
-    assert m.power_flow()["pv_kw"] == 0.0 and m.stats_sample(st, ent, 1005.0).pv_kw == 0.0  # none report: the total
-    st["sensor.s1"] = {"state": "500", "attributes": {"unit_of_measurement": "W"}}
-    plain = _entities(pv_power="sensor.pv")
-    m.observe(st, plain, _settings(), 1010.0)
-    assert m.power_flow()["pv_kw"] == 0.0 and m.stats_sample(st, plain, 1010.0).pv_kw == 0.0  # no strings picked
+    m.observe(st, ent, _settings(), 1015.0)
+    assert m.power_flow()["pv_kw"] is None and m.stats_sample(st, ent, 1015.0).pv_kw is None  # none report

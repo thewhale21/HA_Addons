@@ -64,7 +64,10 @@ ENTITY_KEYS = {
     "charger_power": ("sensor",),
     "charged_energy": ("sensor",),
     "discharged_energy": ("sensor",),
-    "pv_power": ("sensor",),
+    "pv_power": ("sensor",),  # solar 1 (SOLAR_KEYS: up to 4, added together)
+    "flow_pv2_power": ("sensor",),
+    "flow_pv3_power": ("sensor",),
+    "flow_pv4_power": ("sensor",),
     "inverter_power": ("sensor",),
     "home_power": ("sensor",),
     # For the costs (e.g. the Octopus Energy integration's current rate sensors)
@@ -72,16 +75,10 @@ ENTITY_KEYS = {
     "export_rate": ("sensor", "input_number", "number"),
     # The power flow card only: other sensors for solar, the grid, the home battery, the
     # house and the car (empty: the ones above, which it decides from)
-    "flow_pv_power": ("sensor",),
     "flow_grid_power": ("sensor",),
     "flow_battery_power": ("sensor",),
     "flow_home_power": ("sensor",),
     "flow_car_power": ("sensor",),
-    # ...and your solar's two strings (MPPTs), each shown beside the solar circle
-    "flow_pv1_power": ("sensor",),
-    "flow_pv2_power": ("sensor",),
-    "flow_pv3_power": ("sensor",),
-    "flow_pv4_power": ("sensor",),
     "grid_voltage": ("sensor",),  # shown on the grid circle (phase A)
 }
 # The power flow card's own devices off the house (a car charger, a heat pump...): each a
@@ -147,14 +144,36 @@ DEFAULT_ENTITIES = {
 }
 
 
-PV_STRINGS = 4  # solar strings: up to 4, added together for the solar power when picked
+# Your solar: up to 4 power sensors (the whole array, or each string), added together for the
+# solar power (the statistics, the power flow, sensor.sigen_dc_charger_solar_power); with 2 or
+# more, each can be shown by name beside the power flow's solar circle
+SOLAR_KEYS = ("pv_power", "flow_pv2_power", "flow_pv3_power", "flow_pv4_power")
+PV_STRINGS = len(SOLAR_KEYS)
+
+
+def migrate_solar(raw: dict) -> dict:
+    """0.67.0-0.69.x kept the strings apart (flow_pv1..4_power) from Statistics › Solar power
+    and the card's own solar sensor: with any string picked, they become the solar list (the
+    total they replaced dropped), names and all."""
+    raw = dict(raw)
+    old = [k for k in range(1, 5) if raw.get(f"flow_pv{k}_power")]
+    if "flow_pv_show" not in raw and old:
+        names = list(raw.get("flow_pv_names") or [])
+        names += [""] * (4 - len(names))
+        for key, k in zip(SOLAR_KEYS, old + [None] * 4):
+            raw[key] = raw.get(f"flow_pv{k}_power", "") if k else ""
+        raw["flow_pv_names"] = [names[k - 1] for k in old]
+    for k in ("flow_pv1_power", "flow_pv_power"):
+        raw.pop(k, None)
+    return raw
 
 
 def default_settings() -> dict:
     return {**{key: DEFAULT_ENTITIES.get(key, "") for key in ENTITY_KEYS},
             "flow_devices": [dict(d) for d in DEFAULT_FLOW_DEVICES],
             "flow_subtract": True,  # the house shows what's left after its devices (False: its whole use)
-            "flow_pv_names": [f"String {k}" for k in range(1, PV_STRINGS + 1)]}  # the strings' names beside the solar circle
+            "flow_pv_names": [f"String {k}" for k in range(1, PV_STRINGS + 1)],  # each one's name beside the solar circle
+            "flow_pv_show": True}  # 2 or more: each shown beside the solar circle
 
 
 def validate_settings(raw: dict, current: Optional[dict] = None) -> dict:
@@ -183,6 +202,10 @@ def validate_settings(raw: dict, current: Optional[dict] = None) -> dict:
             raise ValueError(f"flow_pv_names must be 1 to {PV_STRINGS} names")
         names = names + [""] * (PV_STRINGS - len(names))
         out["flow_pv_names"] = [n.strip()[:16] or f"String {k}" for k, n in enumerate(names, 1)]
+    if "flow_pv_show" in raw:
+        if not isinstance(raw["flow_pv_show"], bool):
+            raise ValueError("flow_pv_show must be true or false")
+        out["flow_pv_show"] = raw["flow_pv_show"]
     unknown = [k for k in raw if k not in out]
     if unknown:
         raise ValueError("Unknown setting: " + ", ".join(unknown))
@@ -219,7 +242,8 @@ class HaLink:
             try:
                 with open(path, encoding="utf-8") as f:
                     self.settings = validate_settings(
-                        {k: v for k, v in json.load(f).items() if k in ENTITY_KEYS or k in ("flow_devices", "flow_subtract", "flow_pv_names")},
+                        {k: v for k, v in migrate_solar(json.load(f)).items()
+                         if k in ENTITY_KEYS or k in ("flow_devices", "flow_subtract", "flow_pv_names", "flow_pv_show")},
                         default_settings())
                 self.configured = True
                 return
