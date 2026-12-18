@@ -25,7 +25,7 @@ import math
 import re
 from typing import Optional
 
-SCENE_V = 5  # 5: allotments ("allot" areas) and garages ("garage" buildings);
+SCENE_V = 6  # 6: street names ("n"), no parked cars where another street crosses or joins; 5: allotments ("allot" areas) and garages ("garage" buildings);
 #  4: whole gardens (fences: the plots shared out, as on a satellite photo); 2: gardens (plots), landmarks (lm), street furniture (poi); 3: gardens not overlapping, cars at the kerb
 HALF = 150.0  # metres each way from your home (Settings › Address › Map size): a 300 m square by default
 EARTH_R = 6371008.8
@@ -655,6 +655,19 @@ CAR_EVERY = 9.0  # a place for a parked car this often on each side of a street.
 CAR_CHANCE = 0.22  # ...with one in about this many
 
 
+def _near_other_street(x: float, y: float, own: dict, roads: list) -> bool:
+    """Whether a point's on (or by) a street other than its own: where a street crosses or joins
+    without sharing a point (so it isn't found as a junction), a car there would be in its middle."""
+    for r in roads:
+        if r is own or r["k"] == "path":
+            continue
+        reach = r["w"] / 2 + (0 if r["k"] == "service" else r.get("pv", PAVE)) + 2.5
+        for (ax, ay), (bx, by) in zip(r["p"], r["p"][1:]):
+            if _seg_dist(x, y, ax, ay, bx, by)[0] < reach:
+                return True
+    return False
+
+
 def _cars(roads: list, buildings: list, half: float) -> list:
     """Cars parked along the kerbs of streets (not near a junction): [[x, y, angle°, colour 0-9]]."""
     seen: dict = {}
@@ -686,6 +699,8 @@ def _cars(roads: list, buildings: list, half: float) -> list:
                     if _hash01(px, py, 9) > CAR_CHANCE or abs(px) > half - 4 or abs(py) > half - 4:
                         continue
                     if any(math.hypot(px - jx, py - jy) < 14 for jx, jy in junctions):
+                        continue
+                    if _near_other_street(px, py, r, roads):
                         continue
                     out.append([round(px, 1), round(py, 1), ang, int(_hash01(px, py, 10) * 10) % 10])
                 t += CAR_EVERY
@@ -1114,9 +1129,13 @@ def build_scene(osm: dict, lat0: float, lon0: float, home_pt: Optional[tuple] = 
                 if lanes and kind != "path":
                     w = max(w, lanes * 3.2)
                 line = [project(g["lat"], g["lon"], lat0, lon0) for g in el.get("geometry") or []]
+                name = str(tags.get("name") or "").strip()[:40] if kind not in ("path", "service") else ""
                 for run in clip_line(line, half):
-                    roads.append({"k": "path" if kind == "path" else ("major" if w >= 9.5 else "minor" if kind != "service" else "service"),
-                                  "w": round(w, 1), "p": _r(run)})
+                    road = {"k": "path" if kind == "path" else ("major" if w >= 9.5 else "minor" if kind != "service" else "service"),
+                            "w": round(w, 1), "p": _r(run)}
+                    if name:
+                        road["n"] = name  # (its name, drawn along it: Settings › How it looks › Street names)
+                    roads.append(road)
             continue
         rw = tags.get("railway")
         if rw in RAIL_TYPES and t == "way" and tags.get("tunnel") != "yes":

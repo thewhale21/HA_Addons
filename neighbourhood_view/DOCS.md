@@ -124,6 +124,42 @@ far it goes each way round the zone's middle (100 m by default, 30 to
   to OpenStreetMap's servers), kept, and made again every 30 days, when
   the zone moves or you change its size.
 
+## What's happening at your house
+
+Settings › Your house › **Now, beside the map** (each optional):
+
+- **Your power, flowing:** solar, the home battery (positive while
+  charging) and its charge, the grid (positive while importing) and the
+  car charger, in a small diagram in the map's bottom left corner, the
+  dots running the way the power goes. It's updated as the sensors change
+  without drawing the map again.
+- **Tap your house** (on the Overview or the card) for a bubble with all of
+  it: solar, battery, grid, your car, the heat pump, bins, the front door,
+  a delivery, your lights and who's home. Tapping your house never goes to
+  the screensaver's dashboard.
+- **Where your car is:** its tracker; your car's only on the drive while it
+  says it's home.
+- **Deliveries:** a van pulls up at your kerb while a delivery's on its
+  way today (on, a number above 0, or words like "out for delivery").
+- **Doorbell:** when it rings (a binary sensor on, or an event entity), a
+  chip says someone's at the door for a minute and a half.
+- **Your rooms' lights** (up to 8): at night as many of your windows are
+  lit as these are on, in quarters. With none set, your house is lit while
+  someone's home, as before.
+- **Rain coming:** with a weather entity, its hourly forecast is read every
+  15 minutes: rain in the next 3 hours (rainy, or 60% likely) shows a chip,
+  e.g. "Rain in about 40 min", and the sky darkens in the last hour before.
+- **Where people have been:** someone out and about on one of the maps has
+  a dotted line behind them, where this screen has seen their tracker in the
+  last 2 hours.
+
+**Street names** (Settings › Your house, on by default): each named
+street's name lies along it on the road, reading left to right however
+the map's turned.
+
+**📷** on the buttons saves the map as it is on the screen as a picture
+(PNG), without what moves or people's photos.
+
 ## What's drawn
 
 From OpenStreetMap: buildings, roads and paths, railways and tram lines,
@@ -366,6 +402,7 @@ Options:
 | `layers` | `false`: draw the map as one picture, as before 0.22.0 (it's drawn in layers, so what moves doesn't make the browser draw the whole map again each frame) |
 | `effects` | `lite`: one layer of rain or snow, no drifting cloud, no splashes or puddle ripples, fewer falling leaves, fewer decorated trees and people walking (brickwork and windows are the same: they're drawn once); `full`: all of it. Left out: lite on slower devices (4 cores or fewer, or 2 GB or less), full on the rest |
 | `pan` | `false`: no dragging or pinching (the buttons still zoom and turn it) |
+| (📷) | The camera button saves the map as a picture |
 | `tap_navigate` | Where tapping the map goes, instead of Settings › Screensaver, e.g. `/wall-display-2/home` (`''`: nowhere) |
 
 Any signed-in Home Assistant user can see the card, kiosk and other

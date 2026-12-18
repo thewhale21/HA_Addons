@@ -131,7 +131,8 @@ def test_whats_happening_now():
     settings = {"weather_entity": "weather.home", "person_1": "person.matt", "person_3": "person.jo_bloggs", "person_2": ""}
     assert entities(settings) == {"weather": "weather.home", "people": ["person.matt", "person.jo_bloggs"], "sun": "sun.sun",
                                   "energy": {"solar": "", "car": "", "heat": ""},
-                                  "house": {"bins": "", "door": "", "garage": "", "lights": ""}}
+                                  "house": {"bins": "", "door": "", "garage": "", "lights": "", "delivery": "", "doorbell": "", "car_tracker": ""},
+                                  "power": {"solar": "", "battery": "", "grid": "", "car": "", "soc": ""}, "rooms": []}
     states = {
         "sun.sun": {"state": "below_horizon"},
         "weather.home": {"state": "rainy", "attributes": {"temperature": 9.4, "temperature_unit": "°C"}},
@@ -188,7 +189,7 @@ def test_your_house_bins_door_garage_lights():
     assert not bin_day({"state": "3"}, evening) and not bin_day(None, morning)
     s = {"door_entity": "binary_sensor.front", "garage_entity": "cover.garage", "garden_lights_entity": "light.garden"}
     live = compute(s, {"binary_sensor.front": {"state": "on"}, "cover.garage": {"state": "closed"}, "light.garden": {"state": "on"}})
-    assert live["house"] == {"bins": None, "bin_today": False, "bin_kinds": [], "door": True, "garage": False, "lights": True}
+    assert live["house"] == {"bins": None, "bin_today": False, "bin_kinds": [], "door": True, "garage": False, "lights": True, "delivery": False}
 
 
 def test_bins_from_a_calendar_or_sensor():
@@ -210,9 +211,9 @@ def test_bins_from_a_calendar_or_sensor():
 def test_your_houses_look():
     from src.app_settings import AppSettings
     s = AppSettings()
-    assert s.data["look"] == {"door": "", "plate": True, "houses": "brick", "walls": "", "roof": ""}
+    assert s.data["look"] == {"door": "", "plate": True, "houses": "brick", "walls": "", "roof": "", "street_names": True}
     s.update({"look": {"door": "Red", "plate": False, "houses": "Stone", "walls": "red_brick", "roof": "slate"}})
-    assert s.data["look"] == {"door": "red", "plate": False, "houses": "stone", "walls": "red_brick", "roof": "slate"}
+    assert s.data["look"] == {"door": "red", "plate": False, "houses": "stone", "walls": "red_brick", "roof": "slate", "street_names": True}
     with pytest.raises(ValueError):
         s.update({"look": {"walls": "gingerbread"}})
     with pytest.raises(ValueError):
@@ -239,3 +240,29 @@ def test_the_sun_in_steps():
         changes += now != seen
         seen = now
     assert changes < 75  # (by the degree, and every 5°: over 170)
+
+
+def test_now_beside_the_map():
+    """0.28.0: power, the doorbell, a delivery, your car's whereabouts, your rooms' lights, rain coming."""
+    import datetime as dt
+    from src.live import compute, rain_soon
+    s = {"solar_power": "sensor.pv", "battery_power": "sensor.batt", "grid_power": "sensor.grid", "battery_soc": "sensor.soc",
+         "doorbell_entity": "event.doorbell", "delivery_entity": "sensor.parcels", "car_entity": "binary_sensor.charging",
+         "car_tracker_entity": "device_tracker.car", "light_1": "light.lounge", "light_2": "light.kitchen", "light_3": "switch.hall"}
+    now = 1_800_000_000.0
+    rang = dt.datetime.fromtimestamp(now - 30, dt.timezone.utc).isoformat()
+    states = {"sensor.pv": {"state": "3200", "attributes": {"unit_of_measurement": "W"}}, "sensor.batt": {"state": "-1.24"},
+              "sensor.grid": {"state": "0.04"}, "sensor.soc": {"state": "57.4"}, "event.doorbell": {"state": rang},
+              "sensor.parcels": {"state": "1"}, "binary_sensor.charging": {"state": "off"}, "device_tracker.car": {"state": "not_home"},
+              "light.lounge": {"state": "on"}, "light.kitchen": {"state": "off"}, "switch.hall": {"state": "off"}}
+    live = compute(s, states, now=now)
+    assert live["now"]["power"] == {"solar": 3.2, "battery": -1.2, "grid": 0.0, "soc": 57} and live["now"]["doorbell"]
+    assert live["house"]["delivery"] and live["house"]["lit"] == 0.25 and live["energy"]["car"] is False  # (the car's out)
+    assert not compute(s, states, now=now + 200)["now"]["doorbell"]
+    states["device_tracker.car"] = {"state": "home"}
+    assert compute(s, states, now=now)["energy"]["car"] is True
+    t = lambda m: dt.datetime.fromtimestamp(now + m * 60, dt.timezone.utc).isoformat()  # noqa: E731
+    fc = [{"datetime": t(0), "condition": "cloudy", "precipitation_probability": 20},
+          {"datetime": t(60), "condition": "cloudy", "precipitation_probability": 70}]
+    assert rain_soon(fc, now) == {"in_min": 60, "prob": 70}
+    assert rain_soon(fc[:1], now) is None and rain_soon([], now) is None

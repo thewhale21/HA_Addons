@@ -47,7 +47,7 @@ DEFAULTS = {"log_level": "info", "postcode": "", "house_number": "",
             # whether it has its number on a plate by the door; and the houses round here (one of
             # HOUSE_STYLES: mostly brick, render or stone, or a mix)
             # and your own house: its walls (one of HOME_WALLS, "" highlighted in blue) and roof
-            "look": {"door": "", "plate": True, "houses": "brick", "walls": "", "roof": ""}}
+            "look": {"door": "", "plate": True, "houses": "brick", "walls": "", "roof": "", "street_names": True}}
 HOUSE_STYLES = ("brick", "render", "stone", "mixed")
 HOME_WALLS = ("", "red_brick", "brown_brick", "buff_brick", "white_render", "cream_render", "stone", "grey_stone")
 HOME_ROOFS = ("", "slate", "grey_tile", "red_tile", "brown_tile", "orange_tile")
@@ -221,7 +221,8 @@ class AppSettings:
                 raise ValueError("Your house's walls must be one of: " + ", ".join(w for w in HOME_WALLS if w))
             if roof not in HOME_ROOFS:
                 raise ValueError("Your house's roof must be one of: " + ", ".join(r for r in HOME_ROOFS if r))
-            out["look"] = {"door": door, "plate": bool(lk.get("plate", True)), "houses": houses, "walls": walls, "roof": roof}
+            out["look"] = {"door": door, "plate": bool(lk.get("plate", True)), "houses": houses, "walls": walls, "roof": roof,
+                           "street_names": bool(lk.get("street_names", True))}
         if "picked" in body:
             p = body["picked"]
             if p is not None:

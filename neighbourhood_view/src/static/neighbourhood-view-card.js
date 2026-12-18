@@ -85,6 +85,10 @@
       n: (nx, ny) => [nx * ca - ny * sa, nx * sa + ny * ca],
       // which way shadows fall on the ground, per metre of height (the sun's behind, to the left)
       s: [(ca - 0.55 * sa) * 0.75, (-sa - 0.55 * ca) * 0.75],
+      // the ground (z 0) to the screen, as an SVG transform: a road drawn in it with its width in
+      // metres comes out as wide as it is across, seen at the angle (narrower running across the
+      // screen than up it), so what's at its kerbs (parked cars, lamps, gardens) is at its kerbs
+      m: `matrix(${ca.toFixed(5)} ${(-sa * SE).toFixed(5)} ${(-sa).toFixed(5)} ${(-ca * SE).toFixed(5)} 0 0)`,
     };
   }
 
@@ -389,10 +393,13 @@
     return walls(V, ring, z0, z1, cols) + poly(ring.map(([x, y]) => V.p(x, y, z1)), topCol, ` stroke="${mix(topCol, '#000000', 0.12)}" stroke-width=".2"`);
   }
 
+  // (your windows at night: as many lit as your rooms' lights are on, when they're set; else lit while someone's home)
+  const homeLitShare = () => ((CTX.home || {}).lit != null ? CTX.home.lit : CTX.homeLit ? 0.85 : 0);
+
   function house(V, b, isHome) {
     const id = b.id || 0, h = b.h || 5.8;
     // (at night: your house lit if someone's home, dark if not; about a third of the others lit)
-    CTX.lit = isHome ? (CTX.homeLit ? 0.85 : 0) : (rnd(id, 40) < 0.55 ? 0.45 : 0);
+    CTX.lit = isHome ? homeLitShare() : (rnd(id, 40) < 0.55 ? 0.45 : 0);
     CTX.seed = id % 997;
     const storeys = Math.max(1, Math.round(h / 2.9)), sh = h / storeys;
     const own = isHome ? homeLook() : null, plain = isHome && !own;  // (plain: your house highlighted)
@@ -552,7 +559,7 @@
 
   function block(V, b, isHome) {
     const id = b.id || 0, h = b.h || 8, k = b.k;
-    CTX.lit = isHome ? (CTX.homeLit ? 0.85 : 0) : k === 'industrial' ? 0.1 : k === 'flats' ? 0.5 : 0.3;
+    CTX.lit = isHome ? homeLitShare() : k === 'industrial' ? 0.1 : k === 'flats' ? 0.5 : 0.3;
     CTX.seed = id % 997;
     const lm = isHome ? null : b.lm;
     const own = isHome ? homeLook() : null;
@@ -780,6 +787,10 @@
     return box(V, x, y, a, 4.2, 1.8, 0.25, 1.0, [col, mix(col, '#000000', 0.3)], mix(col, '#ffffff', 0.12))
       + box(V, x - Math.cos(a) * 0.2, y - Math.sin(a) * 0.2, a, 2.2, 1.6, 1.0, 1.55, ['#7d9fc4', '#4d6b8c'], mix(col, '#ffffff', 0.2));
   }
+
+  // A line on the ground in metres, for drawing inside a <g transform="V.m"> (ground())
+  const gline = (p) => 'M' + p.map(([x, y]) => f(x) + ' ' + f(y)).join('L');
+  const ground = (V, s) => `<g transform="${V.m}">${s}</g>`;
 
   function line(V, p, z = 0) {
     return 'M' + p.map(([x, y]) => { const q = V.p(x, y, z); return f(q[0]) + ' ' + f(q[1]); }).join('L');
@@ -1464,6 +1475,22 @@
   }
 
   // Moving things: a car or a bus along a path, people walking, ducks paddling, a train
+  /* A vehicle's sprite as it looks on a street at the angle seen (it's drawn flat and turned to the
+   * way it's going): shorter and narrower where the street runs across the screen, as the street
+   * is, so it stays in its lane. From the street's stretches, by length. */
+  function onStreet(V, p, sprite) {
+    let kl = 0, kw = 0, tot = 0;
+    for (let i = 0; i < p.length - 1; i++) {
+      const dx = p[i + 1][0] - p[i][0], dy = p[i + 1][1] - p[i][1], l = Math.hypot(dx, dy);
+      if (!l) continue;
+      const a = V.p(0, 0, 0), u = V.p(dx / l, dy / l, 0), v = V.p(-dy / l, dx / l, 0);
+      const ux = u[0] - a[0], uy = u[1] - a[1], ul = Math.hypot(ux, uy) || 1, vx = v[0] - a[0], vy = v[1] - a[1];
+      kl += ul * l; kw += Math.abs(ux * vy - uy * vx) / ul * l; tot += l;
+    }
+    return tot ? `<g transform="scale(${(kl / tot).toFixed(3)} ${(kw / tot).toFixed(3)})">${sprite}</g>` : sprite;
+  }
+  // (a vehicle's lane: on the left, clear of the cars parked at the kerb, not over the middle)
+  const laneOf = (r, wid = 1.35) => Math.max(wid / 2 - 0.1, Math.min(r.w / 4, r.w / 2 - 1.9 - wid / 2));
   function mover(path, dur, begin, sprite, opts2 = '') {
     return `<g>${sprite}<animateMotion path="${path}" dur="${dur.toFixed(1)}s" begin="${begin.toFixed(1)}s" repeatCount="indefinite"${opts2}/></g>`;
   }
@@ -1712,21 +1739,43 @@
         }
       }
     }
-    for (const w of scene.water || []) P(`<path d="${line(V, w.p)}" fill="none" stroke="${C.water}" stroke-width="${f(w.w)}" stroke-linecap="round" stroke-linejoin="round"/>`
-      + `<path d="${line(V, w.p)}" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="${f(Math.max(0.3, w.w * 0.12))}" stroke-dasharray="1.5 5" stroke-linecap="round"><animate attributeName="stroke-dashoffset" from="0" to="-13" dur="4s" repeatCount="indefinite"/></path>`, 'still');
+    for (const w of scene.water || []) P(ground(V, `<path d="${gline(w.p)}" fill="none" stroke="${C.water}" stroke-width="${f(w.w)}" stroke-linecap="round" stroke-linejoin="round"/>`
+      + `<path d="${gline(w.p)}" fill="none" stroke="#ffffff" stroke-opacity=".45" stroke-width="${f(Math.max(0.3, w.w * 0.12))}" stroke-dasharray="1.5 5" stroke-linecap="round"><animate attributeName="stroke-dashoffset" from="0" to="-13" dur="4s" repeatCount="indefinite"/></path>`), 'still');
     const roads = scene.roads || [];
     const paths = roads.filter((r) => r.k === 'path'), cars = roads.filter((r) => r.k !== 'path');
-    for (const r of paths) P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.pathEdge}" stroke-width="${f(r.w + 0.8)}" stroke-linecap="round" stroke-linejoin="round"/>`);
-    for (const r of paths) P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.path}" stroke-width="${f(r.w)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    for (const r of paths) P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.pathEdge}" stroke-width="${f(r.w + 0.8)}" stroke-linecap="round" stroke-linejoin="round"/>`));
+    for (const r of paths) P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.path}" stroke-width="${f(r.w)}" stroke-linecap="round" stroke-linejoin="round"/>`));
     // streets: a pavement each side (with its kerb), the road, its markings
     const streets = cars.filter((r) => r.k !== 'service');
-    for (const r of streets) P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.kerb}" stroke-width="${f(r.w + pv(r) * 2 + 0.6)}" stroke-linecap="round" stroke-linejoin="round"/>`);
-    for (const r of streets) P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.pave}" stroke-width="${f(r.w + pv(r) * 2)}" stroke-linecap="round" stroke-linejoin="round"/>`);
+    for (const r of streets) P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.kerb}" stroke-width="${f(r.w + pv(r) * 2 + 0.6)}" stroke-linecap="round" stroke-linejoin="round"/>`));
+    for (const r of streets) P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.pave}" stroke-width="${f(r.w + pv(r) * 2)}" stroke-linecap="round" stroke-linejoin="round"/>`));
     // (a grass verge between the pavement and the kerb on residential streets)
-    for (const r of streets.filter((r) => r.k === 'minor' && pv(r) >= 2.5)) P(`<path d="${line(V, r.p)}" fill="none" stroke="${snowy(C.verge, 0.85)}" stroke-width="${f(r.w + 2.4)}" stroke-linecap="round" stroke-linejoin="round"/>`);
-    for (const r of cars) P(`<path d="${line(V, r.p)}" fill="none" stroke="${mix(C.road, '#ffffff', 0.35)}" stroke-width="${f(r.w + 0.5)}" stroke-linecap="round" stroke-linejoin="round"/>`);
-    for (const r of cars) P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.road}" stroke-width="${f(r.w)}" stroke-linecap="round" stroke-linejoin="round"/>`);
-    for (const r of streets) P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.roadLine}" stroke-width="${r.k === 'major' ? '.45' : '.3'}" stroke-dasharray="${r.k === 'major' ? '4 3' : '2.5 4'}" opacity=".85"/>`);
+    for (const r of streets.filter((r) => r.k === 'minor' && pv(r) >= 2.5)) P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${snowy(C.verge, 0.85)}" stroke-width="${f(r.w + 2.4)}" stroke-linecap="round" stroke-linejoin="round"/>`));
+    for (const r of cars) P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${mix(C.road, '#ffffff', 0.35)}" stroke-width="${f(r.w + 0.5)}" stroke-linecap="round" stroke-linejoin="round"/>`));
+    for (const r of cars) P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.road}" stroke-width="${f(r.w)}" stroke-linecap="round" stroke-linejoin="round"/>`));
+    for (const r of streets) P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.roadLine}" stroke-width="${r.k === 'major' ? '.45' : '.3'}" stroke-dasharray="${r.k === 'major' ? '4 3' : '2.5 4'}" opacity=".85"/>`));
+    // their names along them, flat on the road (Settings › Your house › Street names): each once, on its
+    // longest straight stretch, reading left to right however it's turned
+    if (!opts.look || opts.look.street_names !== false) {
+      const named = new Set();
+      for (const r of streets.slice().sort((a, b) => plen(b.p) - plen(a.p))) {
+        if (!r.n || named.has(r.n)) continue;
+        let best = null;
+        for (let i = 0; i < r.p.length - 1; i++) {
+          const [ax, ay] = r.p[i], [bx, by] = r.p[i + 1], l = Math.hypot(bx - ax, by - ay), mx = (ax + bx) / 2, my = (ay + by) / 2;
+          const onIt = (Math.abs(mx) < H - 35 && Math.abs(my) < H - 35) || insideRing(mx, my, edge);  // (on() isn't made yet)
+          if (onIt && (!best || l > best[0])) best = [l, ax, ay, bx, by];
+        }
+        const fs = r.k === 'major' ? 2.4 : 1.9;
+        if (!best || best[0] < r.n.length * fs * 0.62 + 6) continue;
+        named.add(r.n);
+        let [, ax, ay, bx, by] = best;
+        const sa = V.p(ax, ay, 0), sb = V.p(bx, by, 0);
+        if (sb[0] < sa[0]) [ax, ay, bx, by] = [bx, by, ax, ay];  // (left to right on the screen)
+        const deg = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
+        P(ground(V, `<text transform="translate(${f((ax + bx) / 2)} ${f((ay + by) / 2)}) rotate(${deg.toFixed(1)}) scale(1 -1)" font-size="${fs}" font-family="sans-serif" font-weight="600" letter-spacing=".08" text-anchor="middle" dominant-baseline="central" fill="#eef2f6" fill-opacity=".8" pointer-events="none">${esc(r.n)}</text>`), 'still');
+      }
+    }
     // zebra crossings on each street just back from where streets meet (a shared point, one
     // street's end on another, or two crossing)
     const segs = [];
@@ -1862,9 +1911,9 @@
       P(pud.join(''));
     }
     for (const r of scene.rails || []) {
-      P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.rail}" stroke-width="${f(r.w)}" stroke-linecap="butt" stroke-linejoin="round"/>`);
-      P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.railTie}" stroke-width="${f(r.w * 0.55)}" stroke-dasharray=".6 1.4"/>`);
-      P(`<path d="${line(V, r.p)}" fill="none" stroke="${C.railLine}" stroke-width=".35"/>`);
+      P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.rail}" stroke-width="${f(r.w)}" stroke-linecap="butt" stroke-linejoin="round"/>`));
+      P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.railTie}" stroke-width="${f(r.w * 0.55)}" stroke-dasharray=".6 1.4"/>`));
+      P(ground(V, `<path d="${gline(r.p)}" fill="none" stroke="${C.railLine}" stroke-width=".35"/>`));
     }
     // (on the island: well inside it for sure, else by its torn edge; the edge is never more than
     // about 25 m in, and its corners are rounded 34 m)
@@ -1931,7 +1980,21 @@
     for (const b of scene.buildings || []) if (b.lm === 'school' && b.p.every(([x, y]) => on(x, y))) P(playground(V, b));
     // the cars parked at the kerbs, on the road, so the traffic drives past them: those on the far
     // side of their street drawn before it, those on the near side after (in front of it)
-    const parked = (scene.cars || []).filter((c) => on(c[0], c[1])).sort((a, b) => V.d(b[0], b[1]) - V.d(a[0], a[1]));
+    // (not where another street crosses or joins: a car there would be in the middle of it)
+    const segDist = (c, r) => {
+      let d = Infinity;
+      for (let i = 0; i < r.p.length - 1; i++) {
+        const [ax, ay] = r.p[i], [bx, by] = r.p[i + 1], vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1;
+        const tt = Math.max(0, Math.min(1, ((c[0] - ax) * vx + (c[1] - ay) * vy) / l2));
+        d = Math.min(d, Math.hypot(ax + vx * tt - c[0], ay + vy * tt - c[1]));
+      }
+      return d;
+    };
+    const clearOfJunctions = (c) => {
+      const ds = cars.map((r) => [segDist(c, r), r]).sort((p, q) => p[0] - q[0]);
+      return ds.slice(1).every(([d, r]) => d > r.w / 2 + (r.k === 'service' ? 0 : pv(r)) + 2.5);
+    };
+    const parked = (scene.cars || []).filter((c) => on(c[0], c[1]) && clearOfJunctions(c)).sort((a, b) => V.d(b[0], b[1]) - V.d(a[0], a[1]));
     const nearSide = (c) => {
       let best = [Infinity, 0];
       for (const r of cars) for (let i = 0; i < r.p.length - 1; i++) {
@@ -1953,37 +2016,37 @@
         const r = drives[Math.floor(rnd(i, H, 310) * drives.length)], back = rnd(i, H, 311) < 0.5;
         // (on the left, between the middle and the cars parked at the kerb)
         // (clear of the parked cars: a car's width and a bit in from them, but not over the middle)
-        const p = offsetLine(back ? r.p.slice().reverse() : r.p, Math.min(r.w / 4, Math.max(0.55, r.w / 2 - 2.95))), L = plen(p);
-        P(mover(spath(V, p), L / 9, -rnd(i, H, 312) * L / 9, carSprite(CARS[Math.floor(rnd(i, H, 313) * 10) % 10]), ' rotate="auto"'));
+        const p = offsetLine(back ? r.p.slice().reverse() : r.p, laneOf(r)), L = plen(p);
+        P(mover(spath(V, p), L / 9, -rnd(i, H, 312) * L / 9, onStreet(V, p, carSprite(CARS[Math.floor(rnd(i, H, 313) * 10) % 10])), ' rotate="auto"'));
       }
       if (drives.length && !CTX.night) {
-        const r = drives.slice().sort((a, b) => b.w - a.w || plen(b.p) - plen(a.p))[0], p = offsetLine(r.p, Math.min(r.w / 4, Math.max(0.8, r.w / 2 - 3.2))), L = plen(p);
-        P(mover(spath(V, p), L / 7 + 20, -rnd(H, 1, 314) * L / 7, carSprite('#c62828', 10, 2.1, '#cfe3ee'), ` rotate="auto" keyPoints="0;1;1" keyTimes="0;${(L / 7 / (L / 7 + 20)).toFixed(3)};1" calcMode="linear"`));
+        const r = drives.slice().sort((a, b) => b.w - a.w || plen(b.p) - plen(a.p))[0], p = offsetLine(r.p, laneOf(r, 2.1)), L = plen(p);
+        P(mover(spath(V, p), L / 7 + 20, -rnd(H, 1, 314) * L / 7, onStreet(V, p, carSprite('#c62828', 10, 2.1, '#cfe3ee')), ` rotate="auto" keyPoints="0;1;1" keyTimes="0;${(L / 7 / (L / 7 + 20)).toFixed(3)};1" calcMode="linear"`));
       }
       if (CTX.cold && drives.length) {
         // below 5°C: the gritter out on the biggest street (then round again a while later)
         const r = drives.slice().sort((a, b) => b.w - a.w || plen(b.p) - plen(a.p))[Math.min(1, drives.length - 1)], back = rnd(H, 3, 317) < 0.5;
-        const p = offsetLine(back ? r.p.slice().reverse() : r.p, Math.min(r.w / 4, Math.max(0.8, r.w / 2 - 3.2))), L = plen(p), run = L / 6;
-        P(mover(spath(V, p), run + 40, -rnd(H, 4, 318) * run, gritterSprite(), ` rotate="auto" keyPoints="0;1;1" keyTimes="0;${(run / (run + 40)).toFixed(3)};1" calcMode="linear"`));
+        const p = offsetLine(back ? r.p.slice().reverse() : r.p, laneOf(r, 2.3)), L = plen(p), run = L / 6;
+        P(mover(spath(V, p), run + 40, -rnd(H, 4, 318) * run, onStreet(V, p, gritterSprite()), ` rotate="auto" keyPoints="0;1;1" keyTimes="0;${(run / (run + 40)).toFixed(3)};1" calcMode="linear"`));
       }
       for (const r of scene.rails || []) {
         const L = plen(r.p);
         if (L < 80) continue;
         const run = L / 16, dur = run * 2 + 30, back = rnd(L, 1, 315) < 0.5, p = back ? r.p.slice().reverse() : r.p;
         for (let k = 0; k < 4; k++) {
-          P(mover(spath(V, p), dur, k * 13 / 16 - rnd(L, 2, 316) * dur, carSprite(k ? '#3f51b5' : '#283593', 12, 2.6, '#cfe3ee'),
+          P(mover(spath(V, p), dur, k * 13 / 16 - rnd(L, 2, 316) * dur, onStreet(V, p, carSprite(k ? '#3f51b5' : '#283593', 12, 2.6, '#cfe3ee')),
             ` rotate="auto" keyPoints="0;1;1" keyTimes="0;${(run / dur).toFixed(3)};1" calcMode="linear"`));
         }
       }
       // collection day (your bin sensor or calendar), 7am to 1pm: the bin lorry doing the rounds
       if (drives.length && (CTX.home || {}).bin_today && CTX.hour >= 7 && CTX.hour < 13) {
-        const r = drives.filter((d) => d.k === 'minor')[0] || drives[0], p = offsetLine(r.p, Math.min(r.w / 4, Math.max(0.8, r.w / 2 - 3.2))), L = plen(p);
-        P(mover(spath(V, p), L / 2.5 + 20, -rnd(H, 9, 500) * L / 2.5, carSprite('#2e7d32', 8.5, 2.4, '#e8f5e9'), ` rotate="auto" keyPoints="0;1;1" keyTimes="0;${(L / 2.5 / (L / 2.5 + 20)).toFixed(3)};1" calcMode="linear"`));
+        const r = drives.filter((d) => d.k === 'minor')[0] || drives[0], p = offsetLine(r.p, laneOf(r, 2.4)), L = plen(p);
+        P(mover(spath(V, p), L / 2.5 + 20, -rnd(H, 9, 500) * L / 2.5, onStreet(V, p, carSprite('#2e7d32', 8.5, 2.4, '#e8f5e9')), ` rotate="auto" keyPoints="0;1;1" keyTimes="0;${(L / 2.5 / (L / 2.5 + 20)).toFixed(3)};1" calcMode="linear"`));
       }
       // early morning (5 to 8): a milk float or a delivery van doing the rounds
       if (drives.length && CTX.hour >= 5 && CTX.hour < 8) {
-        const r = drives[Math.floor(rnd(H, 7, 497) * drives.length)], p = offsetLine(r.p, Math.min(r.w / 4, Math.max(0.55, r.w / 2 - 2.95))), L = plen(p);
-        const sprite = rnd(H, now.getDate(), 498) < 0.5 ? carSprite('#f5f5f5', 3.6, 1.5, '#7ec8a0') : carSprite('#eceff1', 5, 1.9, '#90a4ae');
+        const r = drives[Math.floor(rnd(H, 7, 497) * drives.length)], p = offsetLine(r.p, laneOf(r, 1.9)), L = plen(p);
+        const sprite = onStreet(V, p, rnd(H, now.getDate(), 498) < 0.5 ? carSprite('#f5f5f5', 3.6, 1.5, '#7ec8a0') : carSprite('#eceff1', 5, 1.9, '#90a4ae'));
         P(mover(spath(V, p), L / 4 + 15, -rnd(H, 8, 499) * L / 4, sprite, ` rotate="auto" keyPoints="0;1;1" keyTimes="0;${(L / 4 / (L / 4 + 15)).toFixed(3)};1" calcMode="linear"`));
       }
       const walks = streets.filter((r) => plen(r.p) >= 30), nPeople = Math.min(walks.length * 3, CTX.night ? 4 : CTX.wet ? 6 : (schoolRun ? 20 : 14) - (LITE ? 6 : 0));
@@ -2114,13 +2177,47 @@
     const cut1 = out.length;
     // the buildings and trees, back to front
     const things = [];
-    let pin = null;
+    let pin = null, homeBox = null;
+    // a delivery on its way: a van pulled up at your kerb (Settings › Your house › Deliveries)
+    if (opts.isHome && (CTX.home || {}).delivery && home.id != null) {
+      const hb = (scene.buildings || []).find((b) => b.id === home.id);
+      let best = null;
+      if (hb) {
+        // (the street in front of it: its garden's front, else the nearest)
+        const plot = (scene.plots || []).find((q) => q.id === home.id), [cx0, cy0] = centroid(hb.p);
+        const [hx, hy] = plot && plot.n ? [plot.c[0] - plot.n[0] * 10, plot.c[1] - plot.n[1] * 10] : [cx0, cy0];
+        for (const r of streets) for (let i = 0; i < r.p.length - 1; i++) {
+          const [ax, ay] = r.p[i], [bx, by] = r.p[i + 1], vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy || 1;
+          const tt = Math.max(0.1, Math.min(0.9, ((hx - ax) * vx + (hy - ay) * vy) / l2)), qx = ax + vx * tt, qy = ay + vy * tt, dd = Math.hypot(hx - qx, hy - qy);
+          if (!best || dd < best[0]) best = [dd, qx, qy, vx, vy, r, hx, hy];
+        }
+      }
+      if (best) {
+        const [, qx, qy, vx, vy, rd, hx, hy] = best, l = Math.hypot(vx, vy) || 1, ux = vx / l, uy = vy / l;
+        const side = (hx - qx) * -uy + (hy - qy) * ux > 0 ? 1 : -1, off = rd.w / 2 - 1.15;
+        const x = qx - uy * off * side, y = qy + ux * off * side, a = Math.atan2(uy, ux);
+        const van = box(V, x, y, a, 5.2, 2.0, 0.3, 2.3, ['#f4f4f2', '#c9cbc8'], '#ffffff')
+          + box(V, x + ux * 2.05, y + uy * 2.05, a, 1.1, 1.9, 0.3, 1.5, ['#d7dbe0', '#a9aeb5'], '#7d9fc4');
+        const mid = V.p(x, y, 2.6);
+        things.push([V.d(x, y), van + `<text x="${f(mid[0])}" y="${f(mid[1])}" font-size="1.6" text-anchor="middle" pointer-events="none">\u{1F4E6}</text>`]);
+      }
+    }
+    // where someone's been lately (their tracker, the last 2 hours): a dotted line on the ground
+    for (const tr of opts.trails || []) {
+      const pts = tr.pts.filter(([x, y]) => on(x, y));
+      if (pts.length >= 2) P(ground(V, `<path d="${gline(pts)}" fill="none" stroke="${tr.col}" stroke-width=".7" stroke-dasharray="1.2 1.6" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/>`), 'still');
+    }
     // (only what's on the chunk: a building the torn edge cuts through isn't drawn)
     for (const b of scene.buildings || []) {
       const [cx, cy] = centroid(b.p), isHome = !!opts.isHome && home.id != null && b.id === home.id;
       if (!isHome && !b.p.every(([x, y]) => on(x, y))) continue;
       const d = building(V, b, isHome);
-      if (isHome) pin = d.top;
+      if (isHome) {
+        pin = d.top;
+        // (where your house is on the screen: tapping it shows what's happening there)
+        const sp = b.p.flatMap(([x, y]) => [V.p(x, y, 0), V.p(x, y, (b.h || 6) + 3)]);
+        homeBox = [Math.min(...sp.map((q) => q[0])), Math.min(...sp.map((q) => q[1])), Math.max(...sp.map((q) => q[0])), Math.max(...sp.map((q) => q[1]))];
+      }
       const attrs = opts.pick && opts.isHome ? ` data-id="${b.id}" class="bld"` : '';
       things.push([V.d(cx, cy), `<g${attrs}>${d.svg}</g>`]);
     }
@@ -2243,7 +2340,21 @@
       out.slice(cut1, cut2).join(''), CTX.top.join('') + out.slice(cut2).join('')] : [out.join(''), '', '', ''];
     CTX.split = false; CTX.top = [];
     // (pin: where to centre on, and how far above that its label's middle is at zoom 1)
-    return {svg: layers.join(''), layers, box: [x0, y0, w, h], pin: [pin[0], pin[1], PIN_H * 0.06], ends, edgeEnds};
+    return {svg: layers.join(''), layers, box: [x0, y0, w, h], pin: [pin[0], pin[1], PIN_H * 0.06], ends, edgeEnds, homeBox};
+  }
+
+  /* Where each person's tracker has been in the last 2 hours (seen by this page, a point every
+   * 25 m or more), for the dotted line behind them on the map. */
+  const TRAILS = {};
+  function noteTrails(people) {
+    const now = Date.now();
+    for (const p of people) {
+      if (p.lat == null || p.lon == null || p.home) { if (p.home) delete TRAILS[p.entity_id]; continue; }
+      const t = (TRAILS[p.entity_id] = (TRAILS[p.entity_id] || []).filter((q) => now - q[2] < 2 * 3600000)), last = t[t.length - 1];
+      const moved = !last || Math.hypot((p.lat - last[0]) * 111320, (p.lon - last[1]) * 111320 * Math.cos(p.lat * Math.PI / 180)) >= 25;
+      if (moved) t.push([p.lat, p.lon, now]);
+      if (t.length > 120) t.shift();
+    }
   }
 
   // A point's place on a map (metres from its middle), from latitude and longitude
@@ -2370,7 +2481,10 @@
     const places = all.filter((pl, i) => keep[i]);
     const who = {...whoAll, places: whoAll.places.filter((x, i) => keep[i])};
     const split = !!opts.split && !opts.pick;
-    const homeI = island(scene, {...opts, split, isHome: true, atPin: who.home, onMap: who.homeMap});
+    const trailsFor = (sc) => (live.people || []).map((p) => ({col: personColour(p.entity_id || p.name), pts: (TRAILS[p.entity_id] || []).map(([la, lo]) => onScene(sc, la, lo))}))
+      .filter((t) => t.pts.length >= 2);
+    noteTrails(live.people || []);
+    const homeI = island(scene, {...opts, split, isHome: true, atPin: who.home, onMap: who.homeMap, trails: trailsFor(scene)});
     const [hx, hy, hw, hh] = homeI.box;
     const gap = hw * 0.025;
     // (each map's layers, in the page's layers: see islandDrawn)
@@ -2382,7 +2496,7 @@
     const PLACE_PINS = ['#7e57c2', '#00897b', '#f4511e', '#6d4c41', '#c2185b', '#3949ab'];
     const bySide = {left: [], right: [], up: [], down: []};
     places.forEach((pl, i) => {
-      const I = island(pl.scene, {split, look: opts.look ? {houses: opts.look.houses} : null, rot: opts.rot, zoom: opts.zoom, live, month: opts.month, date: opts.date, motion: opts.motion, occasions: opts.occasions, isHome: false, label: String(pl.name || 'PLACE').toUpperCase(),
+      const I = island(pl.scene, {split, trails: trailsFor(pl.scene), look: opts.look ? {houses: opts.look.houses, street_names: opts.look.street_names} : null, rot: opts.rot, zoom: opts.zoom, live, month: opts.month, date: opts.date, motion: opts.motion, occasions: opts.occasions, isHome: false, label: String(pl.name || 'PLACE').toUpperCase(),
         pinColour: PLACE_PINS[i % PLACE_PINS.length], atPin: who.places[i].at, onMap: who.places[i].map});
       I.key = String(pl.zone || pl.name || i);
       (bySide[pl.side] || bySide.left).push(I);
@@ -2447,7 +2561,7 @@
     const fw = live.night && occasion(opts.date ? new Date(opts.date) : new Date(), opts.occasions).fireworks ? fireworks(x0, y0, w, h) : '';
     const vb = `${f(x0)} ${f(y0)} ${f(w)} ${f(h)}`;
     const svgEl = (L, body, first) => `<svg xmlns="http://www.w3.org/2000/svg" class="nvlayer${first ? '' : ' up'}" viewBox="${vb}" data-box="${vb}"`
-      + (first ? ` data-pin="${f(pin[0])} ${f(pin[1])} ${f(pin[2])}" data-zoom="${opts.zoom || 1}" role="img" aria-label="The streets around your home"` : ' aria-hidden="true"')
+      + (first ? ` data-pin="${f(pin[0])} ${f(pin[1])} ${f(pin[2])}"${homeI.homeBox ? ` data-home="${homeI.homeBox.map(f).join(' ')}"` : ''} data-zoom="${opts.zoom || 1}" role="img" aria-label="The streets around your home"` : ' aria-hidden="true"')
       + ` preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;position:${first ? 'relative' : 'absolute'};left:0;top:0${L === 0 || L === 2 ? ';will-change:transform' : ''}">${body}</svg>`;
     if (!split) return {svg: svgEl(0, groups[0].join('') + bridges.join('') + birds + fw, true), away: who.away};
     return {svg: svgEl(0, groups[0].join(''), true) + svgEl(1, groups[1].join('')) + svgEl(2, groups[2].join('') + bridges.join('')) + svgEl(3, groups[3].join('') + birds + fw), away: who.away};
@@ -2500,6 +2614,108 @@
     if (back) back.hidden = !moved;
     el._nvR = r;
   }
+  // Whether a tap's on your house (its box on the screen, kept by draw() in data-home)
+  function homeHit(el, e) {
+    const svg = el.querySelector('svg.nvlayer');
+    if (!svg || !svg.dataset.home || el._nvPick) return false;
+    const [hx0, hy0, hx1, hy1] = svg.dataset.home.split(' ').map(Number), vb = svg.getAttribute('viewBox').split(' ').map(Number);
+    const r = svg.getBoundingClientRect(), k = vb[2] / r.width, x = vb[0] + (e.clientX - r.left) * k, y = vb[1] + (e.clientY - r.top) * k;
+    return x >= hx0 && x <= hx1 && y >= hy0 && y <= hy1;
+  }
+  function hideBubble(el) { const b = el.querySelector('.nvbubble'); if (b) b.hidden = true; }
+  // What's happening at your house: power, battery, bins, door, who's home
+  function bubbleHTML(live) {
+    const rows = [], now = live.now || {}, pw = now.power || {}, h = live.house || {}, en = live.energy || {};
+    const kw = (v) => (v == null ? '—' : `${Math.abs(v) < 0.05 ? '0' : Math.abs(v).toFixed(1)} kW`);
+    if (pw.solar != null) rows.push(['\u2600\uFE0F', 'Solar', kw(pw.solar)]);
+    if (pw.battery != null || pw.soc != null) rows.push(['\u{1F50B}', 'Battery', [pw.soc != null ? `${pw.soc}%` : '', pw.battery != null ? (Math.abs(pw.battery) < 0.05 ? 'idle' : `${pw.battery > 0 ? 'charging' : 'giving'} ${kw(pw.battery)}`) : ''].filter(Boolean).join(' · ')]);
+    if (pw.grid != null) rows.push(['\u26A1', 'Grid', Math.abs(pw.grid) < 0.05 ? 'nothing' : `${pw.grid > 0 ? 'importing' : 'exporting'} ${kw(pw.grid)}`]);
+    if (en.car || pw.car != null) rows.push(['\u{1F697}', 'Car', [en.car === false ? 'out' : 'on the drive', en.charging || (pw.car || 0) > 0.05 ? `charging${pw.car != null ? ' ' + kw(pw.car) : ''}` : ''].filter(Boolean).join(' · ')]);
+    if (en.heat != null) rows.push(['\u2668\uFE0F', 'Heat pump', en.heat ? 'running' : 'off']);
+    if (h.bins != null) rows.push(['\u{1F5D1}\uFE0F', 'Bins', h.bins ? (h.bin_today ? 'collection today' : 'out for tomorrow') : 'in']);
+    rows.push(['\u{1F6AA}', 'Front door', h.door ? 'open' : 'shut']);
+    if (h.delivery) rows.push(['\u{1F4E6}', 'Delivery', 'on its way today']);
+    if (h.lit != null) rows.push(['\u{1F4A1}', 'Lights', `${Math.round(h.lit * 100)}% on`]);
+    const home = (live.people || []).filter((p) => p.home).map((p) => p.name);
+    if ((live.people || []).length) rows.push(['\u{1F3E0}', 'Home', home.length ? home.join(', ') : 'nobody']);
+    return `<div class="t">Your house</div>` + rows.map(([i, n, v]) => `<div class="r"><span class="i">${i}</span><span class="n">${esc(n)}</span><span class="v">${esc(v)}</span></div>`).join('');
+  }
+  function showBubble(el, e) {
+    const b = el.querySelector('.nvbubble');
+    if (!b) return;
+    b.innerHTML = bubbleHTML(el._nvLive || {});
+    b.hidden = false;
+    const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    b.style.left = Math.max(8, Math.min(r.width - b.offsetWidth - 8, x - b.offsetWidth / 2)) + 'px';
+    b.style.top = Math.max(8, y - b.offsetHeight - 14 < 8 ? y + 14 : y - b.offsetHeight - 14) + 'px';
+    clearTimeout(el._nvBubbleT);
+    el._nvBubbleT = setTimeout(() => hideBubble(el), 12000);
+  }
+  /* Beside the map, updated in place as it changes (the map isn't drawn again for it): your power
+   * flowing (solar, battery, grid, car), someone at the door, and rain on its way. */
+  function setNow(el, live) {
+    const box = el.querySelector('.nvnow');
+    if (!box) return;
+    el._nvLive = live || {};
+    const now = (live && live.now) || {}, pw = now.power || {};
+    let html = '';
+    if (now.rain) html += `<div class="nvchip wx">\u{1F327}\uFE0F ${now.rain.in_min ? `Rain in about ${now.rain.in_min} min` : 'Rain about now'}${now.rain.prob != null ? ` <span class="st">${now.rain.prob}%</span>` : ''}</div>`;
+    if (now.doorbell) html += '<div class="nvchip wx ring">\u{1F514} Someone\'s at the door</div>';
+    if (Object.keys(pw).length) html += flowSVG(pw);
+    if (box._nvHTML !== html) { box._nvHTML = html; box.innerHTML = html; }
+    const sky = el.querySelector('.nvsky');
+    if (sky) sky.classList.toggle('soon', !!(now.rain && now.rain.in_min <= 60));
+    if (!el.querySelector('.nvbubble[hidden]') && el.querySelector('.nvbubble')) el.querySelector('.nvbubble').innerHTML = bubbleHTML(el._nvLive);
+  }
+  // A small power flow: the sun, the battery, the grid and the car round your house, the dots
+  // running the way the power goes
+  function flowSVG(pw) {
+    const node = (x, y, icon, v, label) => `<g><circle cx="${x}" cy="${y}" r="13" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.35)"/><text x="${x}" y="${y + 5}" font-size="14" text-anchor="middle">${icon}</text>`
+      + `<text x="${x}" y="${y + (y > 62 ? 26 : -17)}" font-size="9.5" text-anchor="middle" fill="#fff">${label}</text></g>`;
+    const kw = (v) => (v == null ? '—' : `${Math.abs(v) < 0.05 ? '0' : Math.abs(v).toFixed(1)} kW`);
+    // (a line between a node and the house; dir 1: into the house, -1: out of it, 0: nothing)
+    const link = (x, y, dir) => `<line x1="${x}" y1="${y}" x2="80" y2="62" stroke="rgba(255,255,255,.25)" stroke-width="2"/>`
+      + (dir ? `<line x1="${x}" y1="${y}" x2="80" y2="62" stroke="#ffd54f" stroke-width="2.4" stroke-dasharray="3 6" stroke-linecap="round" class="nvflow${dir < 0 ? ' out' : ''}"/>` : '');
+    const has = (k) => pw[k] !== undefined, on = (v) => v != null && Math.abs(v) >= 0.05;
+    let s = '';
+    if (has('solar')) s += link(28, 30, on(pw.solar) ? 1 : 0);
+    if (has('grid')) s += link(132, 30, on(pw.grid) ? (pw.grid > 0 ? 1 : -1) : 0);
+    if (has('battery') || has('soc')) s += link(28, 94, on(pw.battery) ? (pw.battery > 0 ? -1 : 1) : 0);
+    if (has('car')) s += link(132, 94, on(pw.car) ? -1 : 0);
+    s += '<circle cx="80" cy="62" r="15" fill="#2196f3" stroke="#fff" stroke-width="1.5"/><text x="80" y="67" font-size="15" text-anchor="middle">\u{1F3E0}</text>';
+    if (has('solar')) s += node(28, 30, '\u2600\uFE0F', pw.solar, kw(pw.solar));
+    if (has('grid')) s += node(132, 30, '\u26A1', pw.grid, kw(pw.grid));
+    if (has('battery') || has('soc')) s += node(28, 94, '\u{1F50B}', pw.battery, [pw.soc != null ? `${pw.soc}%` : '', has('battery') ? kw(pw.battery) : ''].filter(Boolean).join(' '));
+    if (has('car')) s += node(132, 94, '\u{1F697}', pw.car, kw(pw.car));
+    return `<svg class="nvflowbox" viewBox="0 0 160 124" aria-label="Your power now">${s}</svg>`;
+  }
+
+  /* The map as a picture (the toolbar's camera): what's on the screen now, sky and all but what
+   * moves and people's photos (another site's pictures can't go in a saved one), as a PNG. */
+  async function snapshot(el, name = 'neighbourhood') {
+    const layers = [...el.querySelectorAll('svg.nvlayer')];
+    if (!layers.length) return false;
+    const vb = layers[0].getAttribute('viewBox'), r = el.getBoundingClientRect(), k = Math.min(3, Math.max(2, 1600 / r.width));
+    const sky = el.querySelector('.nvsky'), cls = sky ? sky.className : '';
+    const bg = /night/.test(cls) ? '#0c1a3b' : /grey/.test(cls) ? '#b8c2ca' : /golden/.test(cls) ? '#f6b77e' : '#bfe3f7';
+    const body = layers.map((L) => L.innerHTML).join('').replace(/<animate(?:Transform|Motion)?\b[^>]*\/>|<animate(?:Transform|Motion)?\b[\s\S]*?<\/animate(?:Transform|Motion)?>/g, '').replace(/<image\b[^>]*\/?>(<\/image>)?/g, '');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${Math.round(r.width * k)}" height="${Math.round(r.height * k)}"><rect x="-99999" y="-99999" width="199999" height="199999" fill="${bg}"/>${body}</svg>`;
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    await img.decode();
+    const cv = document.createElement('canvas');
+    cv.width = img.width; cv.height = img.height;
+    cv.getContext('2d').drawImage(img, 0, 0);
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+    if (!blob) return false;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${name}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return true;
+  }
+
   // Back to how it was: round your home, at the zoom chosen with + and −
   function recentre(el) {
     el._nvPan = null;
@@ -2729,6 +2945,18 @@
       background:rgba(18,22,30,.82);color:#fff;font-size:20px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.4);padding:0}
     .nvback:hover{background:rgba(40,46,58,.9)}
     .nvback[hidden]{display:none}
+    .nvnow{position:absolute;left:10px;bottom:72px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;pointer-events:none;font:13px/1.2 sans-serif}
+    .nvflowbox{width:150px;height:116px;border-radius:14px;background:rgba(18,22,30,.72);box-shadow:0 1px 4px rgba(0,0,0,.35)}
+    .nvflow{animation:nvflow 1s linear infinite}.nvflow.out{animation-direction:reverse}
+    @keyframes nvflow{from{stroke-dashoffset:9}to{stroke-dashoffset:0}}
+    .nvchip.ring{background:#e65100;animation:nvring 1.2s ease-in-out infinite}
+    @keyframes nvring{50%{transform:scale(1.06)}}
+    .nvsky.soon{filter:brightness(.82) saturate(.75)}
+    .nvbubble{position:absolute;z-index:5;min-width:190px;max-width:260px;padding:10px 12px;border-radius:12px;background:rgba(18,22,30,.92);color:#fff;
+      font:13px/1.35 sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+    .nvbubble[hidden]{display:none}
+    .nvbubble .t{font-weight:700;margin-bottom:4px}
+    .nvbubble .r{display:flex;gap:8px;align-items:baseline}.nvbubble .i{width:18px}.nvbubble .n{opacity:.7;flex:1}.nvbubble .v{font-weight:600;text-align:right}
     .nvsway{transform-box:fill-box;transform-origin:50% 100%;animation:nvsway 2.6s ease-in-out infinite alternate}
     @keyframes nvsway{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
     @media (prefers-reduced-motion: reduce){.nvfx,.nvfx *,.nvsky .cl,.nvsky .st,.nvsway{animation:none!important}}`;
@@ -2781,7 +3009,8 @@
         return b ? '\u{1F382} Happy birthday' + (b.filter(Boolean).length ? ', ' + esc(b.filter(Boolean).join(' & ')) : '') + '!' : '';
       })())
       + `<div class="nvcredit${live.night ? ' dark' : ''}">\u00a9 OpenStreetMap contributors</div>`
-      + '<button class="nvback" hidden title="Back to your home" aria-label="Back to your home">\u2316</button>';
+      + '<button class="nvback" hidden title="Back to your home" aria-label="Back to your home">\u2316</button>'
+      + '<div class="nvnow"></div><div class="nvbubble" hidden></div>';
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     // (turned, or another map: dragged from where it was no longer means anything)
     const turn = `${(opts || {}).rot || 0}|${scene.lat},${scene.lon}`;
@@ -2792,6 +3021,16 @@
       el.style.touchAction = opts.touch || 'none';
     }
     el.querySelector('.nvback').addEventListener('click', (e) => { e.stopPropagation(); recentre(el); });
+    el._nvLive = (opts || {}).live || {};
+    setNow(el, el._nvLive);
+    if (!el._nvTap) {
+      // tap your house: what's happening there, in a bubble by it
+      el._nvTap = (e) => {
+        if (Date.now() - (el._nvDragged || 0) < 400 || (e.target.closest && e.target.closest('button, .nvbubble'))) return;
+        if (homeHit(el, e)) { e.stopPropagation(); showBubble(el, e); } else hideBubble(el);
+      };
+      el.addEventListener('click', el._nvTap);
+    }
     fit(el);
     el._nvPick = !!(opts && opts.pick);
     if (!el._nvClick) {
@@ -2878,9 +3117,56 @@
       heat: en.heat ? active(states[en.heat]) : null};
     const ho = ents.house || {}, open = (e) => ['on', 'open', 'opening', 'unlocked', 'unlocking', 'true'].includes(String((states[e] || {}).state || '').toLowerCase());
     const bi = ho.bins ? bins(states[ho.bins]) : null;
-    out.house = {bins: bi ? bi.out : null, bin_today: !!(bi && bi.today), bin_kinds: bi ? bi.kinds : [], door: ho.door ? open(ho.door) : false, garage: ho.garage ? open(ho.garage) : null, lights: ho.lights ? open(ho.lights) : false};
+    out.house = {bins: bi ? bi.out : null, bin_today: !!(bi && bi.today), bin_kinds: bi ? bi.kinds : [], door: ho.door ? open(ho.door) : false, garage: ho.garage ? open(ho.garage) : null, lights: ho.lights ? open(ho.lights) : false,
+      delivery: ho.delivery ? delivering(states[ho.delivery]) : false};
+    if (ho.car_tracker && en.car) out.energy.car = ['home', 'on', 'true'].includes(String((states[ho.car_tracker] || {}).state || '').toLowerCase());
+    const rooms = ents.rooms || [];
+    if (rooms.length) out.house.lit = Math.round(rooms.filter((e) => open(e)).length / rooms.length * 4) / 4;
+    // (what's happening now: beside the map, updated without drawing it again: setNow())
+    const pw = ents.power || {}, power = {};
+    for (const k of ['solar', 'battery', 'grid', 'car']) if (pw[k]) power[k] = kwOf(states[pw[k]]);
+    if (pw.soc) { const v = Number((states[pw.soc] || {}).state); power.soc = Number.isFinite(v) && (states[pw.soc] || {}).state !== '' ? Math.round(v) : null; }
+    out.now = {power: Object.keys(power).length ? power : null, doorbell: ho.doorbell ? ringing(states[ho.doorbell], Date.now() / 1000) : false, rain: null};
     return out;
   }
+
+  // A power sensor in kW, to 0.1 (as src/live.py _kw)
+  function kwOf(st) {
+    if (!st || st.state == null || st.state === '') return null;
+    const v = Number(st.state);
+    if (!Number.isFinite(v)) return null;
+    const u = String((st.attributes || {}).unit_of_measurement || 'kW').trim().toLowerCase();
+    return Math.round((u === 'w' ? v / 1000 : u === 'mw' ? v * 1000 : v) * 10) / 10 + 0;
+  }
+  // The doorbell rang in the last 90 s (as src/live.py ringing)
+  function ringing(st, now) {
+    if (!st) return false;
+    const s2 = String(st.state || '');
+    if (s2 === 'on' || s2 === 'true') return true;
+    const t = Date.parse(s2) / 1000;
+    return Number.isFinite(t) && now - t >= 0 && now - t < 90;
+  }
+  // A delivery on its way today (as src/live.py delivering)
+  function delivering(st) {
+    if (!st) return false;
+    const s2 = String(st.state || '').trim().toLowerCase(), v = Number(s2);
+    if (s2 !== '' && Number.isFinite(v)) return v > 0;
+    return ['on', 'true', 'yes'].includes(s2) || ['out for delivery', 'arriving', 'on its way', 'today'].some((w) => s2.includes(w));
+  }
+  // Rain in the next few hours from an hourly forecast (as src/live.py rain_soon): {in_min, prob} or null
+  function rainSoon(fc, now, withinH = 3) {
+    for (const f of fc || []) {
+      const t = Date.parse(f.datetime) / 1000;
+      if (!Number.isFinite(t) || t + 3600 < now || t > now + withinH * 3600) continue;
+      const prob = f.precipitation_probability;
+      if (['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy', 'hail'].includes(String(f.condition || '')) || (prob != null && prob >= 60) || (f.precipitation || 0) >= 0.3) {
+        return {in_min: Math.max(0, Math.round((t - now) / 600) * 10), prob: prob ?? null};
+      }
+    }
+    return null;
+  }
+  // What draws the map again: everything that's happening but what's shown beside it (now)
+  const drawKey = (live) => JSON.stringify(live ? {...live, now: undefined} : {});
 
   // Whether it's bin day (the same as src/live.py bin_day()): today, or tomorrow from 6pm
   // A bin collection sensor's or calendar's say (the same as src/live.py bins()): {out (from 6pm
@@ -2961,7 +3247,7 @@
     return v > (['kw', 'kwh'].includes(String(a.unit_of_measurement || '').toLowerCase()) ? 0.02 : 20);
   }
 
-  window.NeighbourhoodView = {draw, render, fit, zoom: zoomStep, liveFrom, occasion, autoRange, steady, binDay, bins, moonPhase, sunSteps, zoomBy, recentre, getRot: () => getRot(), setRot: (r) => setRot(r), version: VERSION};
+  window.NeighbourhoodView = {draw, render, fit, zoom: zoomStep, liveFrom, occasion, autoRange, steady, binDay, bins, moonPhase, sunSteps, zoomBy, recentre, setNow, drawKey, snapshot, rainSoon, getRot: () => getRot(), setRot: (r) => setRot(r), version: VERSION};
 
   // ---------- the dashboard card ----------
   if (!window.customElements || customElements.get('neighbourhood-view-card')) return;
@@ -3028,8 +3314,10 @@
       if (!this._root) this._build();
       // (drawn again when the weather, someone's home/away or day/night changes)
       if (this._scene && this._ents) {
-        const live = steady(liveFrom(hass.states || {}, this._ents), this._live), key = JSON.stringify(live);
-        if (key !== this._liveKey) this._draw(live);
+        const live = this._liveNow(), key = drawKey(live);
+        // (what's shown beside the map, e.g. your power, changes without drawing it again)
+        if (key !== this._liveKey) this._draw(live); else setNow(this._root.querySelector('.map'), live);
+        this._forecast();
       }
       if (this._root) this._root.querySelector('.map').classList.toggle('tap', !!this._tap());
       // (the add-on's map file renamed or first written: read it again)
@@ -3061,17 +3349,18 @@
         .tools button:hover { background: rgba(255,255,255,.16); }
         .map.tap { cursor: pointer; }
       </style><ha-card><div class="map"></div><div class="msg">Reading the map…</div>
-        <div class="tools"><button data-z="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-z="1" title="Zoom in" aria-label="Zoom in">+</button><button data-r="-1" title="Turn left" aria-label="Turn left">⟲</button><button data-r="1" title="Turn right" aria-label="Turn right">⟳</button></div></ha-card>`;
+        <div class="tools"><button data-z="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-z="1" title="Zoom in" aria-label="Zoom in">+</button><button data-r="-1" title="Turn left" aria-label="Turn left">⟲</button><button data-r="1" title="Turn right" aria-label="Turn right">⟳</button><button data-snap="1" title="Save as a picture" aria-label="Save as a picture">\u{1F4F7}</button></div></ha-card>`;
       this._root.querySelector('.tools').addEventListener('click', (e) => {
         const btn = e.target && e.target.closest ? e.target.closest('button') : null;
         const d = (btn && btn.dataset) || {}, r = Number(d.r), z = Number(d.z);
         if (r) { setRot((getRot() + r + 8) % 8); this._draw(); } else if (z) zoomBy(this._root.querySelector('.map'), z);
+        else if (d.snap) snapshot(this._root.querySelector('.map'));
       });
       // tapping the map goes to the dashboard set (Settings › Screensaver, or the card's tap_navigate)
       this._root.querySelector('.map').addEventListener('click', (e) => {
         const to = this._tap(), map = this._root.querySelector('.map');
         // (not after dragging or pinching the map, or on its back-home button)
-        if (!to || Date.now() - (map._nvDragged || 0) < 400 || (e.target.closest && e.target.closest('.nvback'))) return;
+        if (!to || Date.now() - (map._nvDragged || 0) < 400 || (e.target.closest && e.target.closest('.nvback, .nvbubble')) || homeHit(map, e)) return;
         e.stopPropagation();
         navigate(to);
       }, true);
@@ -3176,14 +3465,33 @@
       }
     }
 
+    // What's happening, steadied against what was drawn, with the rain on its way
+    _liveNow() {
+      const live = steady(liveFrom(this._hass.states || {}, this._ents), this._live);
+      if (live && live.now) live.now.rain = this._fc ? rainSoon(this._fc, Date.now() / 1000) : null;
+      return live;
+    }
+
+    // The weather's hourly forecast, every 15 minutes, for the rain coming chip
+    async _forecast() {
+      const w = this._ents && this._ents.weather;
+      if (!w || !this._hass || !this._hass.callWS || Date.now() - (this._fcAt || 0) < 900000) return;
+      this._fcAt = Date.now();
+      try {
+        const res = await this._hass.callWS({type: 'call_service', domain: 'weather', service: 'get_forecasts', service_data: {type: 'hourly'},
+          target: {entity_id: w}, return_response: true});
+        this._fc = (((res || {}).response || {})[w] || {}).forecast || null;
+      } catch (e) { this._fc = null; }
+    }
+
     _draw(now) {
       if (!this._scene) return;
       const s = this._scene, label = this._config.label || (s.number ? `NO. ${s.number}` : 'HOME');
-      const live = now || (this._ents && this._hass ? steady(liveFrom(this._hass.states || {}, this._ents), this._live) : null);
+      const live = now || (this._ents && this._hass ? this._liveNow() : null);
       // (what made it draw again, in the browser's console with its "Verbose" level on)
       if (this._live && live) console.debug('neighbourhood-view-card: drawn again for', Object.keys(live).filter((k) => JSON.stringify(live[k]) !== JSON.stringify(this._live[k])).join(', ') || 'the map');
       this._live = live;
-      this._liveKey = JSON.stringify(live);
+      this._liveKey = drawKey(live);
       LITE = this._config.effects === 'lite' ? true : this._config.effects === 'full' ? false : SLOW;
       render(this._root.querySelector('.map'), s, {rot: getRot(), zoom: zoomStep(0), label: String(label).toUpperCase(), live, places: this._places,
         motion: this._config.motion !== false, date: this._config.date || undefined, occasions: this._occasions, look: this._look,

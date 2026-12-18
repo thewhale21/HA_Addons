@@ -52,7 +52,17 @@ ENTITY_KEYS = {"weather_entity": ("weather",),
                "bins_entity": ("sensor", "binary_sensor", "calendar", "input_boolean", "input_datetime"),
                "door_entity": ("binary_sensor", "lock", "cover"),
                "garage_entity": ("cover", "binary_sensor"),
-               "garden_lights_entity": ("light", "switch", "input_boolean")}
+               "garden_lights_entity": ("light", "switch", "input_boolean"),
+               # 0.28.0: what's happening at your house now, shown beside the map without drawing it
+               # again (src/live.py now): power in kW (battery: + charging; grid: + importing), the
+               # battery's charge, a delivery on its way (a van outside), the doorbell, where your car is
+               "solar_power": ("sensor",), "battery_power": ("sensor",), "grid_power": ("sensor",),
+               "car_power": ("sensor",), "battery_soc": ("sensor",),
+               "delivery_entity": ("sensor", "binary_sensor", "input_boolean"),
+               "doorbell_entity": ("binary_sensor", "event", "input_boolean"),
+               "car_tracker_entity": ("device_tracker", "person", "binary_sensor"),
+               # ...and your rooms' lights: your windows lit as they are at night
+               **{f"light_{i}": ("light", "switch", "input_boolean") for i in range(1, 9)}}
 ALWAYS_WATCHED = ("sun.sun",)  # (day or night, for the house lights)
 
 

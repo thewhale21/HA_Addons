@@ -343,3 +343,18 @@ def test_openstreetmaps_answers_kept_and_used_when_it_cant_be_read(tmp_path, mon
         aio.run(PL.overpass(ses, "something else"))
     with pytest.raises(PL.PlaceError, match="didn't answer in time"):
         aio.run(PL.overpass(ses, "something else", PL.OsmCache(str(tmp_path / "empty"))))
+
+
+def test_street_names_and_no_cars_across_other_streets():
+    """0.28.0: streets keep their names; no car parked where another street crosses (the sample's
+    streets cross without sharing a point, so it isn't found as a junction)."""
+    import math
+    pt = S.find_address(address_answer(), "RG41 2AB", "12", LAT0, LON0)
+    sc = S.build_scene(sample(), pt[0], pt[1], home_pt=pt, half=250)
+    assert any(r.get("n", "").startswith("Street") for r in sc["roads"])
+    assert not any(r.get("n") for r in sc["roads"] if r["k"] in ("path", "service"))
+    for x, y, *_ in sc["cars"]:
+        near = sorted(((min(S._seg_dist(x, y, *a, *b)[0] for a, b in zip(r["p"], r["p"][1:])), r) for r in sc["roads"]
+                       if r["k"] in ("minor", "major")), key=lambda t: t[0])
+        # (its own street's kerb; every other street well away)
+        assert all(d > r["w"] / 2 + r.get("pv", S.PAVE) + 2.5 for d, r in near[1:]), (x, y)

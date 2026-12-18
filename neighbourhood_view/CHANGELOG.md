@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.28.0 — What's happening at your house
+
+- **Feature:** your power, flowing: solar, the home battery and its
+  charge, the grid and the car charger in a small diagram in a corner of
+  the map, updated as it changes without drawing the map again.
+- **Feature:** tap your house for a bubble with what's happening there:
+  power, battery, car, heat pump, bins, door, a delivery, lights and who's
+  home.
+- **Feature:** street names along the roads (Settings › Your house, on by
+  default), from OpenStreetMap.
+- **Feature:** a delivery van pulls up outside while a delivery's on its
+  way, and a chip when the doorbell rings.
+- **Feature:** your rooms' lights (up to 8) light your windows at night as
+  they are.
+- **Feature:** rain on its way: a chip ("Rain in about 40 min") from your
+  weather entity's hourly forecast, and a darker sky in the last hour.
+- **Feature:** your car's only on the drive while its tracker says it's
+  home, and someone out and about on a map has a dotted line of where
+  they've been in the last 2 hours.
+- **Feature:** 📷 saves the map as a picture.
+- **Fix:** roads running across the screen are drawn as wide as they are
+  at that angle (they were drawn as wide as roads running up it, so
+  everything at their kerbs, parked cars most of all, looked to be in the
+  middle of the road and the traffic drove through them).
+- **Fix:** no cars parked where another street crosses or joins, and the
+  traffic keeps to its lane, clear of the parked cars, at the size it
+  should be at that angle.
+- **Change:** maps are made again once (offline from the last copy of the
+  OpenStreetMap data where there is one) to pick up the street names.
+
 ## 0.27.0 — Drag, pinch and a faster map
 
 - **Feature:** drag the map to look around, and pinch (or scroll on the

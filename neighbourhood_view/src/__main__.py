@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import signal
+import time
 from typing import Optional
 
 import aiohttp
@@ -180,9 +181,35 @@ async def run() -> None:
     wake = asyncio.Event()
     cdata = card_data.CardData(data_dir, card_install.HA_CONFIG)
 
+    forecast = {"hourly": None, "at": 0.0}
+
+    def live_now() -> dict:
+        out = live.compute(link.settings, link.states)
+        out["now"]["rain"] = live.rain_soon(forecast["hourly"], time.time()) if forecast["hourly"] else None
+        return out
+
     async def entity_changed(entity_id: str, st) -> None:
         """The weather, someone's home/away or the sun changed: drawn over the map."""
-        state.live = live.compute(link.settings, link.states)
+        state.live = live_now()
+
+    async def live_loop() -> None:
+        """Every 30 s what's happening now again (the doorbell stops ringing after a while), and
+        every 15 minutes the weather's hourly forecast, for the rain coming chip."""
+        while True:
+            weather = link.settings.get("weather_entity")
+            if weather and link.connected and time.time() - forecast["at"] > 900:
+                forecast["at"] = time.time()
+                try:
+                    res = await link.query({"type": "call_service", "domain": "weather", "service": "get_forecasts",
+                                            "service_data": {"type": "hourly"}, "target": {"entity_id": weather},
+                                            "return_response": True})
+                    forecast["hourly"] = (((res or {}).get("response") or {}).get(weather) or {}).get("forecast")
+                except Exception as err:
+                    forecast["hourly"] = None
+                    logger.debug("No hourly forecast from %s: %s", weather, err)
+            if link.connected:
+                state.live = live_now()
+            await asyncio.sleep(30)
 
     link = HaLink(data_dir, state, on_entity_changed=entity_changed)
     debug = DebugTools(config=config, log_buffer=log_buffer, settings=settings)
@@ -204,7 +231,8 @@ async def run() -> None:
 
     tasks = [asyncio.create_task(link.run()), asyncio.create_task(map_maker(state, settings, store, wake, pstore, link, places.OsmCache(data_dir))),
              asyncio.create_task(card_setup(state, link, health.version)),
-             asyncio.create_task(card_data_loop(state, settings, store, pstore, link, cdata))]
+             asyncio.create_task(card_data_loop(state, settings, store, pstore, link, cdata)),
+             asyncio.create_task(live_loop())]
     try:
         await stop.wait()
         logger.info("Stopping")
