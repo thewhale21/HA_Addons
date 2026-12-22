@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.26 — Seasonal surprises, redrawn
+
+- **Improvement:** the seasonal surprises redrawn from scratch, all twelve and their big versions.
+
 ## 0.1.25 — Seasonal touches
 
 - **Improvement:** one of the seasonal surprises grows more naturally, and only one of the big

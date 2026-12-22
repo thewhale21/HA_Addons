@@ -26,8 +26,9 @@ settings and diagnostics, so a new add-on only needs its own work adding.
    Clicking the seasonal icon on a banner plays an easter egg for that theme (fireworks, hearts,
    petals, an egg hatching, a bee, a butterfly, a wave and crab, shooting stars, falling apples, a
    ghost and bat, rockets and Catherine wheels, Santa's sleigh); 5 quick clicks play a bigger one,
-   and with reduced motion the icon just nods. That's the `EGG` part of the block, one `PLAY`
-   function per theme; keep the literal 360 out of the page if an add-on's tests look for it.
+   and with reduced motion the icon just nods. That's the `EGG` part of the block: scenes painted
+   on a canvas over the page, one `PLAY` function per theme (what happens when), with the pictures and
+   the particles above them; keep the literal 360 out of the page if an add-on's tests look for it.
 3. **Settings** has the example entity picker: type to search Home
    Assistant's entities, pick one, and its reading appears on the Overview
    and updates live.
