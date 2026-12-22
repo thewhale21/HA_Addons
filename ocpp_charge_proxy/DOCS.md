@@ -1456,11 +1456,14 @@ follows your Home Assistant theme. Settings save as soon as you change them.
   add-on (`seasons` in `/api/settings`), so every browser shows the same;
   **Preview** shows one now in this browser. Static pictures, no animation,
   except the **easter eggs**: click the seasonal icon on a banner, and click it 5 times quickly
-  for a bigger one. New Year fireworks, Valentine's hearts floating up, Spring petals blowing
-  away, an Easter egg hatching, a Bluebells bee flying a figure of eight, a Midsummer butterfly,
-  a crab on a Summer holidays beach (and a big wave), shooting stars, Harvest
-  apples and leaves falling, a Halloween ghost and bat, Bonfire Night rockets and Catherine
-  wheels, and Santa's sleigh throwing presents out of the back. With reduced motion on the device, the icon
+  for a bigger one. New Year fireworks (and midnight over a city, with the year in lights), Valentine's hearts
+  (and an arrow), Spring petals on the wind (and a meadow in flower), an Easter egg hatching
+  (and a rabbit leaving a row of them), a Bluebells bee (and a bluebell wood), a Midsummer
+  butterfly (and a sunrise full of them), a crab on a Summer holidays beach (and a great wave),
+  shooting stars (and a constellation), Harvest apples and leaves (and a whirlwind under the
+  harvest moon), a Halloween ghost and bats (and a haunted house), Bonfire Night rockets and
+  Catherine wheels (and the bonfire), and Santa's sleigh dropping presents (and a Christmas
+  tree). Some dim the page while they play; the page can still be used meanwhile. With reduced motion on the device, the icon
   just nods.
   A banner showing a problem keeps its colour; with Basic only the chip
   shows; controls for **Plugged In

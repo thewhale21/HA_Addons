@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.145.0 — Seasonal surprises, redrawn
+
+- **Improvement:** the seasonal surprises have been redrawn from scratch: all twelve, and
+  their big versions, which are now little shows of their own. (What they are is
+  still for you to find.) They adjust themselves to phones and slower devices, and
+  with **Reduce motion** on, the page still keeps still.
+
 ## 2.144.0 — Steadier when the server has trouble, easier to start with
 
 - **Fix:** a start or stop your supplier's server answered with an error was lost:
