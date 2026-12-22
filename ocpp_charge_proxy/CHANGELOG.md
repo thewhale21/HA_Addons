@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.143.1 — No warning just after the ready time's put back
+
+- **Fix:** after a mid-plan stop the ready time was moved from 20:30 to 21:00,
+  Octopus planned 19:01–21:00 as asked, and the ready time was put back to
+  20:30; the schedule check then warned at once that the slot ran past the
+  20:30 unplug, as Octopus hadn't planned again yet. That plan is now taken as
+  ending at 20:30 until Octopus plans again (its slots change), for 30 minutes
+  at most, as it already was while the ready time was moved.
+
 ## 2.143.0 — Faster under the hood
 
 - **Improvement:** the web page opens faster: your browser keeps it and only checks whether it

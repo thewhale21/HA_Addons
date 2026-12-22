@@ -205,4 +205,42 @@ def test_the_plan_check_takes_slots_to_the_moved_time_as_to_the_original(tmp_pat
     assert datetime.datetime.fromisoformat(shown[1]["end"]) == local.replace(hour=11, minute=0, second=0)
     clock.t += ready_nudge.HOLD_MAX_S
     _run(n.tick())
-    assert not n.active and n.shown_slots(slots) == slots
+    assert not n.active and n.shown_slots(slots) == shown  # (put back: till it plans again)
+    sup.plan = [("10:05", "11:00", "SMART")]
+    assert n.shown_slots(slots) == slots
+
+
+def test_after_putting_it_back_its_plan_to_the_moved_time_isnt_a_problem(tmp_path):
+    """2.143.1 (19 Dec): moved from 20:30 to 21:00, Octopus planned 19:01–21:00 (its plan changed),
+    so it was put back to 20:30, and the plan check at once warned the slot ran past the schedule's
+    20:30 unplug: its plan was still the one for 21:00. Taken as ending at 20:30 till it plans again
+    (its plan changes) or AFTER_MAX_S; not after unplugging."""
+    local = datetime.datetime(2026, 12, 19, 20, 0, 35).astimezone()
+    clock, sup = Clock(local.timestamp()), Supplier(ready="20:30")
+    sup.plan = [("19:01", "20:30", "SMART")]
+    n = sup.nudge(tmp_path, clock)
+    _run(n.stopped())
+    assert sup.ready == "21:00"
+    at = lambda h, m: local.replace(hour=h, minute=m, second=0).isoformat()
+    slots = [{"start": at(19, 1), "end": at(21, 0)}]
+    want = [{"start": at(19, 1), "end": local.replace(hour=20, minute=30, second=0).isoformat()}]
+    sup.plan = [("19:01", "21:00", "SMART")]
+    clock.t += ready_nudge.HOLD_MIN_S + 23
+    _run(n.tick())
+    assert sup.ready == "20:30" and not n.active
+    assert n.shown_slots(slots) == want  # (its plan for 21:00, still)
+    clock.t += 60
+    assert n.shown_slots(slots) == want
+    sup.plan = [("19:01", "20:30", "SMART")]  # planned again
+    assert n.shown_slots(slots) == slots and n.after is None
+    # ...or AFTER_MAX_S at most
+    _run(n.stopped()); sup.plan = [("19:01", "21:00", "SMART")]
+    clock.t += ready_nudge.HOLD_MIN_S
+    _run(n.tick())
+    assert n.shown_slots(slots) == want
+    clock.t += ready_nudge.AFTER_MAX_S
+    assert n.shown_slots(slots) == slots
+    # ...and not after unplugging
+    _run(n.stopped()); sup.plugged = False
+    _run(n.tick())
+    assert n.after is None and n.shown_slots(slots) == slots

@@ -879,7 +879,9 @@ its plan, back to 11:30.
 - While it's moved, the schedule's plan check takes it as the ready time it
   was, so it isn't reported as changed in your supplier's app, and a slot
   your supplier plans up to the moved time counts as ending at the original
-  one (not as running past the schedule's unplug).
+  one (not as running past the schedule's unplug). That goes on after it's
+  put back, until your supplier has planned again (its slots change) or for
+  30 minutes, so the plan it made for the moved time isn't a warning either.
 - Each move is logged and added to the stop in the diagnostics bundle
   (`supplier_stops`: the stop's `followups`, and `ready_moved` while it's moved).
 

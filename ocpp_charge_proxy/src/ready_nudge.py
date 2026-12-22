@@ -12,6 +12,10 @@ and it stopped the session then without starting the next part. Here the ready t
   after HOLD_MAX_S anyway, or at once when the car's unplugged.
 - If the ready time's been changed by something else meanwhile (its app, the schedule), it's
   left as it is. Kept in ready_nudge.json, so it's still put back after a restart.
+- The plan check (src/plan_check.py) takes the supplier's slots to the moved time as to the
+  original while it's moved, and after it's put back until the supplier plans again (its plan
+  changes) or AFTER_MAX_S: it planned to the moved time, as asked, and needs a moment to plan
+  back to the original.
 """
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ NUDGE_MIN = 30
 WITHIN_S = 3 * 3600
 HOLD_MIN_S = 5 * 60
 HOLD_MAX_S = 30 * 60
+AFTER_MAX_S = 30 * 60  # after putting it back: slots to the moved time still taken as to the original until it plans again, at most this long
 RETRY_S = 60
 TRIES = 5
 
@@ -68,6 +73,7 @@ class ReadyNudge:
         self._enabled = enabled
         self._note = note
         self.state: Optional[dict] = None  # {"original", "set", "at", "sig", "tries", "next_try"}
+        self.after: Optional[dict] = None  # just put back: {"original_at", "set_at", "sig", "until"} (shown_slots)
 
         def use(data: dict) -> None:
             if _hhmm(data.get("original")) and _hhmm(data.get("set")) and isinstance(data.get("at"), (int, float)):
@@ -100,7 +106,7 @@ class ReadyNudge:
         that ends after the original ready time, up to the moved one (the supplier planning to the
         moved time, as asked), as if it ended at the original (2.139.1: it was reported as past
         the schedule's unplug)."""
-        st = self.state or {}
+        st = self.state or self._after() or {}
         try:
             orig = datetime.datetime.fromisoformat(st["original_at"])
             moved = datetime.datetime.fromisoformat(st["set_at"])
@@ -115,6 +121,17 @@ class ReadyNudge:
                 continue
             out.append({**s, "end": orig.isoformat()} if orig < end <= moved else s)
         return out
+
+    def _after(self) -> Optional[dict]:
+        """Just put back, and the supplier hasn't planned again yet (its plan's the one it had
+        then): its slots to the moved time are still the plan it made for it."""
+        a = self.after
+        if a is None:
+            return None
+        if self._clock() >= a["until"] or self._sig() != a["sig"]:
+            self.after = None
+            return None
+        return a
 
     def shown_ready(self, value):
         """The supplier's ready time as the schedule's plan check should see it: while nudged,
@@ -199,6 +216,11 @@ class ReadyNudge:
             return
         logger.info("Ready time put back to %s (%s, %.0f min after it was moved)", st["original"], why, held / 60)
         self._tell(f"put back to {st['original']} ({why})")
+        if plugged and st.get("original_at") and st.get("set_at"):
+            # (2.143.1: put back at 20:05, Octopus's plan still ran to the moved 21:00 for a moment and
+            # the plan check warned it was past the 20:30 unplug: not till it's planned again)
+            self.after = {"original_at": st["original_at"], "set_at": st["set_at"], "sig": self._sig(),
+                          "until": now + AFTER_MAX_S}
         self._done()
 
     def _done(self) -> None:
