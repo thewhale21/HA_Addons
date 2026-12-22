@@ -1,0 +1,140 @@
+# House View
+
+Your home as a 3D doll's house. A room glows while any of its lights is on,
+in the light's own colour and brightness.
+
+## Looking round
+
+- **The buttons along the bottom:** the whole house, all its floors side by
+  side, or one floor with everything above it lifted off.
+- **Drag** to turn it, **pinch** or scroll to zoom, two fingers (or Shift and
+  drag) to move it. Double-click puts it back. On a keyboard: the arrow
+  keys, + and −, and Escape to go back.
+- **Tap the house** to open the floor you tapped. **Tap a room** to go to it:
+  a panel lists its lights and which are on. Tap it again to go back.
+- Walls between you and the rooms are cut low, and change as you turn it.
+- With your device's reduced motion setting on, it goes straight from one
+  view to the next.
+
+A slower device draws it a little coarser while it moves, and sharp again
+once it's still. Nothing's drawn while nothing changes, so it can stay up on
+a wall tablet.
+
+## Settings
+
+- **Rooms and lights:** which lights are in each room. **Suggest lights**
+  matches the ones not in a room yet, by the name of their area in Home
+  Assistant or their own name, and can be undone. Lights, switches and
+  input booleans can be added by hand; a light can be in more than one room.
+- **Daylight:** as outside (from Home Assistant's sun), always day or always
+  evening. Which way the front of the house faces puts the sun on the right
+  side. **Opens on** is what the page and the card show first.
+- **House file:** load yours, download the one in use, or go back to the
+  sample. The lights chosen are kept, by each room's id.
+- **Dashboard card:** whether it's ready, and its private file (below).
+- **Appearance** and **Seasonal look**, as in the other add-ons.
+
+## The dashboard card
+
+The add-on puts the card in Home Assistant and adds it to your dashboards'
+resources by itself. Add a **Manual** card:
+
+```yaml
+type: custom:house-view-card
+```
+
+It fills the screen in a **panel** view. All optional:
+
+| Option | |
+| --- | --- |
+| `view` | What it opens on: `house`, `all`, or a floor's id (e.g. `ground`) |
+| `daylight` | `sun`, `day` or `evening`, instead of the add-on's setting |
+| `buttons: false` | Without the row of buttons |
+| `height` | e.g. `500px`, outside a panel view |
+
+In an ordinary view, swiping up or down on the card scrolls the dashboard;
+drag sideways to turn the house.
+
+### Your house's privacy
+
+Your house file is kept in the add-on's own data, in your Home Assistant.
+It isn't part of the add-on, isn't sent anywhere, and isn't in the
+diagnostics bundle.
+
+So that people who aren't administrators can see the card too, the add-on
+also writes the house to a file in Home Assistant's `www` folder. Files there
+can be opened without signing in by anyone who knows their name, so it has a
+long random one, told only to signed-in users (an attribute of
+`sensor.house_view_status`). If it's got out, e.g. in a screenshot of that
+sensor, **Settings › Dashboard card › New private name** makes a new one and
+deletes the old file.
+
+## The house file
+
+A JSON file, in metres. **x** goes across the front, left to right as seen
+from the street; **y** goes back from the front; **z** up from the ground.
+The easiest start is the sample: Settings › House file › **Download**.
+
+```json
+{
+  "name": "My house", "brick": "#a04b36", "tiles": "#4b5452", "facing": 180,
+  "floors": [{
+    "id": "ground", "name": "Ground floor", "z": 0, "height": 2.45,
+    "rooms": [
+      {"id": "living", "name": "Living room", "floor": "oak", "wall": "#dfe3da",
+       "poly": [[0.1, 0.1], [4.3, 0.1], [4.3, 5], [0.1, 5]]},
+      {"id": "hall", "name": "Hall", "floor": "tiles",
+       "poly": [[4.3, 0.1], [6.4, 0.1], [6.4, 5], [4.3, 5]]}
+    ],
+    "openings": [
+      {"k": "front", "at": [5.4, 0.1], "w": 1.5, "color": "#2f5d73"},
+      {"k": "window", "at": [2.2, 0.1], "w": 2, "cols": 3},
+      {"k": "door", "at": [4.3, 3], "w": 0.8}
+    ],
+    "items": [{"t": "sofa", "x": 2.2, "y": 1, "r": 180, "w": 2.2, "c": "#6b7f93"}]
+  }],
+  "roofs": [{"t": "gable", "over": "ground", "rect": [0, 0, 6.5, 5.1],
+             "eaves": 2.6, "ridge": 4.8, "ends": ["brick", "brick"]}],
+  "site": {"rect": [-3, -5, 9, 12], "areas": [{"t": "lawn", "rect": [-3, 5, 9, 12]}]}
+}
+```
+
+- **Rooms** (up to 32): `poly` is the room's outline along the **middle** of
+  its walls. An edge two rooms share is an inside wall; any other is an
+  outside one, so rooms next to each other must share exact corners. `floor`:
+  oak, laminate, tiles, carpet, creamcarpet, greycarpet, marble, stone,
+  concrete, white (`floorColor` to change its colour). `wall` is their colour,
+  and `walls` one side's (`{"n": "#…"}`: n is the back, s the front, e and w
+  the sides). `dado`: `{h, color, mat}`, the lower part of the walls.
+  `lamps`: where the light comes from, `[[x, y], …]`; the middle if left out.
+  `skin`: what an edge is outside (`{"0": "render"}`: brick, render, timber,
+  plain, party).
+- **Openings:** `k` is window, door, french, front, folding, garage, arch or
+  gap; `at` a point on the wall; `w` its width; `sill` and `head` its bottom
+  and top. Windows: `cols`, `rows` and `lead` (thin bars). Doors:
+  `hinge: "b"` for the other side, `swing: "-"` for the other way, `open` in
+  degrees, `color`.
+- **Items:** `t`, `x`, `y`, `r` (turned, in degrees; at 0 its back is towards
+  the back of the house), usually `w`, `d`, `h` (size) and `c` (colour):
+  sofa, armchair, table, chair, stool, bed, bedside, wardrobe, drawers, desk,
+  bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
+  basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture. In the
+  garden: car, battery, outdoorunit, pipe, lantern, bbq, pots, bins, steps.
+- **Roofs:** `over` is the floor it covers (lifted off to see it). gable
+  (`rect`, `eaves` and `ridge` heights from the ground, `axis: "y"` for a
+  ridge running front to back), lean (`rect`, `z0` at the front, `z1` at the
+  back), frontgable, chimney, solar and rooflight (`on` a roof's `id`, `x`,
+  `y`, `w`, `l`; `n` panels).
+- **Outbuildings:** `outbuildings` is a list of buildings like the house, each
+  with its own `floors` and `roofs`, in the same x and y.
+- **Garden:** `site` with its `rect`, `areas` (lawn, patio, gravel, drive,
+  pave, bed), `fences`, `hedges`, `trees` and `items`.
+
+A file with a mistake in it isn't loaded: a message says what's wrong.
+Anything it doesn't know (e.g. another kind of furniture) is left out.
+
+## Sensors
+
+`sensor.house_view_status`, and `sensor.house_view_rooms_lit`: how many rooms
+have a light on, with their names in its `rooms` attribute. They show as
+unavailable while the add-on is stopped.

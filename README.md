@@ -19,6 +19,7 @@ store.
 | [Heat Loss Calculator](heat_loss_calculator/) | Your home's heat loss (W/K, and kW at your design temperatures) from your gas use and temperatures, next to your heat pump surveys. |
 | [Tigo Solar](tigo_solar/) | Your Tigo solar panels: a clickable view of your roof, production by day, week, month and year with reclaimed power, and sensors for each panel. |
 | [Neighbourhood View](neighbourhood_view/) | An isometric drawing of the streets around your home from OpenStreetMap, as a page and a full-screen dashboard card. |
+| [House View](house_view/) | Your home as a 3D doll's house, as a page and a dashboard card: rooms light up as their lights do. |
 | [Add-on Template](addon_template/) | A working add-on to start new ones from: web page, Home Assistant link, its own sensors, settings and diagnostics. |
 
 ## Starting a new add-on

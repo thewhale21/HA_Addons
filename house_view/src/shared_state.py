@@ -1,0 +1,23 @@
+"""What the add-on is doing right now, pushed to the web page as it changes (/api/events) and
+shown there by renderState() in static/index.html."""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field
+from typing import Optional
+
+
+@dataclass
+class SharedState:
+    status: str = "Starting"
+    house_version: int = 0  # goes up when the house or a setting changes: the page reads /api/house again
+    lights: dict = field(default_factory=dict)  # entity id -> its state, trimmed (src/lights.py)
+    lit: list = field(default_factory=list)  # names of the rooms with a light on
+    sun: dict = field(default_factory=dict)  # {"azimuth", "elevation"}
+    card: dict = field(default_factory=dict)  # the dashboard card's setting-up (src/card_install.py)
+    card_file_error: Optional[str] = None  # why the card's house file couldn't be written
+    house_url: Optional[str] = None  # where the card reads the house: private, so not in to_dict()
+
+    def to_dict(self) -> dict:
+        out = asdict(self)
+        out["card_file"] = bool(out.pop("house_url"))
+        return out

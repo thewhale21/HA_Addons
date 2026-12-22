@@ -1,0 +1,201 @@
+"""The house: the file that says what it looks like, checked, kept and read.
+
+A house file is JSON, in metres: x across the front (left to right from the street), y back from it.
+
+  name, brick, tiles (colours), facing (what the front looks at: degrees from north)
+  floors: [{id, name, z (its floor's height), height, attic,
+            rooms: [{id, name, poly: [[x, y], ...], floor, floorColor, wall, dado, lamps}],
+            openings: [{k: window / door / french / front / garage..., at: [x, y], w, sill, head}],
+            items: [{t: sofa / bed / table..., x, y, r (degrees)}], porch, blocks, plates}]
+  roofs: [{t: gable / lean / frontgable / chimney / solar / rooflight, over: <floor id>, ...}]
+  outbuildings: [{id, name, floors, roofs}]        site: {rect, areas, fences, hedges, trees, items}
+
+Rooms' outlines run along the middle of the walls: an edge two rooms share is an inside wall, any
+other an outside one. src/static/house-view-card.js draws it; what it doesn't know, it leaves out.
+
+The add-on comes with a made-up house (sample_house.json). Yours is loaded on the Settings tab and
+kept in the add-on's own data (house.json): it's never part of the add-on itself.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import math
+import os
+import re
+from pathlib import Path
+from typing import Optional
+
+logger = logging.getLogger(__name__)
+
+SAMPLE = Path(__file__).parent / "sample_house.json"
+MAX_ROOMS, MAX_FLOORS, MAX_PARTS = 32, 8, 60_000
+_ID = re.compile(r"^[a-z0-9_]{1,40}$")
+_COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _plain(value, where: str, left: list, depth: int = 0) -> None:
+    """Only plain data of a sensible size: anything else would only break the drawing."""
+    left[0] -= 1
+    if left[0] < 0 or depth > 12:
+        raise ValueError("The house file is too big")
+    if isinstance(value, dict):
+        for k, v in value.items():
+            _plain(v, f"{where}.{k}" if where else str(k), left, depth + 1)
+    elif isinstance(value, list):
+        for v in value:
+            _plain(v, where, left, depth + 1)
+    elif isinstance(value, bool) or value is None:
+        return
+    elif isinstance(value, (int, float)):
+        if not math.isfinite(value) or abs(value) > 1000:
+            raise ValueError(f"{where}: {value} is out of range")
+    elif isinstance(value, str):
+        if len(value) > 80:
+            raise ValueError(f"{where}: too long")
+        if value.startswith("#") and not _COLOUR.match(value):
+            raise ValueError(f"{where}: a colour is written #rrggbb")
+
+
+def _list(d: dict, key: str, where: str) -> list:
+    v = d.get(key) or []
+    if not isinstance(v, list) or not all(isinstance(x, dict) for x in v):
+        raise ValueError(f"{where}{key} must be a list of objects")
+    return v
+
+
+def _point(p, where: str) -> None:
+    if not isinstance(p, list) or len(p) < 2 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p):
+        raise ValueError(f"{where}: a point is [x, y]")
+
+
+def _need(d: dict, keys: tuple, where: str) -> None:
+    for k in keys:
+        if not isinstance(d.get(k), (int, float)) or isinstance(d.get(k), bool):
+            raise ValueError(f"{where}: {k} must be a number")
+
+
+def _rect(r, where: str) -> None:
+    if not isinstance(r, list) or len(r) != 4 or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in r) or r[0] >= r[2] or r[1] >= r[3]:
+        raise ValueError(f"{where}: rect is [left, front, right, back]")
+
+
+def _building(b: dict, seen: set, rooms: set) -> None:
+    floors = _list(b, "floors", "")
+    if not floors:
+        raise ValueError("It has no floors")
+    for f in floors:
+        fid = f.get("id")
+        if not isinstance(fid, str) or not _ID.match(fid) or fid in seen or fid in ("house", "all"):
+            raise ValueError(f"Floor id {fid!r}: each needs its own, in a-z, 0-9 and _")
+        seen.add(fid)
+        if not _list(f, "rooms", f"{fid}: "):
+            raise ValueError(f"{fid} has no rooms")
+        for r in f["rooms"]:
+            rid = r.get("id")
+            if not isinstance(rid, str) or not _ID.match(rid) or rid in rooms:
+                raise ValueError(f"Room id {rid!r}: each needs its own, in a-z, 0-9 and _")
+            rooms.add(rid)
+            poly = r.get("poly")
+            if not isinstance(poly, list) or not 3 <= len(poly) <= 40:
+                raise ValueError(f"{rid}: poly needs 3 to 40 corners")
+            for p in poly:
+                _point(p, rid)
+            if abs(_area(poly)) < 0.05:
+                raise ValueError(f"{rid}: its outline has no area")
+            for p in r.get("lamps") or []:
+                _point(p, f"{rid} lamps")
+        for o in _list(f, "openings", f"{fid}: "):
+            _point(o.get("at"), f"{fid} opening")
+            _need(o, ("w",), f"{fid} opening")
+        for it in _list(f, "items", f"{fid}: "):
+            _need(it, ("x", "y"), f"{fid} item {it.get('t')}")
+        for bl in _list(f, "blocks", f"{fid}: "):
+            _rect(bl.get("rect"), f"{fid} block")
+    need = {"gable": ("eaves", "ridge"), "lean": ("z0", "z1"), "chimney": ("x", "y", "z0", "z1"),
+            "frontgable": ("x0", "x1", "y", "eaves", "ridge", "back", "backlow"),
+            "solar": ("x", "y", "w", "l"), "rooflight": ("x", "y", "w", "l")}
+    for r in _list(b, "roofs", ""):
+        t = r.get("t")
+        if t not in need:
+            raise ValueError(f"Unknown roof {t!r}")
+        _need(r, need[t], f"roof {t}")
+        if t in ("gable", "lean"):
+            _rect(r.get("rect"), f"roof {t}")
+
+
+def _area(poly: list) -> float:
+    return sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(poly, poly[1:] + poly[:1])) / 2
+
+
+def check(data) -> dict:
+    """The house, or ValueError saying what's wrong with the file."""
+    if not isinstance(data, dict) or not isinstance(data.get("floors"), list):
+        raise ValueError("This isn't a house file")
+    if data.get("format", 1) != 1:
+        raise ValueError("This house file is for a newer version of the add-on: update it first")
+    _plain(data, "", [MAX_PARTS])
+    seen: set = set()
+    rooms: set = set()
+    _building(data, seen, rooms)
+    for o in _list(data, "outbuildings", ""):
+        _building(o, seen, rooms)
+    if len(rooms) > MAX_ROOMS or len(seen) > MAX_FLOORS:
+        raise ValueError(f"Up to {MAX_ROOMS} rooms and {MAX_FLOORS} floors")
+    site = data.get("site")
+    if site is not None:
+        if not isinstance(site, dict):
+            raise ValueError("site must be an object")
+        _rect(site.get("rect"), "site")
+    return data
+
+
+def floors(house: dict) -> list[dict]:
+    """[{"id", "name", "rooms": [{"id", "name"}]}], the house's floors and then its outbuildings'."""
+    out = []
+    for b in [house, *(house.get("outbuildings") or [])]:
+        for f in b["floors"]:
+            out.append({"id": f["id"], "name": f.get("name") or f["id"],
+                        "rooms": [{"id": r["id"], "name": r.get("name") or r["id"]} for r in f["rooms"]]})
+    return out
+
+
+class HouseStore:
+    """The house in use: yours (house.json in the add-on's data) or, until there is one, the sample."""
+
+    def __init__(self, data_dir: Optional[str]) -> None:
+        self._path = os.path.join(data_dir, "house.json") if data_dir else None
+        with open(SAMPLE, encoding="utf-8") as f:
+            self._sample = json.load(f)
+        self.house, self.sample = self._sample, True
+        for path in (self._path, self._path + ".bak") if self._path else ():
+            try:
+                with open(path, encoding="utf-8") as f:
+                    self.house, self.sample = check(json.load(f)), False
+                break
+            except FileNotFoundError:
+                if path == self._path:
+                    break  # (none kept, or put back to the sample: its .bak isn't used)
+            except Exception:
+                logger.warning("The house file %s couldn't be read", os.path.basename(path), exc_info=True)
+
+    def save(self, data) -> dict:
+        house = check(data)
+        if self._path:
+            tmp = self._path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(house, f, separators=(",", ":"))
+                f.flush()
+                os.fsync(f.fileno())
+            if os.path.exists(self._path):
+                os.replace(self._path, self._path + ".bak")
+            os.replace(tmp, self._path)
+        self.house, self.sample = house, False
+        logger.info("House loaded: %d floors, %d rooms", len(floors(house)), sum(len(f["rooms"]) for f in floors(house)))
+        return house
+
+    def use_sample(self) -> dict:
+        if self._path and os.path.exists(self._path):
+            os.replace(self._path, self._path + ".bak")
+        self.house, self.sample = self._sample, True
+        return self.house
