@@ -44,6 +44,14 @@ SENSORS = {
     "vb_max": (f"sensor.{PREFIX}_virtual_battery_max_energy", {
         "friendly_name": f"{NAME} Virtual Battery Max Energy", "unit_of_measurement": "kWh",
         "device_class": "energy_storage", "state_class": "measurement", "icon": "mdi:arrow-expand-vertical"}),
+    # How long till the car's at its high limit (while charging) or its low one (while
+    # discharging), at the rate it's going now; unknown when it isn't going that way
+    "vb_to_full": (f"sensor.{PREFIX}_virtual_battery_time_to_full", {
+        "friendly_name": f"{NAME} Virtual Battery Time to Full", "unit_of_measurement": "min",
+        "device_class": "duration", "state_class": "measurement", "icon": "mdi:battery-clock"}),
+    "vb_to_empty": (f"sensor.{PREFIX}_virtual_battery_time_to_empty", {
+        "friendly_name": f"{NAME} Virtual Battery Time to Empty", "unit_of_measurement": "min",
+        "device_class": "duration", "state_class": "measurement", "icon": "mdi:battery-clock-outline"}),
     # The virtual battery and the home battery together: how full, weighted by size
     "combined_soc": (f"sensor.{PREFIX}_combined_battery_soc", {
         "friendly_name": f"{NAME} Combined Battery SoC", "unit_of_measurement": "%", "device_class": "battery",
@@ -95,7 +103,8 @@ ALL_SENSORS = [entity_id for entity_id, _ in SENSORS.values()]
 REFRESH_S = 300  # everything posted again at least this often, even unchanged
 # The power flow changes all the time: posted at most this often (s). Just enough to fold
 # one burst of readings into one post; otherwise it follows the readings as they come.
-THROTTLE_S = {f"sensor.{PREFIX}_power_flow": 1, f"sensor.{PREFIX}_solar_power": 5}
+THROTTLE_S = {f"sensor.{PREFIX}_power_flow": 1, f"sensor.{PREFIX}_solar_power": 5,
+              f"sensor.{PREFIX}_virtual_battery_time_to_full": 30, f"sensor.{PREFIX}_virtual_battery_time_to_empty": 30}
 
 
 def _pct(fraction) -> Optional[float]:
@@ -128,6 +137,8 @@ def values(state) -> dict:
         "vb_soc": (energy.get("window_pct"), vb_attrs),
         "vb_usable": (energy.get("available_kwh"), vb_attrs),
         "vb_max": (energy.get("window_kwh"), vb_attrs),
+        "vb_to_full": energy.get("to_full_min"),
+        "vb_to_empty": energy.get("to_empty_min"),
         "combined_soc": _combined(state),
         "power_flow": _power_flow(state),
         "solar_power": _solar(state),

@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import math
 import os
 import time
 from collections import deque
@@ -32,6 +33,8 @@ UNKNOWN = ("unknown", "unavailable", "none", "")
 SOC_TREND_S = 1800  # the SoC's direction is worked out over this long (logging only)
 SOC_TREND_MIN_S = 300  # ...and needs readings at least this far apart
 SOC_SAMPLES_KEEP_S = 7200
+RATE_SMOOTH_S = 60  # the car's rate for the time to full / empty is averaged over about this long
+MIN_RATE_KW = 0.05  # slower than this isn't going anywhere: no time to full or empty
 QUIET_RULES = ("press_gap",)  # decisions not logged when they change (they're about a press just made)
 
 # Lists the Settings tab can change (Advanced); matched without regard to case
@@ -229,6 +232,7 @@ class Manager:
         self.inputs: Optional[Inputs] = None
         self.decision: Optional[Decision] = None
         self.readings: dict = {}
+        self._rate: Optional[tuple] = None  # (direction, smoothed kW, time) while it charges or discharges
         self._load()
 
     # --- saved between restarts ------------------------------------------------
@@ -419,7 +423,23 @@ class Manager:
         self.readings["pv_kw"] = solar_kw(self.readings["pv_strings"])
         self._settings = settings
         self._entities = entities  # (the power flow's entities, to open each reading's)
+        self._track_rate(now)
         return self.inputs
+
+    def _track_rate(self, now: float) -> None:
+        """The car's charge or discharge rate, smoothed: following the house it moves every few
+        seconds, and the time to full or empty would jump about with it."""
+        i, kw = self.inputs, self.readings.get("car_kw")
+        direction = _direction(i.active, i.discharging, i.charging)
+        if direction not in ("charge", "discharge") or kw is None:
+            self._rate = None
+            return
+        kw = abs(kw)
+        if self._rate is None or self._rate[0] != direction:
+            self._rate = (direction, kw, now)
+            return
+        _, was, at = self._rate
+        self._rate = (direction, was + (kw - was) * (1 - math.exp(-max(0.0, now - at) / RATE_SMOOTH_S)), now)
 
     # --- logging what it sees ------------------------------------------------------
 
@@ -820,6 +840,22 @@ class Manager:
             out["window_pct"] = round(min(100.0, out["available_kwh"] / out["window_kwh"] * 100), 1)
         return out
 
+    def eta(self) -> dict:
+        """Minutes until the virtual battery is full (the car at its high limit) while charging,
+        or empty (at its low limit) while discharging, at the rate it's going now; None when it
+        isn't going that way, or the virtual battery isn't in use."""
+        out = {"to_full_min": None, "to_empty_min": None, "rate_kw": None}
+        i, cap = self.inputs, self.readings.get("capacity_kwh")
+        if self._rate is None or i is None or i.soc is None or self.energy()["window_kwh"] <= 0.01:
+            return out
+        direction, kw, _ = self._rate
+        if kw < MIN_RATE_KW:
+            return out
+        left = cap * ((i.high - i.soc) if direction == "charge" else (i.soc - i.low)) / 100
+        out["to_full_min" if direction == "charge" else "to_empty_min"] = round(max(0.0, left) / kw * 60)
+        out["rate_kw"] = round(kw, 2)
+        return out
+
     def rates(self) -> dict:
         """The V2X battery rate sensors (src/rates.py)."""
         i, r = self.inputs, self.readings
@@ -904,7 +940,7 @@ class Manager:
             "paused": self.paused_at is not None, "paused_at": _iso(self.paused_at), "pause_failed": self.pause_failed,
             "last_action": next((x for x in reversed(self.log) if x.get("action") in ("start", "stop")), None),
             "log": [x for x in self.log if x.get("action") != "limits"][-5:][::-1],  # (the Overview shows 3; the rest via /api/history)
-            "energy": self.energy(),
+            "energy": {**self.energy(), **self.eta()},
             "rates": self.rates(),
             "flow": self.power_flow(),
             "readings": dict(self.readings),

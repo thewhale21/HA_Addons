@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.71.0 — Time to full and time to empty
+
+- **Feature:** the virtual battery's time to full (while charging) and time to
+  empty (while discharging), at the rate it's going now: on the Overview, with
+  the time of day it comes to, and as sensors (minutes):
+  `sensor.sigen_dc_charger_virtual_battery_time_to_full` and
+  `sensor.sigen_dc_charger_virtual_battery_time_to_empty`.
+- **Improvement:** they use the rate averaged over about a minute, so they don't
+  jump about while the car follows the house (they replace the Overview's "Full
+  in about").
+
 ## 0.70.1 — Click the solar total
 
 - **Improvement:** with 2 or more solar sensors, clicking the solar circle's

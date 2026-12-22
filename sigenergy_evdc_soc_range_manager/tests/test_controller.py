@@ -1181,3 +1181,32 @@ def test_solar_one_or_more_added_together(tmp_path):
         st[e] = {"state": "unavailable", "attributes": {}}
     m.observe(st, ent, _settings(), 1015.0)
     assert m.power_flow()["pv_kw"] is None and m.stats_sample(st, ent, 1015.0).pv_kw is None  # none report
+
+
+def test_time_to_full_and_to_empty(tmp_path):
+    """0.71.0: minutes to the high limit while charging, to the low one while discharging, at the
+    rate it's going now (averaged over about a minute)."""
+    m = Manager(str(tmp_path))
+    ent = _entities(charger_power="sensor.car")
+
+    def look(now, running, soc, kw, **k):
+        st = {**_states(running=running, soc=soc, **k), "sensor.car": {"state": str(kw), "attributes": {"unit_of_measurement": "kW"}}}
+        m.observe(st, ent, _settings(), now)
+        return m.eta()
+    none = {"to_full_min": None, "to_empty_min": None, "rate_kw": None}
+    assert m.eta() == none  # nothing read yet
+    assert look(0, "Occupied", "60", 0) == none
+    assert look(10, "Charging", "60", 6.4) == {"to_full_min": 120, "to_empty_min": None, "rate_kw": 6.4}  # 12.8 kWh to 80%
+    assert look(10, "Charging", "60", 3.2)["to_full_min"] == 120  # (a jump in the rate is eased in...)
+    assert 120 < look(40, "Charging", "60", 3.2)["to_full_min"] < 240
+    assert look(1000, "Charging", "60", 3.2)["to_full_min"] == 240  # (...not ignored)
+    assert look(1010, "Discharging", "50", -3.2) == {"to_full_min": None, "to_empty_min": 120, "rate_kw": 3.2}  # 6.4 kWh to 40%
+    assert look(1020, "Discharging", "38", -3.2)["to_empty_min"] == 0  # already below the low limit
+    assert look(1030, "Discharging", "50", 0.01, )["to_empty_min"] is not None
+    assert look(5000, "Discharging", "50", 0.01) == none  # not really going anywhere
+    assert look(5010, "Charging", "60", 6.4, mode="Fast Charging") == none  # the virtual battery isn't in use
+    st = {**_states(running="Charging"), "sensor.car": {"state": "unavailable", "attributes": {}}}
+    m.observe(st, ent, _settings(), 5020)
+    assert m.eta() == none
+    look(5030, "Charging", "60", 6.4)
+    assert m.snapshot(5030)["energy"]["to_full_min"] == 120

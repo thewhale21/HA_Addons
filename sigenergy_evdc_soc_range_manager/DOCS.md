@@ -286,6 +286,8 @@ you add to it gets its two sensors, and one you take away goes unavailable.
 | `sensor.sigen_dc_charger_virtual_battery_soc` | The virtual battery's SoC: how full the window between the limits is (%) |
 | `sensor.sigen_dc_charger_virtual_battery_usable_energy` | Its usable energy: kWh the car can give before the low limit |
 | `sensor.sigen_dc_charger_virtual_battery_max_energy` | Its size: kWh between the low and high limits |
+| `sensor.sigen_dc_charger_virtual_battery_time_to_full` | While charging: minutes until the car reaches the high limit, at the rate it's charging now. Unknown while it isn't charging |
+| `sensor.sigen_dc_charger_virtual_battery_time_to_empty` | While discharging: minutes until the car reaches the low limit, at the rate it's discharging now. Unknown while it isn't discharging |
 | `sensor.sigen_dc_charger_combined_battery_soc` | The virtual battery and the home battery together: how full the two are (%), weighted by their size, with the kWh in each as attributes |
 | `sensor.sigen_dc_charger_battery_rate` | The plant's charge/discharge rate with the car plugged in (kW) |
 | `sensor.sigen_dc_charger_battery_rate_car` | The car's share of it (kW) |
@@ -293,6 +295,13 @@ you add to it gets its two sensors, and one you take away goes unavailable.
 | `sensor.sigen_dc_charger_presses_today` | Button presses today |
 | `sensor.sigen_dc_charger_solar_power` | The solar power (kW): your Statistics › Solar power sensors added together (the ones that report). Each one's kW by name (`strings`) and how many report (`reporting`) as attributes. Kept in the long-term statistics, so it works in history graphs, statistics cards and a Riemann sum (integral) helper for kWh |
 | `sensor.sigen_dc_charger_power_flow` | The house's use (kW), with each reading, the kW along each line and the entity behind each reading (`entities`) as attributes, for the power flow card (below) |
+
+The time to full and to empty (on the Overview too, with the time of day it
+comes to) are to the limits in force now, not to 100% or 0%. The rate is
+averaged over about a minute, as it moves all the time while the car follows
+the house, and a limit the schedule changes later isn't allowed for. They
+need the charger power sensor and the car's battery capacity, and are unknown
+when the virtual battery isn't in use (e.g. in Fast Charging mode).
 
 The combined battery SoC adds the kWh in the virtual battery to the kWh in
 the home battery (its SoC × **Home battery capacity**), over the two sizes:

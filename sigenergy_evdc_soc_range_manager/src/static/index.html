@@ -1242,6 +1242,14 @@ function actLine(x) {
     + `<div class="why">${esc(x.error || x.reason || '')}</div></div>`
     + `<span class="who">${x.soc == null ? '' : `Car ${num(x.soc, 0)}%`}</span></div>`;
 }
+// The virtual battery's time to full or empty (src/manager.py eta), and when that is
+function etaText(min, limit, done, idle) {
+  if (min == null) return `<span class="muted">${idle}</span>`;
+  if (min <= 0) return done;
+  const at = new Date(Date.now() + min * 60000), days = min >= 1440;
+  const when = at.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+  return `${min < 60 ? `${min} min` : dur(min * 60)} <span class="muted">· ${num(limit, 0)}% at about ${days ? at.toLocaleDateString([], {weekday: 'short'}) + ' ' : ''}${when}</span>`;
+}
 function renderState(s) {
   if (typeof activeTab !== 'undefined' && activeTab === 'settings') setTimeout(drawModeOptions);  // (the mode's options, live)
   state = s;
@@ -1311,16 +1319,13 @@ function renderState(s) {
   $('o-vb-fill').style.width = `${inUse ? Math.min(100, Math.max(0, e.window_pct)) : 0}%`;
   $('o-vb-meter').setAttribute('aria-valuenow', inUse ? Math.round(e.window_pct) : 0);
   const flowKw = i.active && r.car_kw != null ? Math.abs(r.car_kw) : null;
-  let flow = '<span class="muted">Idle</span>', eta = null;
+  let flow = '<span class="muted">Idle</span>';
   if (flowKw != null && flowKw > 0.05) {
     flow = `${i.discharging ? 'Discharging' : 'Charging'} ${num(flowKw, 1)} kW`;
-    if (inUse) {
-      const left = i.discharging ? stored : e.window_kwh - stored;
-      if (left > 0.05) eta = `${i.discharging ? 'Empty' : 'Full'} in about ${dur(left / flowKw * 3600)}`;
-    }
   } else if (i.active) flow = esc(i.running_state || 'Running');
   $('o-energy').innerHTML = kv([
-    ['Now', flow + (eta ? `<div class="sub">${eta}</div>` : '') + (s.paused ? `<div class="sub">Paused ${s.paused_at ? dur((Date.now() - new Date(s.paused_at)) / 1000) + ' ago' : ''}: its power limits are at 0</div>` : !i.active && off != null && i.running_state ? `<div class="sub">Charger ${esc(i.running_state.toLowerCase())}, stopped ${dur(off)} ago</div>` : '')],
+    ['Now', flow + (s.paused ? `<div class="sub">Paused ${s.paused_at ? dur((Date.now() - new Date(s.paused_at)) / 1000) + ' ago' : ''}: its power limits are at 0</div>` : !i.active && off != null && i.running_state ? `<div class="sub">Charger ${esc(i.running_state.toLowerCase())}, stopped ${dur(off)} ago</div>` : '')],
+    ...(inUse ? [[`Time to full`, etaText(e.to_full_min, i.high, 'Full now', 'Not charging')], ['Time to empty', etaText(e.to_empty_min, i.low, 'Empty now', 'Not discharging')]] : []),
     ['Car battery', cap ? `${num(cap, 1)} kWh` + (st.health_pct ? ` <span class="muted">· ${num(st.health_pct, 0)}% health</span>` : '') : '<span class="muted">Not set</span>'],
   ]);
   // (the rest is what Predbat sees: folded under Details)
