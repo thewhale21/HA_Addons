@@ -281,19 +281,25 @@
     .row-item > .rb { padding: 2px 14px 14px; }
   }
   /* the map (Overview) */
-  .nv-card { position: relative; padding: 0 !important; overflow: hidden; height: calc(100vh - 150px); min-height: 320px; background: #121212; }
+  .nv-card { position: relative; padding: 0 !important; overflow: hidden; height: calc(100vh - 150px); height: calc(100dvh - 150px); min-height: 320px; background: #121212; }
   .nv-map { position: absolute; inset: 0; }
   .nv-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 24px; color: #9a9a9a; }
-  .nv-top { position: absolute; left: 12px; top: 10px; display: flex; gap: 8px; align-items: center; color: #e8e8e8; font-weight: 500; }
+  .nv-top { position: absolute; left: 12px; top: 10px; display: flex; gap: 8px; align-items: center; color: #fff; font-weight: 500; padding: 5px 6px 5px 12px; border-radius: 999px; background: rgba(18,22,30,.72); pointer-events: none; }
   .nv-chip { font-size: 12px; font-weight: 400; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,.12); }
   .nv-pick { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: var(--primary); color: #fff; padding: 6px 8px 6px 14px; border-radius: 999px; display: flex; gap: 10px; align-items: center; }
   .nv-tools { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 2px; padding: 3px; border-radius: 999px;
     background: rgba(18,22,30,.82); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
   .nv-btn { width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; font-size: 18px; line-height: 1; background: transparent; color: #fff; }
   .nv-btn:hover { background: rgba(255,255,255,.16); }
+  @media (hover: none) { .nv-btn:hover { background: transparent; } }
+  .nv-btn:active { background: rgba(255,255,255,.28); }
+  /* (a finger needs more to aim at than a mouse) */
+  @media (pointer: coarse) { .nv-btn { width: 44px; height: 44px; font-size: 20px; } }
+  /* (a phone on its side: the map as tall as the screen, once it's scrolled to) */
+  @media (max-height: 480px) and (orientation: landscape) { .nv-card { height: calc(100vh - 64px); height: calc(100dvh - 64px); min-height: 240px; } }
   .nv-pick[hidden], .nv-top[hidden] { display: none; }
-  /* (a phone: the credit and the back-home button above the buttons, not under them) */
-  @media (max-width: 480px) { .nv-map .nvcredit { bottom: 58px; } .nv-map .nvback { bottom: 76px; } }
+  /* (a wide screen: the map across more of it) */
+  @media (min-width: 1200px) { main:has(> #tab-overview:not([hidden])) { max-width: 1800px; } }
   .nv-card.picking .bld { cursor: pointer; }
   .nv-card.picking .bld:hover { filter: brightness(1.15) saturate(1.4); }
 </style>
@@ -757,9 +763,8 @@ function drawMap() {
   if (!sc || !window.NeighbourhoodView) return;
   nv.live = liveNow();
   nv.liveKey = mapKey(nv.live);
-  // (in layers, as the card is, but while picking your house: then its buildings can be clicked)
   NeighbourhoodView.render($('o-map'), sc, {rot: getRot(), zoom: NeighbourhoodView.zoom(0), live: nv.live, places: nv.places, occasions: nv.occasions, look: nv.look, label: sc.number ? `NO. ${sc.number}`.toUpperCase() : 'HOME',
-    pick: nv.picking, split: true, hideLabel: nv.picking, wheel: true});
+    pick: nv.picking, hideLabel: nv.picking, wheel: true});
   showMsg('');
   $('o-top').hidden = false;
   $('o-addr').textContent = [sc.number, sc.postcode].filter(Boolean).join(', ');

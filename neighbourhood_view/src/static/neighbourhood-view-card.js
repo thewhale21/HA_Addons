@@ -255,11 +255,10 @@
   /* What's being drawn now: night (lights on in windows), how likely a window in the building
    * being drawn is lit (CTX.lit: 0..1), and whether your house's chimney smokes (someone's home). */
   const CTX = {night: false, lit: 0, smoke: false, seed: 0, season: 'summer', snow: false, wet: false, windy: false, hail: false, leaves: 0,
-    split: false, top: [], house: false, hour: 12, weekday: true, temp: null, look: null, number: '', home: null, steam: 0};
-  /* Drawn in layers (split; see islandDrawn): in the still layers the lights don't twinkle and the
-   * trees don't sway, but what has to move (smoke, falling leaves, a TV's flicker...) is marked to
-   * keep moving (fx): small, so the browser only draws that bit again. */
-  const fx = (svg) => (CTX.split && svg ? svg.replace(/<animate(?:Transform|Motion)?\b/g, '$& data-nvk="1"') : svg);
+    house: false, hour: 12, weekday: true, temp: null, look: null, number: '', home: null, steam: 0};
+  // (ids for the gradients and clips: the same each time it's drawn, so a layer that hasn't changed is left alone)
+  let IDS = 0;
+  const uid = (k) => k + (++IDS).toString(36);
   const SNOW = '#f2f5f9';
   // (snow whitens things; a frost, below 5°C, just rimes them)
   const snowy = (c, k = 0.8) => (CTX.snow ? mix(c, SNOW, k) : CTX.frost ? mix(c, '#e3edf2', k * 0.5) : c);
@@ -311,7 +310,7 @@
     }
     if (lit && k > 0.7 && k < 0.8 && CTX.tv-- > 0) {
       const pts = [at(c - half * 0.8, zb + wh * 0.1), at(c + half * 0.8, zb + wh * 0.1), at(c + half * 0.8, zb + wh * 0.9), at(c - half * 0.8, zb + wh * 0.9)];
-      s += fx(`<polygon points="${pts.map((q2) => f(q2[0]) + ',' + f(q2[1])).join(' ')}" fill="rgb(140,180,255)" opacity=".15"><animate attributeName="opacity" values=".1;.45;.2;.5;.15;.35" dur="${(2 + k * 3).toFixed(1)}s" repeatCount="indefinite"/></polygon>`);
+      s += (`<polygon points="${pts.map((q2) => f(q2[0]) + ',' + f(q2[1])).join(' ')}" fill="rgb(140,180,255)" opacity=".15"><animate attributeName="opacity" values=".1;.45;.2;.5;.15;.35" dur="${(2 + k * 3).toFixed(1)}s" repeatCount="indefinite"/></polygon>`);
     }
     return s;
   }
@@ -456,7 +455,7 @@
             + `<animate attributeName="r" from=".7" to="2.6" dur="3.6s" begin="${k * 1.2}s" repeatCount="indefinite"/>`
             + `<animate attributeName="opacity" values="0;.85;0" dur="3.6s" begin="${k * 1.2}s" repeatCount="indefinite"/></circle>`;
         }
-        chim += fx(sm);
+        chim += sm;
       }
     }
     // a frosty morning: steam from a vent on some roofs (the boilers going)
@@ -468,7 +467,7 @@
         puff += `<circle cx="${f(t[0])}" cy="${f(t[1])}" r=".5" fill="#ffffff" opacity="0"><animate attributeName="cy" from="${f(t[1])}" to="${f(t[1] - 5)}" dur="4s" begin="${k * 2}s" repeatCount="indefinite"/>`
           + `<animate attributeName="r" from=".4" to="1.8" dur="4s" begin="${k * 2}s" repeatCount="indefinite"/><animate attributeName="opacity" values="0;.7;0" dur="4s" begin="${k * 2}s" repeatCount="indefinite"/></circle>`;
       }
-      chim += st + fx(puff);
+      chim += st + puff;
     }
     // (the chimney drawn before the roof if it's behind the ridge from here, after it if in front)
     svg += r.svg + roofBits(V, b, rect, h, rh, r, isHome, cols, roof) + chim;
@@ -710,7 +709,7 @@
         const sx = c[0] + (rnd(x, y, 150 + i) - 0.5) * r * 1.4, sy = c[1] + (rnd(y, x, 160 + i) - 0.5) * r;
         const dx = (CTX.windy ? 9 : 2.5) * (0.5 + rnd(x, y, 170 + i)), dur = (4 + rnd(x, y, 180 + i) * 4).toFixed(1), begin = (rnd(x, y, 190 + i) * 8).toFixed(1);
         const col = bloom ? g[2] : g[i % 3];
-        svg += fx(`<g opacity="0"><animateTransform attributeName="transform" type="translate" values="0 0;${f(dx * 0.4)} ${f(drop * 0.45)};${f(dx * 0.7)} ${f(drop * 0.75)};${f(dx)} ${f(drop)}" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
+        svg += (`<g opacity="0"><animateTransform attributeName="transform" type="translate" values="0 0;${f(dx * 0.4)} ${f(drop * 0.45)};${f(dx * 0.7)} ${f(drop * 0.75)};${f(dx)} ${f(drop)}" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
           + `<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.85;1" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
           + `<path d="M${f(sx - 0.35)} ${f(sy)}Q${f(sx)} ${f(sy - 0.3)} ${f(sx + 0.35)} ${f(sy)}Q${f(sx)} ${f(sy + 0.3)} ${f(sx - 0.35)} ${f(sy)}Z" fill="${col}">`
           + `<animateTransform attributeName="transform" type="rotate" values="0 ${f(sx)} ${f(sy)};180 ${f(sx)} ${f(sy)};360 ${f(sx)} ${f(sy)}" dur="${(1.6 + rnd(x, y, 200 + i)).toFixed(1)}s" repeatCount="indefinite"/></path></g>`);
@@ -1039,7 +1038,7 @@
       // (on a windy day, blowing about)
       cl += CTX.windy ? `<g>${r}<animateTransform attributeName="transform" type="rotate" values="-6 ${f(x)} ${f(y)};22 ${f(x)} ${f(y)};4 ${f(x)} ${f(y)};-6 ${f(x)} ${f(y)}" dur="${(1.1 + rnd(seed, i, 342) * 0.6).toFixed(2)}s" repeatCount="indefinite"/></g>` : r;
     }
-    return s + (CTX.windy ? fx(cl) : cl);
+    return s + cl;
   }
 
   function snowman(V, x, y, seed) {
@@ -1232,7 +1231,7 @@
           + `<animate attributeName="r" from=".3" to="1.4" dur="3s" begin="${k}s" repeatCount="indefinite"/>`
           + `<animate attributeName="opacity" values="0;.8;0" dur="3s" begin="${k}s" repeatCount="indefinite"/></circle>`;
       }
-      s += fx(m);
+      s += m;
     }
     return s;
   }
@@ -1429,7 +1428,7 @@
       for (let k = 0; k < (isHome ? 3 : 1); k++) {
         const dur = (4 + r(26 + k) * 2).toFixed(1), begin = (r(28 + k) * 4 + k * 1.4).toFixed(1), hx = t0[0] + (k - 1) * 1.2, hy = t0[1];
         const heart = `M${f(hx)} ${f(hy + 0.35)}c-.6 -.45 -.9 -.75 -.9 -1.05c0 -.3 .25 -.5 .5 -.5c.2 0 .35 .1 .4 .25c.05 -.15 .2 -.25 .4 -.25c.25 0 .5 .2 .5 .5c0 .3 -.3 .6 -.9 1.05z`;
-        things.push([V.d(x, y) - 0.01, fx(`<path d="${heart}" fill="rgb(236,64,122)" opacity="0"><animateTransform attributeName="transform" type="translate" values="0 0;.6 -5" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
+        things.push([V.d(x, y) - 0.01, (`<path d="${heart}" fill="rgb(236,64,122)" opacity="0"><animateTransform attributeName="transform" type="translate" values="0 0;.6 -5" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
           + `<animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.15;.7;1" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/></path>`)]);
       }
     }
@@ -1503,9 +1502,11 @@
   }
   function walker(seed, withDog = false) {
     const top = pick(TOPS, rnd(seed, 1, 350)), skin = pick(SKIN, rnd(seed, 2, 351)), dog = withDog || rnd(seed, 3, 352) < 0.3;
-    return `<line x1="-.12" y1="0" x2="-.12" y2="-.8" stroke="#37474f" stroke-width=".2"/><line x1=".12" y1="0" x2=".12" y2="-.8" stroke="#37474f" stroke-width=".2"/>`
-      + `<rect x="-.32" y="-1.65" width=".64" height=".95" rx=".2" fill="${top}"/><circle cx="0" cy="-1.95" r=".3" fill="${skin}"/>`
-      + (dog ? `<ellipse cx=".95" cy="-.32" rx=".45" ry=".22" fill="${pick(['#8d6e4c', '#3e2723', '#d7ccc8', '#f5f5f5'], rnd(seed, 4, 353))}"/><circle cx="1.38" cy="-.48" r=".16" fill="#5d4037"/><line x1=".25" y1="-1.1" x2="1.2" y2="-.5" stroke="#555555" stroke-width=".04"/>` : '');
+    const step = (0.85 + rnd(seed, 5, 354) * 0.25).toFixed(2);
+    const leg = (a) => `<line x1="${a}" y1="0" x2="0" y2="-.8" stroke="#37474f" stroke-width=".2"><animate attributeName="x1" values="${a};${-a};${a}" dur="${step}s" repeatCount="indefinite"/></line>`;
+    return leg(-0.3) + leg(0.3)
+      + `<g><rect x="-.32" y="-1.65" width=".64" height=".95" rx=".2" fill="${top}"/><circle cx="0" cy="-1.95" r=".3" fill="${skin}"/>`
+      + (dog ? `<ellipse cx=".95" cy="-.32" rx=".45" ry=".22" fill="${pick(['#8d6e4c', '#3e2723', '#d7ccc8', '#f5f5f5'], rnd(seed, 4, 353))}"/><circle cx="1.38" cy="-.48" r=".16" fill="#5d4037"/><line x1=".25" y1="-1.1" x2="1.2" y2="-.5" stroke="#555555" stroke-width=".04"/>` : '') + '</g>';
   }
   function duck(seed) {
     const brown = rnd(seed, 1, 360) < 0.5;
@@ -1541,14 +1542,300 @@
         s += `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(R * 0.075)}" fill="${col}" opacity="0">${an('cx', `${f(cx)};${f(cx)};${f(ex)};${f(ex)}`)}${an('cy', `${f(cy)};${f(cy)};${f(ey)};${f(ey)}`)}${an('opacity', '0;1;0;0')}</circle>`;
       }
     }
-    return `<g class="nvfireworks" pointer-events="none">${s}</g>`;
+    return `<g class="nvfireworks">${s}</g>`;
+  }
+
+  // ---------- motion: what moves, played on a canvas ----------
+  /* The drawing says what moves in SVG's own words (<animate>, <animateTransform>, <animateMotion>),
+   * but the browser never plays them: a moving part inside a picture of 17,000 shapes makes it
+   * paint the picture again every frame. lift() takes the moving parts out of the drawing, compile()
+   * turns them into shapes a canvas can draw, and each map's Stage draws them, one frame at a
+   * time, all by one clock (so nothing jumps back to its start when the map's drawn again). */
+  const ANIMATED = /<animate/;
+  const ANIM_TAGS = /<animate(?:Transform|Motion)?\b[^>]*\/>/g;
+  /* The drawing `s` without its moving parts, each given to take(svg) with the groups it's in; one
+   * it answers false for (or take null: all of them) stays where it is, still. */
+  function lift(s, take) {
+    if (!ANIMATED.test(s)) return s;
+    if (!take) return s.replace(ANIM_TAGS, '');
+    const re = /<(\/?)([a-zA-Z]+)[^>]*?(\/?)>/g, open = [];
+    let found = [], m;
+    while ((m = re.exec(s))) {
+      const [tag, close, name, self] = m;
+      if (!close && name.startsWith('animate')) { if (open.length) open[open.length - 1].moves = true; continue; }
+      if (!close && !self) { open.push({at: m.index, tag, name}); continue; }
+      if (!close) continue;
+      const el = open.pop();
+      if (!el || !el.moves) continue;
+      // (a moving part inside a moving part goes with it)
+      found = found.filter((q) => q.a < el.at);
+      found.push({a: el.at, b: re.lastIndex, inside: open.filter((o) => o.name === 'g' && /transform|opacity/.test(o.tag)).map((o) => o.tag)});
+    }
+    let out = '', at = 0;
+    for (const q of found) {
+      const bit = s.slice(q.a, q.b), whole = q.inside.join('') + bit + '</g>'.repeat(q.inside.length);
+      out += s.slice(at, q.a) + (take(whole) === false ? bit.replace(ANIM_TAGS, '') : '');
+      at = q.b;
+    }
+    return out + s.slice(at);
+  }
+  // Roughly where a drawing is: its first point
+  function firstPoint(s) {
+    const m = /\bcx="([-\d.]+)" cy="([-\d.]+)"|\bpoints="([-\d.]+),([-\d.]+)|\bd="M([-\d.]+)[ ,]?([-\d.]+)|\bx1?="([-\d.]+)" y1?="([-\d.]+)"/.exec(s);
+    if (!m) return null;
+    const v = m.slice(1).filter((x) => x !== undefined).map(Number);
+    return [v[0], v[1]];
+  }
+
+  // Matrices as [a, b, c, d, e, f], as SVG and canvas have them
+  const ID = [1, 0, 0, 1, 0, 0];
+  const mul = (p, q) => [p[0] * q[0] + p[2] * q[1], p[1] * q[0] + p[3] * q[1], p[0] * q[2] + p[2] * q[3], p[1] * q[2] + p[3] * q[3],
+    p[0] * q[4] + p[2] * q[5] + p[4], p[1] * q[4] + p[3] * q[5] + p[5]];
+  const rotation = (deg, x = 0, y = 0) => {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return [c, s, -s, c, x - x * c + y * s, y - x * s - y * c];
+  };
+  const NUM = /-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gi;
+  const nums = (s) => (String(s).match(NUM) || []).map(Number);
+  function matrixOf(str) {
+    let m = ID;
+    for (const [, k, a] of String(str || '').matchAll(/(\w+)\(([^)]*)\)/g)) {
+      const v = nums(a);
+      m = mul(m, k === 'translate' ? [1, 0, 0, 1, v[0], v[1] || 0] : k === 'scale' ? [v[0], 0, 0, v[1] === undefined ? v[0] : v[1], 0, 0]
+        : k === 'rotate' ? rotation(v[0], v[1], v[2]) : k === 'matrix' ? v : ID);
+    }
+    return m;
+  }
+  // The box round a path (its points and, for curves, their handles; an arc: its ends and radii)
+  const ARGS = {m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0};
+  function pathBox(d) {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    let x = 0, y = 0, sx = 0, sy = 0;
+    const to = (u, v, r = 0) => { b[0] = Math.min(b[0], u - r); b[1] = Math.min(b[1], v - r); b[2] = Math.max(b[2], u + r); b[3] = Math.max(b[3], v + r); };
+    for (const [, c, a] of d.matchAll(/([a-z])([^a-z]*)/gi)) {
+      const k = c.toLowerCase(), rel = c === k, n = ARGS[k], v = nums(a);
+      if (k === 'z') { x = sx; y = sy; continue; }
+      for (let i = 0; i + n <= v.length; i += n) {
+        const q = v.slice(i, i + n), ox = rel ? x : 0, oy = rel ? y : 0;
+        if (k === 'h') x = ox + q[0]; else if (k === 'v') y = oy + q[0];
+        else if (k === 'a') { x = ox + q[5]; y = oy + q[6]; to(x, y, Math.max(q[0], q[1])); }
+        else { for (let j = 0; j < n; j += 2) to(ox + q[j], oy + q[j + 1]); x = ox + q[n - 2]; y = oy + q[n - 1]; }
+        to(x, y);
+        if (k === 'm' && !i) { sx = x; sy = y; }
+      }
+    }
+    return b;
+  }
+
+  // An <animate…>'s value at time t (s): its steps, how far through, eased straight between them
+  function timed(el) {
+    const a = (k) => el.getAttribute(k);
+    const o = {attr: a('attributeName'), type: a('type'), dur: parseFloat(a('dur')) || 1, begin: parseFloat(a('begin')) || 0};
+    o.vals = (a('values') ? a('values').split(';') : a('from') != null ? [a('from'), a('to')] : []).map((v) => v.trim()).filter(Boolean);
+    const kt = a('keyTimes');
+    o.at = kt ? kt.split(';').map(Number) : o.vals.map((v, i) => i / (o.vals.length - 1));
+    o.v = o.vals.map(nums);
+    return o;
+  }
+  function through(o, t) { const p = ((t - o.begin) / o.dur) % 1; return p < 0 ? p + 1 : p; }
+  function step(o, p) {
+    let i = 0;
+    while (i < o.at.length - 2 && p >= o.at[i + 1]) i++;
+    const w = o.at[i + 1] - o.at[i];
+    return [i, w > 0 ? Math.min(1, Math.max(0, (p - o.at[i]) / w)) : 1];
+  }
+  function valueAt(o, t, k = 0) { const [i, u] = step(o, through(o, t)); return o.v[i][k] + (o.v[i + 1][k] - o.v[i][k]) * u; }
+
+  // The way something goes (<animateMotion>): its line, by length
+  function routeOf(el) {
+    const o = timed(el), d = el.getAttribute('path') || '', v = nums(d), P = [];
+    for (let i = 0; i + 1 < v.length; i += 2) if (!P.length || v[i] !== P[P.length - 1][0] || v[i + 1] !== P[P.length - 1][1]) P.push([v[i], v[i + 1]]);
+    o.loop = /z\s*$/i.test(d);
+    if (o.loop && P.length) P.push(P[0]);
+    o.P = P; o.L = [0];
+    for (let i = 1; i < P.length; i++) o.L.push(o.L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    o.len = o.L[o.L.length - 1];
+    o.turns = el.getAttribute('rotate') === 'auto';
+    const kp = el.getAttribute('keyPoints');
+    o.v = (kp ? kp.split(';') : ['0', '1']).map((x) => [Number(x)]);
+    o.at = kp ? el.getAttribute('keyTimes').split(';').map(Number) : [0, 1];
+    return o;
+  }
+  function along(o, s) {
+    if (o.loop) s = ((s % o.len) + o.len) % o.len; else s = Math.max(0, Math.min(o.len, s));
+    let lo = 0, hi = o.L.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (o.L[m] <= s) lo = m; else hi = m; }
+    const w = o.L[hi] - o.L[lo] || 1, u = (s - o.L[lo]) / w;
+    return [o.P[lo][0] + (o.P[hi][0] - o.P[lo][0]) * u, o.P[lo][1] + (o.P[hi][1] - o.P[lo][1]) * u];
+  }
+  /* Where it is at time t: [x, y, cos, sin, opacity]. A vehicle turns into a bend over its own
+   * length, rather than snapping round at it, and comes and goes gently at its street's ends;
+   * a person or a duck faces the way it's going. */
+  const HALF_CAR = 1.6, FADE = 5;
+  function placeOn(o, t) {
+    const [i, u] = step(o, through(o, t)), k = o.v[i][0] + (o.v[i + 1][0] - o.v[i][0]) * u, s = k * o.len, [x, y] = along(o, s);
+    const a = along(o, s - HALF_CAR), b = along(o, s + HALF_CAR), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    if (!o.turns) return [x, y, (o.v[i + 1][0] < o.v[i][0] ? -dx : dx) < 0 ? -1 : 1, 0, 1];
+    return [x, y, dx / l, dy / l, o.loop ? 1 : Math.max(0, Math.min(1, s / FADE, (o.len - s) / FADE))];
+  }
+
+  // Shapes from the moving parts' SVG: {m, op, kids} or {m, op, path, fill, stroke...}, and what changes
+  function compile(svg, base = ID) {
+    const holder = document.createElement('template');
+    holder.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${svg}</svg>`;
+    return [...holder.content.firstChild.children].map((el) => shapeOf(el, {})).filter(Boolean).map((n) => {
+      const b = boxOf(n), route = n.route;
+      const item = {n, base, route, seed: 0};
+      if (route) {
+        const r = Math.max(Math.abs(b[0]), Math.abs(b[1]), Math.abs(b[2]), Math.abs(b[3]));
+        item.r = r;
+        const q = [Infinity, Infinity, -Infinity, -Infinity];
+        for (const [x, y] of route.P) { q[0] = Math.min(q[0], x - r); q[1] = Math.min(q[1], y - r); q[2] = Math.max(q[2], x + r); q[3] = Math.max(q[3], y + r); }
+        item.box = moved(q, base);
+      } else item.box = moved(b, base);
+      return item;
+    });
+  }
+  const INHERIT = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'fill-opacity', 'stroke-opacity'];
+  function shapeOf(el, from) {
+    const tag = el.tagName.toLowerCase(), a = (k) => el.getAttribute(k);
+    if (/^(animate|title|defs|clippath)/.test(tag)) return null;
+    const st = {...from};
+    for (const k of INHERIT) if (a(k) != null) st[k] = a(k);
+    const n = {m: a('transform') ? matrixOf(a('transform')) : null, op: a('opacity') != null ? Number(a('opacity')) : 1, ch: {}};
+    for (const c of el.children) {
+      const k = c.tagName.toLowerCase();
+      if (k === 'animatemotion') n.route = routeOf(c);
+      else if (k === 'animatetransform') { n.tf = timed(c); n.m = null; }
+      else if (k === 'animate') { const o = timed(c); if (o.vals.length > 1) n.ch[o.attr] = o; }
+    }
+    n.moves = !!(n.route || n.tf || Object.keys(n.ch).length);
+    if (tag === 'g') {
+      n.kids = [...el.children].map((c) => shapeOf(c, st)).filter(Boolean);
+      n.live = n.moves || n.kids.some((k) => k.live);
+      return n;
+    }
+    n.live = n.moves;
+    n.tag = tag; n.a = {};
+    for (const k of ['cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2']) if (a(k) != null) n.a[k] = Number(a(k));
+    n.d = tag === 'path' ? a('d') : null;
+    if (tag === 'polygon' || tag === 'polyline') { n.pts = nums(a('points')); n.shut = tag === 'polygon'; }
+    if (n.ch.d) n.cmds = n.ch.d.vals.map((d) => [...d.matchAll(/([a-z])([^a-z]*)/gi)].map(([, c, v]) => [c, nums(v)]));
+    if (tag === 'text') { n.text = el.textContent; n.size = Number(a('font-size')) || 1; n.anchor = a('text-anchor'); }
+    const col = (v) => (v && v !== 'none' && !v.startsWith('url(') ? v : null);
+    n.fill = tag === 'line' ? null : st.fill === undefined ? '#000' : col(st.fill);
+    n.stroke = col(st.stroke); n.sw = st['stroke-width'] !== undefined ? Number(st['stroke-width']) : 1;
+    n.cap = st['stroke-linecap'] || 'butt'; n.join = st['stroke-linejoin'] || 'miter';
+    n.dash = st['stroke-dasharray'] ? nums(st['stroke-dasharray']) : null;
+    n.fo = st['fill-opacity'] !== undefined ? Number(st['fill-opacity']) : 1; n.so = st['stroke-opacity'] !== undefined ? Number(st['stroke-opacity']) : 1;
+    if (!n.ch.d && !Object.keys(n.ch).some((k) => k in n.a)) { n.path = new Path2D(); trace(n.path, n, 0); }
+    return n;
+  }
+  // Its outline at time t, on to a canvas's path or a Path2D
+  function trace(c, n, t) {
+    const v = (k, d = 0) => (n.ch[k] ? valueAt(n.ch[k], t) : n.a[k] === undefined ? d : n.a[k]);
+    if (n.tag === 'circle') { const x = v('cx'), y = v('cy'), r = Math.max(0, v('r')); c.moveTo(x + r, y); c.arc(x, y, r, 0, 6.2832); } else if (n.tag === 'ellipse') {
+      const x = v('cx'), y = v('cy'), rx = Math.max(0, v('rx')), ry = Math.max(0, v('ry')); c.moveTo(x + rx, y); c.ellipse(x, y, rx, ry, 0, 0, 6.2832);
+    } else if (n.tag === 'line') { c.moveTo(v('x1'), v('y1')); c.lineTo(v('x2'), v('y2')); } else if (n.tag === 'rect') {
+      const x = v('x'), y = v('y'), w = v('width'), h = v('height'), r = Math.min(v('rx'), w / 2, h / 2);
+      if (!r) { c.rect(x, y, w, h); return; }
+      c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+    } else if (n.pts) {
+      for (let i = 0; i + 1 < n.pts.length; i += 2) if (i) c.lineTo(n.pts[i], n.pts[i + 1]); else c.moveTo(n.pts[0], n.pts[1]);
+      if (n.shut) c.closePath();
+    } else if (n.cmds) {
+      // (a flag, a bird's wings: the same commands, their numbers between one shape and the next)
+      const [i, u] = step(n.ch.d, through(n.ch.d, t)), A = n.cmds[i], B = n.cmds[i + 1];
+      let x = 0, y = 0;
+      A.forEach(([k, q], j) => {
+        const w = q.map((z, m) => z + (B[j][1][m] - z) * u), rel = k === k.toLowerCase(), K = k.toUpperCase();
+        if (K === 'Z') { c.closePath(); return; }
+        for (let m = 0; m < w.length; m += ARGS[K.toLowerCase()]) {
+          const e = w.slice(m, m + ARGS[K.toLowerCase()]).map((z, g) => (rel ? z + (g % 2 ? y : x) : z));
+          if (K === 'M' && !m) c.moveTo(e[0], e[1]); else if (K === 'L' || K === 'M') c.lineTo(e[0], e[1]);
+          else if (K === 'Q') c.quadraticCurveTo(...e); else if (K === 'C') c.bezierCurveTo(...e);
+          [x, y] = e.slice(-2);
+        }
+      });
+    } else if (n.d && c.addPath) c.addPath(new Path2D(n.d));
+  }
+  const moved = (b, m) => {
+    const P = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+    return [Math.min(...P.map((p) => p[0])), Math.min(...P.map((p) => p[1])), Math.max(...P.map((p) => p[0])), Math.max(...P.map((p) => p[1]))];
+  };
+  // The box it's ever in (so what's out of sight isn't drawn)
+  function boxOf(n) {
+    let b;
+    const all = (k, d = 0) => (n.ch[k] ? n.ch[k].v.map((v) => v[0]) : [n.a[k] === undefined ? d : n.a[k]]);
+    if (n.kids) {
+      b = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const k of n.kids) { const q = boxOf(k); b = [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[2]), Math.max(b[3], q[3])]; }
+    } else {
+      const sw = n.stroke ? n.sw / 2 : 0;
+      if (n.tag === 'circle' || n.tag === 'ellipse') {
+        const rx = Math.max(...all(n.tag === 'circle' ? 'r' : 'rx')), ry = Math.max(...all(n.tag === 'circle' ? 'r' : 'ry'));
+        b = [Math.min(...all('cx')) - rx, Math.min(...all('cy')) - ry, Math.max(...all('cx')) + rx, Math.max(...all('cy')) + ry];
+      } else if (n.tag === 'line') b = [Math.min(...all('x1'), ...all('x2')), Math.min(...all('y1'), ...all('y2')), Math.max(...all('x1'), ...all('x2')), Math.max(...all('y1'), ...all('y2'))];
+      else if (n.pts) { const X = n.pts.filter((v, i) => !(i % 2)), Y = n.pts.filter((v, i) => i % 2); b = [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)]; } else if (n.tag === 'path') {
+        b = (n.ch.d ? n.ch.d.vals : [n.d]).map(pathBox).reduce((p, q) => [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])]);
+      } else if (n.text) { const w = n.size * n.text.length; b = [n.a.x - w, n.a.y - n.size, n.a.x + w, n.a.y + n.size]; } else b = [n.a.x || 0, n.a.y || 0, (n.a.x || 0) + (n.a.width || 0), (n.a.y || 0) + (n.a.height || 0)];
+      b = [b[0] - sw, b[1] - sw, b[2] + sw, b[3] + sw];
+    }
+    if (n.m) b = moved(b, n.m);
+    if (n.tf && n.tf.type === 'translate') { const X = n.tf.v.map((v) => v[0]), Y = n.tf.v.map((v) => v[1] || 0); b = [b[0] + Math.min(...X), b[1] + Math.min(...Y), b[2] + Math.max(...X), b[3] + Math.max(...Y)]; }
+    if (n.tf && n.tf.type === 'rotate') {
+      const [, x = 0, y = 0] = n.tf.v[0], r = Math.max(...[[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]].map(([u, v]) => Math.hypot(u - x, v - y)));
+      b = [x - r, y - r, x + r, y + r];
+    }
+    return b;
+  }
+
+  /* Draws one shape (and those in it) at time t, with matrix m. A vehicle or a person that doesn't
+   * change in itself is drawn once, to a small picture of its own, and that's drawn each frame. */
+  function paintShape(c, n, m, op, t, sprites) {
+    if (n.ch.opacity) op *= valueAt(n.ch.opacity, t); else op *= n.op;
+    if (op < 0.01) return;
+    if (n.tf) {
+      const [i, u] = step(n.tf, through(n.tf, t)), A = n.tf.v[i], B = n.tf.v[i + 1], at = (k) => (A[k] || 0) + ((B[k] || 0) - (A[k] || 0)) * u;
+      m = mul(m, n.tf.type === 'rotate' ? rotation(at(0), at(1), at(2)) : n.tf.type === 'scale' ? [at(0), 0, 0, A.length > 1 ? at(1) : at(0), 0, 0] : [1, 0, 0, 1, at(0), at(1)]);
+    } else if (n.m) m = mul(m, n.m);
+    if (n.kids) {
+      if (sprites && !n.kids.some((k) => k.live) && n.kids.length > 1) { const s = sprites(n); if (s) { c.globalAlpha = op; c.setTransform(m[0] / s.k, m[1] / s.k, m[2] / s.k, m[3] / s.k, m[4] + (m[0] * s.x + m[2] * s.y), m[5] + (m[1] * s.x + m[3] * s.y)); c.drawImage(s.cv, 0, 0); return; } }
+      for (const k of n.kids) paintShape(c, k, m, op, t, sprites);
+      return;
+    }
+    c.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    if (n.text) { c.globalAlpha = op; c.fillStyle = n.fill || '#000'; c.font = `${n.size}px sans-serif`; c.textAlign = n.anchor === 'middle' ? 'center' : 'left'; c.fillText(n.text, n.a.x || 0, n.a.y || 0); return; }
+    if (!n.path) { c.beginPath(); trace(c, n, t); }
+    if (n.fill) { c.globalAlpha = op * n.fo; c.fillStyle = n.fill; if (n.path) c.fill(n.path); else c.fill(); }
+    if (n.stroke) {
+      c.globalAlpha = op * n.so; c.strokeStyle = n.stroke; c.lineWidth = n.sw; c.lineCap = n.cap; c.lineJoin = n.join;
+      if (n.dash) { c.setLineDash(n.dash); c.lineDashOffset = n.ch['stroke-dashoffset'] ? valueAt(n.ch['stroke-dashoffset'], t) : 0; }
+      if (n.path) c.stroke(n.path); else c.stroke();
+      if (n.dash) c.setLineDash([]);
+    }
+  }
+  // (a few sizes kept, by the zoom: a new one's made when it's come to rest)
+  function spriteMaker(k) {
+    return (n) => {
+      if (n.sprite && n.sprite.k === k) return n.sprite;
+      const b = n.spriteBox || (n.spriteBox = boxOf({...n, m: null, tf: null, ch: {}}));
+      const w = Math.ceil((b[2] - b[0]) * k) + 4, h = Math.ceil((b[3] - b[1]) * k) + 4;
+      if (!(w > 4 && h > 4) || w * h > 400000) return null;
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const c = cv.getContext('2d'), m = [k, 0, 0, k, 2 - b[0] * k, 2 - b[1] * k];
+      for (const q of n.kids) paintShape(c, q, m, 1, 0, null);
+      n.sprite = {cv, k, x: b[0] - 2 / k, y: b[1] - 2 / k};
+      return n.sprite;
+    };
   }
 
   const PIN_H = 250;  // (pins and faces sized as on a 250 m map, whatever the map's size)
 
   // A person's face (their picture, else their initials on their colour), at cx, cy
   function avatar(cx, cy, r, fs, p, title) {
-    const col = personColour(p.entity_id || p.name), clip = 'nvp' + Math.random().toString(36).slice(2, 8);
+    const col = personColour(p.entity_id || p.name), clip = uid('nvp');
     return `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r + fs * 0.12)}" fill="#ffffff"/>`
       + `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" fill="${col}"/>`
       + `<text x="${f(cx)}" y="${f(cy)}" fill="#ffffff" font-size="${f(r * 0.8)}" font-family="sans-serif" font-weight="700" text-anchor="middle" dominant-baseline="central">${esc(p.initials || '?')}</text>`
@@ -1600,21 +1887,13 @@
     CTX.steam = 12; CTX.tv = LITE ? 3 : 8;
     const motion = opts.motion !== false;
     const out = [];
-    // Split into layers (opts.split): the ground, still; what moves on it (traffic, ripples...); the
-    // buildings, trees and gardens, still; and what moves over them. The page puts each in its own
-    // layer, so a moving car doesn't make the browser draw the whole map again every frame.
-    const split = !!opts.split;
-    CTX.split = split; CTX.top = [];
-    const gAnim = [], gAnim2 = [], ANIM = /<animate/;
-    const still = (s) => s.replace(/<animate(?:Transform|Motion)?\b(?![^>]*data-nvk)[^>]*\/>/g, '');
-    // (on the ground: still things in place; moving ones (or `mode` true) to the moving layer;
-    // `mode` 'still': kept in place, but not moving)
-    const P = (s, mode) => {
-      if (!split) out.push(s);
-      else if (mode === 'still') out.push(still(s));
-      else (mode || ANIM.test(s) ? gAnim : out).push(s);
-    };
-    const P2 = (s) => (split && ANIM.test(s) ? gAnim2 : out).push(s);
+    /* Drawn in still layers (the ground; the buildings, trees and gardens; the pins), each its own
+     * picture, with what moves lifted out of them (lift) and played on a canvas under, between or
+     * over them (see Stage): so a moving car never makes the browser draw the map again. */
+    const gUnder = [], gAnim = [], gAnim2 = [], gTop = [];
+    // (on the ground; `mode` 'still': kept in place and not moving)
+    const P = (s, mode) => { out.push(lift(s, mode === 'still' ? null : (a) => gAnim.push(a))); };
+    const P2 = (s) => { out.push(lift(s, (a) => gAnim2.push(a))); };
     // the chunk of ground, torn out: its earth sides (those facing the viewer, back ones first),
     // then its top, with a lip of turf
     const edge = outline(H, (scene.lat || 0) * 1000 + (scene.lon || 0) * 7000);
@@ -1644,16 +1923,16 @@
     for (let k = 0; k < 4 && front.length; k++) {
       const [x, y, dp] = front[Math.floor(rnd(seed0, k, 77) * front.length)];
       const r = shard(V, x * 0.92, y * 0.92, -dp - 7 - rnd(seed0, k, 78) * 12, 2 + rnd(seed0, k, 79) * 3.5, seed0 + k);
-      out.push(r.svg); low = Math.max(low, r.low);
+      gUnder.push(r.svg); low = Math.max(low, r.low);
     }
     for (const sd of sides) out.push(sd[1]);
     const topPts = edge.map(([x, y]) => V.p(x, y, 0));
     const groundCol = CTX.season === 'winter' ? mix(C.ground, '#b9c2a4', 0.35) : CTX.season === 'autumn' ? mix(C.ground, '#cfd39a', 0.25) : C.ground;
     out.push(poly(topPts, snowy(groundCol, 0.85), ` stroke="${snowy(C.turf, 0.7)}" stroke-width="1.6" stroke-linejoin="round"`));
     // the ground: areas, water, roads, railways (kept to the board: a road's end doesn't stick out)
-    const clip = 'nvclip' + Math.random().toString(36).slice(2, 8);
+    const clip = uid('nvclip');
     out.push(`<clipPath id="${clip}"><polygon points="${pts(topPts)}"/></clipPath><g clip-path="url(#${clip})">`);
-    const wid = 'nvw' + Math.random().toString(36).slice(2, 8);
+    const wid = uid('nvw');
     P(`<defs><radialGradient id="${wid}"><stop offset="0" stop-color="#b4def6"/><stop offset=".7" stop-color="${C.water}"/><stop offset="1" stop-color="#6eaedb"/></radialGradient></defs>`);
     for (const a of scene.areas || []) {
       const Q = a.p.map(([x, y]) => V.p(x, y, 0));
@@ -1680,7 +1959,7 @@
       // allotments: rows of beds (bare in winter), a path down the middle of each plot, the odd shed
       const xs = a.p.map((q) => q[0]), ys = a.p.map((q) => q[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      const cid = 'nva' + Math.random().toString(36).slice(2, 8), along = x1 - x0 >= y1 - y0, st = [];
+      const cid = uid('nva'), along = x1 - x0 >= y1 - y0, st = [];
       for (let k = (along ? y0 : x0) + 0.8; k < (along ? y1 : x1); k += 2.6) {
         const q = along ? [[x0, k], [x1, k], [x1, k + 1.5], [x0, k + 1.5]] : [[k, y0], [k + 1.5, y0], [k + 1.5, y1], [k, y1]];
         st.push(poly(q.map(([x, y]) => V.p(x, y, 0)), snowy(C.bed, 0.85)));
@@ -1703,7 +1982,7 @@
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       if (a.k !== 'water') {
         if (CTX.snow || (x1 - x0) * (y1 - y0) < 900) continue;
-        const cid = 'nvm' + Math.random().toString(36).slice(2, 8), ang = rnd(x0, y0, 380) * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang);
+        const cid = uid('nvm'), ang = rnd(x0, y0, 380) * Math.PI, ca = Math.cos(ang), sa = Math.sin(ang);
         const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, R = Math.hypot(x1 - x0, y1 - y0) / 2, st = [];
         for (let k = -R; k < R; k += 8) {
           const q = [[k, -R], [k + 4, -R], [k + 4, R], [k, R]].map(([u, v]) => V.p(cx + u * ca - v * sa, cy + u * sa + v * ca, 0));
@@ -2061,7 +2340,6 @@
         P(mover(spath(V, bit), walk * 2, -rnd(i, H, 323) * walk * 2, walker(i + H, i < dogs), ' keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear"'));
       }
     }
-    P(nearCars.map((c) => car(V, c)).join(''), true);
     // shadows: each building's and tree's, cast on the ground (soft by day; none at night)
     if (!CTX.night) {
       // (from the real sun when Home Assistant says where it is, else from behind on the left)
@@ -2098,7 +2376,7 @@
         acc -= L;
       }
     }
-    const gid = 'nvg' + Math.random().toString(36).slice(2, 8);
+    const gid = uid('nvg');
     P(`<defs><radialGradient id="${gid}"><stop offset="0" stop-color="${LIGHT}" stop-opacity=".6"/><stop offset=".55" stop-color="${LIGHT}" stop-opacity=".22"/><stop offset="1" stop-color="${LIGHT}" stop-opacity="0"/></radialGradient></defs>`);
     if (CTX.night) for (const [x, y] of lamps) { const g = V.p(x, y, 0); P(`<ellipse cx="${f(g[0])}" cy="${f(g[1])}" rx="8" ry="${f(8 * SE)}" fill="url(#${gid})"/>`); }
     // your house: a ring pulsing out on the ground round it, so it's easy to spot
@@ -2124,7 +2402,7 @@
             edge.forEach((q, j) => { const d = Math.hypot(q[0] - E[0], q[1] - E[1]); if (d < bd) { bd = d; ei = j; } });
             const p0 = edge[ei], q0 = edge[(ei + 1) % edge.length], [, aw] = V.n(q0[1] - p0[1], -(q0[0] - p0[0]));
             if (aw < 0) {
-              const top = V.p(E[0], E[1], -0.3), bot = V.p(E[0], E[1], -p0[2] - 16), ww = Math.max(1.2, wv.w * 0.45), wid = 'nvf' + Math.random().toString(36).slice(2, 8);
+              const top = V.p(E[0], E[1], -0.3), bot = V.p(E[0], E[1], -p0[2] - 16), ww = Math.max(1.2, wv.w * 0.45), wid = uid('nvf');
               let s2 = `<defs><linearGradient id="${wid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.water}"/><stop offset=".75" stop-color="#d6ecfa" stop-opacity=".85"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>`
                 + poly([[top[0] - ww, top[1]], [top[0] + ww, top[1]], [bot[0] + ww * 1.4, bot[1]], [bot[0] - ww * 1.4, bot[1]]], `url(#${wid})`);
               for (let k = -1; k <= 1; k++) {
@@ -2175,6 +2453,8 @@
       out.push(`<ellipse cx="${f(g[0])}" cy="${f(g[1])}" rx="18" ry="${f(18 * SE)}" fill="url(#${gid})"/>`);
     }
     const cut1 = out.length;
+    // (the cars parked on the near side: over the traffic going past behind them)
+    out.push(nearCars.map((c) => car(V, c)).join(''));
     // the buildings and trees, back to front
     const things = [];
     let pin = null, homeBox = null;
@@ -2219,13 +2499,14 @@
         homeBox = [Math.min(...sp.map((q) => q[0])), Math.min(...sp.map((q) => q[1])), Math.max(...sp.map((q) => q[0])), Math.max(...sp.map((q) => q[1]))];
       }
       const attrs = opts.pick && opts.isHome ? ` data-id="${b.id}" class="bld"` : '';
-      things.push([V.d(cx, cy), `<g${attrs}>${d.svg}</g>`]);
+      const hh = (b.h || 6) + (b.r === 'gable' ? (b.rh || 2.5) * 0.6 : 0);
+      things.push([V.d(cx, cy), `<g${attrs}>${d.svg}</g>`, hull(b.p.flatMap(([x, y]) => [V.p(x, y, 0), V.p(x, y, hh)]))]);
     }
     for (const t of scene.trees || []) {
       if (!on(t[0], t[1]) || byHome(t[0], t[1], t[2])) continue;
       const s = tree(V, t);
-      // (on a windy day, swaying, each in its own time)
-      things.push([V.d(t[0], t[1]), CTX.windy && !split ? `<g class="nvsway" style="animation-delay:-${(rnd(t[0], t[1], 210) * 3).toFixed(2)}s">${s}</g>` : s]);
+      const c = V.p(t[0], t[1], 4 * (t[2] || 1)), r = 2 * (t[2] || 1);
+      things.push([V.d(t[0], t[1]), s, [[c[0] - r, c[1]], [c[0], c[1] - r], [c[0] + r, c[1]], [c[0], c[1] + r]]]);
     }
     for (const L of lamps) if (!byHome(L[0], L[1], 0.2)) things.push([V.d(L[0], L[1]), lamp(V, L)]);
     for (const [x, y, cols] of allotSheds) if (on(x, y)) things.push([V.d(x, y), box(V, x, y, 0, 2, 1.6, 0, 2, cols, snowy('#5d4a3a', 0.85))]);
@@ -2275,30 +2556,40 @@
     }
     for (const [x, y, k, ang] of furn) if (on(x, y)) things.push([V.d(x, y), furniture(V, x, y, k, ang ?? nearAng(x, y))]);
     things.sort((a, b) => b[0] - a[0]);
-    for (const t of things) out.push(split ? still(t[1]) : t[1]);
-    const cut2 = out.length;
+    const from = out.length;
+    for (const t of things) out.push(t[1]);
     // rain splashing on the ground all over (or hailstones lying about)
     if ((CTX.wet && !LITE) || CTX.hail) {
-      const sp = [];
-      for (let i = 0; i < (CTX.hail ? 50 : 18); i++) {
+            for (let i = 0; i < (CTX.hail ? 50 : 18); i++) {
         const x = (rnd(i, H, 230) - 0.5) * 2 * H, y = (rnd(H, i, 231) - 0.5) * 2 * H;
         if (!on(x, y)) continue;
         const c = V.p(x, y, 0);
-        if (CTX.hail) { sp.push(`<circle cx="${f(c[0])}" cy="${f(c[1])}" r=".22" fill="#ffffff" opacity=".9"/>`); continue; }
+        if (CTX.hail) { out.push(`<circle cx="${f(c[0])}" cy="${f(c[1])}" r=".22" fill="#ffffff" opacity=".9"/>`); continue; }
         const dur = (0.7 + rnd(i, 1, 232) * 0.6).toFixed(2), begin = (rnd(i, 2, 233) * 1.5).toFixed(2);
-        sp.push(`<ellipse cx="${f(c[0])}" cy="${f(c[1])}" rx=".1" ry=".06" fill="none" stroke="#e8f2fa" stroke-width=".18" opacity="0">`
+        gTop.push(`<ellipse cx="${f(c[0])}" cy="${f(c[1])}" rx=".1" ry=".06" fill="none" stroke="#e8f2fa" stroke-width=".18" opacity="0">`
           + `<animate attributeName="rx" values=".1;.9" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/><animate attributeName="ry" values=".06;${f(0.9 * SE)}" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
           + `<animate attributeName="opacity" values=".85;0" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/></ellipse>`);
       }
-      out.push(`<g pointer-events="none">${sp.join('')}</g>`);
     }
+    const cut2 = out.length;
     // night: everything darker and bluer, but the lit windows
     if (CTX.night) {
       const cache = {};
-      for (const L of [out, gAnim, gAnim2, CTX.top]) {
+      for (const L of [out, gUnder, gAnim, gAnim2, gTop]) {
         for (let i = 0; i < L.length; i++) L[i] = L[i].replace(/#[0-9a-f]{6}/gi, (c) => (c === LIGHT || c === LIGHT2 ? c : (cache[c] = cache[c] || mix(c, '#0b1736', 0.6))));
       }
     }
+    // what moves on the buildings and in the gardens (smoke, washing, lights...), lifted out of them
+    // to play over them; one behind something nearer stays where it is, still
+    things.forEach((th, i) => {
+      if (!ANIMATED.test(out[from + i])) return;
+      out[from + i] = lift(out[from + i], (a) => {
+        const c = firstPoint(a);
+        for (let j = i + 1; c && j < things.length; j++) if (things[j][2] && insideRing(c[0], c[1], things[j][2])) return false;
+        gTop.push(a);
+        return true;
+      });
+    });
     // the pin over your home (or the place's middle), and who's there over it
     if (!pin) pin = V.p(home.x || 0, home.y || 0, 0);
     // (drawn at the size for zoom 1, in a group fit() shrinks round where it stands, so it's the
@@ -2334,13 +2625,11 @@
     for (const [x, y, dp] of edge) corners.push(V.p(x, y, 0), V.p(x, y, -dp));
     const xs = corners.map((c) => c[0]), ys = corners.map((c) => c[1]).concat([top - fs * 3.5, pin[1] - PIN_H * 0.2 / zs], low > -Infinity ? [low + 2] : []);
     const m = H * 0.04, x0 = Math.min(...xs) - m, y0 = Math.min(...ys) - m, w = Math.max(...xs) - x0 + m, h = Math.max(...ys) - y0 + m * 2.2;
-    // (split: [the ground, still; what moves on it, under the clip the ground has; the buildings,
-    // trees and gardens, still; what moves over them, then the pins])
-    const layers = split ? [out.slice(0, cut1).join(''), `<g clip-path="url(#${clip})">${gAnim.join('')}</g>${gAnim2.join('')}`,
-      out.slice(cut1, cut2).join(''), CTX.top.join('') + out.slice(cut2).join('')] : [out.join(''), '', '', ''];
-    CTX.split = false; CTX.top = [];
+    const layers = [out.slice(0, cut1).join(''), out.slice(cut1, cut2).join(''), out.slice(cut2).join('')];
+    // (what moves: [where it's drawn, the outline it's kept in, the drawings])
+    const anim = [['under', null, gUnder], ['mid', topPts, gAnim], ['mid', null, gAnim2], ['top', null, gTop]].filter((a) => a[2].length);
     // (pin: where to centre on, and how far above that its label's middle is at zoom 1)
-    return {svg: layers.join(''), layers, box: [x0, y0, w, h], pin: [pin[0], pin[1], PIN_H * 0.06], ends, edgeEnds, homeBox};
+    return {layers, anim, box: [x0, y0, w, h], pin: [pin[0], pin[1], PIN_H * 0.06], ends, edgeEnds, homeBox};
   }
 
   /* Where each person's tracker has been in the last 2 hours (seen by this page, a point every
@@ -2474,29 +2763,32 @@
    * places: [{name, side, scene}]}
    */
   function draw(scene, opts = {}) {
+    IDS = 0;
     const live = opts.live || {}, all = (opts.places || []).filter((pl) => pl && pl.scene);
     const whoAll = whereabouts(scene, all, live.people || []);
     // (another place's map only shows while someone's there)
     const keep = all.map((pl, i) => whoAll.places[i].at.length + whoAll.places[i].map.length > 0);
     const places = all.filter((pl, i) => keep[i]);
     const who = {...whoAll, places: whoAll.places.filter((x, i) => keep[i])};
-    const split = !!opts.split && !opts.pick;
     const trailsFor = (sc) => (live.people || []).map((p) => ({col: personColour(p.entity_id || p.name), pts: (TRAILS[p.entity_id] || []).map(([la, lo]) => onScene(sc, la, lo))}))
       .filter((t) => t.pts.length >= 2);
     noteTrails(live.people || []);
-    const homeI = island(scene, {...opts, split, isHome: true, atPin: who.home, onMap: who.homeMap, trails: trailsFor(scene)});
+    const homeI = island(scene, {...opts, isHome: true, atPin: who.home, onMap: who.homeMap, trails: trailsFor(scene)});
     const [hx, hy, hw, hh] = homeI.box;
     const gap = hw * 0.025;
     // (each map's layers, in the page's layers: see islandDrawn)
-    const groups = [[], [], [], []], bridges = [];
-    const addIsl = (I, attrs) => I.layers.forEach((s, L) => { if (s || !L) groups[L].push(`<g class="nvisl"${attrs}>${s}</g>`); });
+    const groups = [[], [], []], bridges = [], anim = [];
+    const addIsl = (I, attrs, tf = [1, 0, 0]) => {
+      I.layers.forEach((s, L) => { if (s || !L) groups[L].push(`<g class="nvisl"${attrs}>${s}</g>`); });
+      for (const [slot, clip, list] of I.anim) anim.push({slot, clip, tf, svg: list.join('')});
+    };
     addIsl(homeI, ' data-f="" data-k=""');
     const hc = [hx + hw / 2, hy + hh / 2];
     const boxes = [[hx, hy, hx + hw, hy + hh]];
     const PLACE_PINS = ['#7e57c2', '#00897b', '#f4511e', '#6d4c41', '#c2185b', '#3949ab'];
     const bySide = {left: [], right: [], up: [], down: []};
     places.forEach((pl, i) => {
-      const I = island(pl.scene, {split, trails: trailsFor(pl.scene), look: opts.look ? {houses: opts.look.houses, street_names: opts.look.street_names} : null, rot: opts.rot, zoom: opts.zoom, live, month: opts.month, date: opts.date, motion: opts.motion, occasions: opts.occasions, isHome: false, label: String(pl.name || 'PLACE').toUpperCase(),
+      const I = island(pl.scene, {trails: trailsFor(pl.scene), look: opts.look ? {houses: opts.look.houses, street_names: opts.look.street_names} : null, rot: opts.rot, zoom: opts.zoom, live, month: opts.month, date: opts.date, motion: opts.motion, occasions: opts.occasions, isHome: false, label: String(pl.name || 'PLACE').toUpperCase(),
         pinColour: PLACE_PINS[i % PLACE_PINS.length], atPin: who.places[i].at, onMap: who.places[i].map});
       I.key = String(pl.zone || pl.name || i);
       (bySide[pl.side] || bySide.left).push(I);
@@ -2504,7 +2796,7 @@
     const place = (I, tx, ty, sc) => {
       const [bx, by, bw, bh] = I.box;
       const dx = tx - bx * sc, dy = ty - by * sc;
-      addIsl(I, ` data-k="${esc(I.key)}" data-f="${f(dx + I.pin[0] * sc)} ${f(dy + I.pin[1] * sc)} ${f(I.pin[2] * sc)}" transform="translate(${f(dx)} ${f(dy)}) scale(${sc.toFixed(4)})"`);
+      addIsl(I, ` data-k="${esc(I.key)}" data-f="${f(dx + I.pin[0] * sc)} ${f(dy + I.pin[1] * sc)} ${f(I.pin[2] * sc)}" transform="translate(${f(dx)} ${f(dy)}) scale(${sc.toFixed(4)})"`, [sc, dx, dy]);
       boxes.push([tx, ty, tx + bw * sc, ty + bh * sc]);
       // a bridge from the nearest of your streets to the nearest of its
       const ends = I.ends.map((p) => [dx + p[0] * sc, dy + p[1] * sc, p[2], p[3], p[4], p[5]]);
@@ -2556,71 +2848,408 @@
         return `<g opacity="0"><animateTransform attributeName="transform" type="translate" values="${f(xa)} ${f(ya)};${f(xb)} ${f(yb)};${f(xb)} ${f(yb)}" keyTimes="0;.55;1" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>`
           + `<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.55;.56;1" dur="${dur}s" begin="${begin}s" repeatCount="indefinite"/>${s}</g>`;
       };
-      birds = `<g class="nvbirds" pointer-events="none">${flock(5, 0.3, 40, 3, 1)}${flock(3, 0.62, 55, 24, -1)}</g>`;
+      birds = `<g class="nvbirds">${flock(5, 0.3, 40, 3, 1)}${flock(3, 0.62, 55, 24, -1)}</g>`;
     }
     const fw = live.night && occasion(opts.date ? new Date(opts.date) : new Date(), opts.occasions).fireworks ? fireworks(x0, y0, w, h) : '';
-    const vb = `${f(x0)} ${f(y0)} ${f(w)} ${f(h)}`;
-    const svgEl = (L, body, first) => `<svg xmlns="http://www.w3.org/2000/svg" class="nvlayer${first ? '' : ' up'}" viewBox="${vb}" data-box="${vb}"`
-      + (first ? ` data-pin="${f(pin[0])} ${f(pin[1])} ${f(pin[2])}"${homeI.homeBox ? ` data-home="${homeI.homeBox.map(f).join(' ')}"` : ''} data-zoom="${opts.zoom || 1}" role="img" aria-label="The streets around your home"` : ' aria-hidden="true"')
-      + ` preserveAspectRatio="xMidYMid meet" style="width:100%;height:100%;display:block;position:${first ? 'relative' : 'absolute'};left:0;top:0${L === 0 || L === 2 ? ';will-change:transform' : ''}">${body}</svg>`;
-    if (!split) return {svg: svgEl(0, groups[0].join('') + bridges.join('') + birds + fw, true), away: who.away};
-    return {svg: svgEl(0, groups[0].join(''), true) + svgEl(1, groups[1].join('')) + svgEl(2, groups[2].join('') + bridges.join('')) + svgEl(3, groups[3].join('') + birds + fw), away: who.away};
+    if (birds || fw) anim.push({slot: 'top', clip: null, tf: [1, 0, 0], svg: birds + fw});
+    return {layers: [groups[0].join(''), groups[1].join('') + bridges.join(''), groups[2].join('')], anim, box: [x0, y0, w, h], pin, home: homeI.homeBox, away: who.away};
   }
 
-  /* Fits the drawing to its box: all of it where the box is about its shape; in a much narrower
-   * (or flatter) box, e.g. a phone held upright, closer in around your home (up to MAX_ZOOM),
-   * rather than tiny in the middle. Done again as the box changes size, and as it's zoomed or
-   * dragged (el._nvZoom, el._nvPan): only the viewBox changes, the map isn't drawn again. */
+  // ---------- the stage: the still layers, the canvases between them, the camera ----------
+  /* How much is drawn each frame, stepped down where a device can't keep up and back up where it
+   * can (by the frames it's managing, not by what it says it is): the canvases' sharpness, how many
+   * frames a second (0: as many as the screen shows), how much of the rain or snow, and whether the clouds drift. */
+  const LEVELS = [{dpr: 2, px: 3.2e6, gap: 0, wx: 1, sky: true}, {dpr: 1.5, px: 2e6, gap: 0, wx: 0.7, sky: true},
+    {dpr: 1.25, px: 1.2e6, gap: 30, wx: 0.45, sky: false}, {dpr: 1, px: 0.8e6, gap: 47, wx: 0.3, sky: false}];
+  const MARGIN = 0.3;   // the still layers reach this much past the box each side, ready to be dragged into sight
+  const REST_MS = 180, REDRAW_MS = 260;  // at rest this long: the layers drawn sharp where they are; at most this often while moving
+  const CALM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : {matches: false};
+  const RAINS = {rainy: 1, pouring: 2, 'lightning-rainy': 2, 'snowy-rainy': 1, hail: 1}, SNOWS = {snowy: 1, 'snowy-rainy': 0.7};
   const MAX_ZOOM = 2.4, MAX_TOTAL = 10, ZOOM_MIN = 1, ZOOM_MAX = 9;
   // (how far in, from the zoom chosen: the box's shape adds up to √MAX_ZOOM from 1.6× in)
   const totalZoom = (uz, shapeZ) => (uz <= 1 ? 1 : Math.min(MAX_TOTAL, uz * shapeZ ** (0.5 * Math.min(1, (uz - 1) / 0.6))));
-  function viewOf(el) {
-    const svg = el.querySelector('svg.nvlayer');
-    if (!svg) return null;
-    // (round your house, or the place you tapped while it's still shown)
-    const fg = el._nvFocus ? [...svg.querySelectorAll('.nvisl')].find((g) => g.dataset.k === el._nvFocus) : null;
-    if (el._nvFocus && !fg) el._nvFocus = null;
-    const [x0, y0, w, h] = svg.dataset.box.split(' ').map(Number), [px, py, off = 0] = (fg ? fg.dataset.f : svg.dataset.pin).split(' ').map(Number);
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height) return null;
-    const boxAr = r.width / r.height, ar = w / h;
-    const shapeZ = Math.min(MAX_ZOOM, Math.max(1, boxAr < ar ? ar / boxAr : boxAr / ar) ** 0.75);
-    const uz = el._nvZoom || Number(svg.dataset.zoom) || 1;
-    return {svg, x0, y0, w, h, px, py, off, r, boxAr, ar, shapeZ, uz};
-  }
-  function fit(el) {
-    const v = viewOf(el);
-    if (!v) return;
-    const {x0, y0, w, h, px, off, r, boxAr, ar, shapeZ, uz} = v, z = totalZoom(uz, shapeZ);
-    // (the pins the same size on the screen however far in: shrunk round where each stands)
-    const zs = Math.pow(uz, 0.9), py = v.py - off / zs;
-    let vw, vh;
-    if (boxAr < ar) { vw = w / z; vh = vw / boxAr; } else { vh = h / z; vw = vh * boxAr; }
-    const clampTo = (c, size, lo, full) => (size >= full ? lo + (full - size) / 2 : Math.min(lo + full - size, Math.max(lo, c - size / 2)));
-    const pan = el._nvPan || [0, 0];
-    const vx = clampTo(px + pan[0], vw, x0, w), vy = clampTo(py + pan[1], vh, y0, h);
-    // (dragged past an edge: it stays at the edge, rather than having to be dragged back)
-    if (el._nvPan) el._nvPan = [vx + vw / 2 - px, vy + vh / 2 - py];
-    const vb = `${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}`;
-    for (const s of el.querySelectorAll('svg.nvlayer')) s.setAttribute('viewBox', vb);
-    const k = (1 / zs).toFixed(4);
-    for (const g of el.querySelectorAll('.nvpin')) {
-      const [ax, ay] = g.dataset.a.split(' ');
-      g.setAttribute('transform', `translate(${ax} ${ay}) scale(${k}) translate(${-ax} ${-ay})`);
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  class Stage {
+    constructor(el) {
+      this.el = el;
+      this.level = 0; this.floor = 0; this.auto = true;
+      this.good = 0; this.bad = 0; this.wait = 15;
+      this.seen = true; this.vel = null; this.tau = 0;
+      // (its own clock, carrying on from where it was after a redraw or being out of sight: nothing jumps)
+      this.clock = Date.now() / 1000 % 86400;
+      this.frame = this.frame.bind(this);
+      this.root = null;
+      new ResizeObserver(() => this.resize()).observe(el);
+      const wake = () => this.wake();
+      document.addEventListener('visibilitychange', wake);
+      // (nothing's drawn while it's out of sight: scrolled off, another tab, the screen off)
+      if (window.IntersectionObserver) new IntersectionObserver((es) => { this.seen = es[es.length - 1].isIntersecting; wake(); }).observe(el);
+      if (CALM.addEventListener) CALM.addEventListener('change', () => { this.setStill(this.asked); this.wake(); });
     }
-    // (moved off your home: a button to come back)
-    const moved = (el._nvPan && Math.hypot(el._nvPan[0], el._nvPan[1]) > vw * 0.04) || (el._nvZoom && Math.abs(el._nvZoom - zoomStep(0)) > 0.01);
-    const back = el.querySelector('.nvback');
-    if (back) back.hidden = !moved;
-    el._nvR = r;
+
+    // Moving at all: not where the device asks for less motion, or the card's told not to
+    setStill(asked) {
+      this.asked = asked;
+      this.still = !!(asked || CALM.matches);
+      this.el.classList.toggle('nv-still', this.still);
+    }
+
+    // A new drawing: only the layers that have changed are put in, faded over the old ones if `fade`
+    show(d, opts) {
+      const el = this.el;
+      this.pick = !!opts.pick; this.box = d.box; this.pin = d.pin; this.home = d.home; this.uzoom = opts.zoom || 1;
+      this.setStill(opts.motion === false);
+      const old = this.root, sig = d.layers, same = old && old.isConnected && old.classList.contains('nvpick') === this.pick;
+      const fade = same && opts.fade && !this.still && this.level < 3 && sig[0] !== this.sig[0];
+      if (!same || fade) {
+        const root = document.createElement('div');
+        root.className = 'nvstage' + (this.pick ? ' nvpick' : '');
+        const svg = (L, more = '') => `<svg xmlns="http://www.w3.org/2000/svg" class="nvlayer nvl${L}" ${more} preserveAspectRatio="xMidYMid meet"></svg>`;
+        root.innerHTML = '<canvas class="nvc"></canvas><div class="nvslide">' + svg(0, 'role="img" aria-label="The streets around your home"') + '</div><canvas class="nvc"></canvas><div class="nvslide up">'
+          + svg(1, 'aria-hidden="true"') + '</div><canvas class="nvc"></canvas><div class="nvslide up">' + svg(2, 'aria-hidden="true"') + '</div>';
+        if (old && old.isConnected) old.parentNode.insertBefore(root, old); else el.querySelector('.nvroots').appendChild(root);
+        if (fade) {
+          for (const o of el.querySelectorAll('.nvstage.nvout')) if (o !== old) o.remove();
+          old.classList.add('nvout');
+          setTimeout(() => old.remove(), 420);
+        } else if (old) old.remove();
+        this.root = root; this.sig = [null, null, null];
+        [this.under, this.mid, this.top] = [...root.querySelectorAll('canvas')].map((cv) => ({cv, c: cv.getContext('2d'), on: true}));
+        this.svgs = [...root.querySelectorAll('svg.nvlayer')];
+        this.slides = [...root.querySelectorAll('.nvslide')];
+        this.base = null;
+      }
+      sig.forEach((s, L) => { if (this.sig[L] !== s) this.svgs[L].innerHTML = s; });
+      this.sig = sig;
+      this.pins = [...this.svgs[2].querySelectorAll('.nvpin')].map((g) => ({g, a: g.dataset.a.split(' ').map(Number)}));
+      this.items = {under: [], mid: [], top: []};
+      this.clips = [];
+      for (const {slot, clip, tf, svg} of d.anim) {
+        const m = [tf[0], 0, 0, tf[0], tf[1], tf[2]], list = compile(svg, m);
+        if (clip) {
+          // (kept to the board: only what goes over its edge needs cutting off at it)
+          const path = new Path2D();
+          clip.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+          path.closePath();
+          const k = this.clips.push({path, m}) - 1;
+          for (const it of list) {
+            const P = it.route ? it.route.P : [[it.n.a ? it.n.a.cx : 0, it.n.a ? it.n.a.cy : 0]];
+            if (P.some(([x, y]) => !insideRing(x, y, clip)) || !this.wellIn(it, clip)) it.clip = k;
+          }
+        }
+        this.items[slot].push(...list);
+      }
+      this.items.mid.sort((a, b) => (a.clip === undefined ? -1 : a.clip) - (b.clip === undefined ? -1 : b.clip));
+      this.weather = this.still ? null : opts.weather;
+      this.measure();
+      this.calmUntil = performance.now() + 1500;
+      this.dirty = true;
+      this.wake();
+    }
+
+    // (a path within the board, but near its edge: a car's half over it)
+    wellIn(it, clip) {
+      const r = it.r || 0, P = it.route ? it.route.P : null;
+      if (!P) return true;
+      return P.every(([x, y]) => insideRing(x - r, y, clip) && insideRing(x + r, y, clip) && insideRing(x, y - r, clip) && insideRing(x, y + r, clip));
+    }
+
+    // The box, the canvases' size and the sizes of what's beside the map
+    measure() {
+      const r = this.el.getBoundingClientRect();
+      this.rect = r; this.W = this.el.clientWidth || r.width; this.H = this.el.clientHeight || r.height;
+      if (!this.W || !this.H) return false;
+      const L = LEVELS[this.level];
+      this.dpr = Math.min(window.devicePixelRatio || 1, L.dpr, Math.sqrt(L.px / (this.W * this.H)));
+      const w = Math.round(this.W * this.dpr), h = Math.round(this.H * this.dpr);
+      for (const l of this.root ? [this.under, this.mid, this.top] : []) if (l.cv.width !== w || l.cv.height !== h) { l.cv.width = w; l.cv.height = h; l.on = null; }
+      const c = this.el.classList;
+      c.toggle('nv-small', this.W < 560 || this.H < 420); c.toggle('nv-short', this.H < 420); c.toggle('nv-narrow', this.W < 480); c.toggle('nv-big', this.W >= 1700 && this.H >= 900);
+      this.dirty = true;
+      return true;
+    }
+
+    resize() {
+      if (!this.root) return;
+      if (this.measure()) this.aim(true);
+      this.draw(performance.now());
+      this.wake();
+    }
+
+    // ---------- the camera: {x, y} the middle of the view, w how much of the map's across it ----------
+    /* Where it should be: all of the map where the box is about its shape; in a much narrower (or
+     * flatter) box, e.g. a phone held upright, closer in around your home (up to MAX_ZOOM), rather
+     * than tiny in the middle; then the zoom chosen, and where it's been dragged (el._nvZoom, _nvPan). */
+    goalNow() {
+      const el = this.el, [x0, y0, w, h] = this.box, ar = w / h, boxAr = this.W / this.H;
+      const fg = el._nvFocus ? [...this.svgs[0].querySelectorAll('.nvisl')].find((g) => g.dataset.k === el._nvFocus) : null;
+      if (el._nvFocus && !fg) el._nvFocus = null;
+      const [px, py0, off = 0] = fg ? fg.dataset.f.split(' ').map(Number) : this.pin;
+      const shapeZ = this.shapeZ = Math.min(MAX_ZOOM, Math.max(1, boxAr < ar ? ar / boxAr : boxAr / ar) ** 0.75);
+      const uz = el._nvZoom || this.uzoom, z = totalZoom(uz, shapeZ), py = py0 - off / Math.pow(uz, 0.9);
+      this.full = boxAr < ar ? w : h * boxAr;
+      const vw = this.full / z, vh = vw / boxAr, pan = el._nvPan || [0, 0];
+      const x = this.within(px + pan[0], vw, x0, w), y = this.within(py + pan[1], vh, y0, h);
+      // (dragged past an edge: it stays at the edge, rather than having to be dragged back)
+      if (el._nvPan) el._nvPan = [x - px, y - py];
+      this.anchor = [px, py];
+      return {x, y, w: vw};
+    }
+    within(c, size, lo, full) { return size >= full ? lo + full / 2 : clamp(c, lo + size / 2, lo + full - size / 2); }
+
+    // Off to where it should be: gently, or (now) at once ('hand': dragged there, the layers slid along with it)
+    aim(now, tau = 110) {
+      if (!this.box || !this.W || !this.H) return;
+      this.goal = this.goalNow();
+      this.vel = null;
+      if (now || this.still || !this.cam) { this.cam = {...this.goal}; if (now !== 'hand') this.base = this.pinBase = null; } else this.tau = tau;
+      this.moved = performance.now(); this.dirty = true;
+      const el = this.el, back = el.querySelector('.nvback'), p = el._nvPan;
+      if (back) back.hidden = !((p && Math.hypot(p[0], p[1]) > this.goal.w * 0.04) || (el._nvZoom && Math.abs(el._nvZoom - this.uzoom) > 0.01));
+      this.wake();
+    }
+
+    /* Moved by hand: the map under the box's point (ox, oy) slid by (tx, ty) and scaled s, from
+     * camera `from`; the zoom chosen worked back from it. */
+    grab(from, s, tx, ty, ox, oy, tau) {
+      const el = this.el, k = from.w / this.W;
+      // (only as far as it goes: past that, it doesn't slide off instead)
+      if (Math.abs(s - 1) > 0.0005) { el._nvZoom = this.zoomFor(this.full / from.w * s); s = totalZoom(el._nvZoom, this.shapeZ) / (this.full / from.w); }
+      const cx = from.x + (ox + (this.W / 2 - tx - ox) / s - this.W / 2) * k, cy = from.y + (oy + (this.H / 2 - ty - oy) / s - this.H / 2) * k;
+      const a = this.goalNow() && this.anchor;
+      el._nvPan = [cx - a[0], cy - a[1]];
+      this.aim(tau ? false : 'hand', tau);
+      if (!tau) this.hold = true;
+    }
+    // (the zoom, as the buttons count it, that shows this much)
+    zoomFor(total) {
+      let lo = ZOOM_MIN, hi = ZOOM_MAX;
+      for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; if (totalZoom(m, this.shapeZ) < total) lo = m; else hi = m; }
+      return (lo + hi) / 2;
+    }
+
+    // One step nearer the goal, dt ms on. (A zoom's middle moves in step with its size, so the
+    // point it's zooming round stays where it is on the screen.)
+    travel(dt) {
+      const g = this.goal, c = this.cam;
+      if (this.vel) {
+        const v = this.vel, el = this.el, k = c.w / this.W;
+        el._nvPan = [c.x - v.x * dt * k - this.anchor[0], c.y - v.y * dt * k - this.anchor[1]];
+        const q = this.goalNow(), slow = Math.exp(-dt / 260);
+        if (Math.hypot(q.x - c.x, q.y - c.y) < k * 0.05 || Math.hypot(v.x, v.y) < 0.02) this.vel = null; else this.vel = {x: v.x * slow, y: v.y * slow};
+        this.goal = q; this.cam = {...q};
+        return true;
+      }
+      if (!g || (c.x === g.x && c.y === g.y && c.w === g.w)) return false;
+      const u = 1 - Math.exp(-dt / (this.tau || 1)), near = Math.hypot(g.x - c.x, g.y - c.y) < c.w / this.W * 0.3 && Math.abs(Math.log(g.w / c.w)) < 0.0008;
+      if (near || !this.tau) { this.cam = {...g}; return true; }
+      const w = c.w * Math.pow(g.w / c.w, u), part = Math.abs(Math.log(g.w / c.w)) > 0.01 ? (w - c.w) / (g.w - c.w) : u;
+      this.cam = {x: c.x + (g.x - c.x) * part, y: c.y + (g.y - c.y) * part, w};
+      return true;
+    }
+
+    /* The still layers follow the camera by being slid and scaled (the graphics chip's work, however
+     * much is in them), and are only drawn again, sharp, once it's come to rest, or when it's gone
+     * past what they have. */
+    place(now) {
+      const c = this.cam, W = this.W, H = this.H;
+      let b = this.base;
+      const rest = !this.hold && now - this.moved > REST_MS;
+      if (b && (b.x !== c.x || b.y !== c.y || b.w !== c.w)) {
+        const reach = b.w * (0.5 + MARGIN), out = Math.abs(c.x - b.x) + c.w / 2 > reach || Math.abs(c.y - b.y) + c.w / 2 * H / W > reach * H / W;
+        if (rest || (out && now - this.drawnAt > (this.level > 1 ? 2 : 1) * REDRAW_MS && this.lacks(c, b))) b = null;
+      }
+      if (!b) {
+        b = this.base = {...c};
+        this.drawnAt = now; this.calmUntil = Math.max(this.calmUntil || 0, now + 700);
+        this.look(this.svgs[0], c); this.look(this.svgs[1], c);
+      }
+      const tf = this.slideFor(b, c);
+      if (tf !== this.tf || this.tfOf !== this.root) { this.tf = tf; this.tfOf = this.root; this.slides[0].style.transform = this.slides[1].style.transform = tf; }
+      // (the pins the same size on the screen however far in, each shrunk round where it stands:
+      // only put in again when that changes, or they've been slid past what's there)
+      let q = this.pinBase;
+      if (!q || q.of !== this.pins || q.w !== c.w || Math.abs(c.x - q.x) > c.w * MARGIN || Math.abs(c.y - q.y) > c.w * H / W * MARGIN || (rest && (q.x !== c.x || q.y !== c.y))) {
+        q = this.pinBase = {...c, of: this.pins};
+        this.look(this.svgs[2], c);
+        const z = (1 / Math.pow(this.zoomFor(this.full / c.w), 0.9)).toFixed(4);
+        for (const {g, a: [x, y]} of this.pins) g.setAttribute('transform', `translate(${x} ${y}) scale(${z}) translate(${-x} ${-y})`);
+      }
+      const at = this.slideFor(q, c);
+      if (at !== this.pinTf || this.pinOf !== this.root) { this.pinTf = at; this.pinOf = this.root; this.slides[2].style.transform = at; }
+    }
+    // (a layer drawn for a camera, with a margin all round)
+    look(svg, c) {
+      const w = c.w * (1 + 2 * MARGIN), h = w * this.H / this.W;
+      svg.setAttribute('viewBox', `${(c.x - w / 2).toFixed(2)} ${(c.y - h / 2).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`);
+    }
+    // (how a layer drawn for camera b is slid and scaled to be seen from c; sliding only: by whole pixels, so it stays sharp)
+    slideFor(b, c) {
+      const s = b.w / c.w, k = this.W / c.w, px = s === 1 ? window.devicePixelRatio || 1 : 64, r = (v) => +(Math.round(v * px) / px).toFixed(3);
+      return `translate3d(${r((b.x - c.x) * k)}px,${r((b.y - c.y) * k)}px,0)${s === 1 ? '' : ` scale(${s.toFixed(5)})`}`;
+    }
+    // (whether there's any map in the part it's missing: past the map's own edge there's only sky)
+    lacks(c, b) {
+      const [x0, y0, w, h] = this.box, q = this.H / this.W, r = b.w * (0.5 + MARGIN);
+      return Math.max(x0, c.x - c.w / 2) < b.x - r - 1 || Math.min(x0 + w, c.x + c.w / 2) > b.x + r + 1
+        || Math.max(y0, c.y - c.w * q / 2) < b.y - r * q - 1 || Math.min(y0 + h, c.y + c.w * q / 2) > b.y + r * q + 1;
+    }
+
+    // ---------- each frame ----------
+    wake() {
+      this.el.classList.toggle('nv-paused', document.hidden || !this.seen);
+      if (!this.raf && this.root && !document.hidden && this.seen) { this.last = this.drew = 0; this.raf = requestAnimationFrame(this.frame); }
+    }
+    get lively() { return !this.still && (this.weather || this.items.under.length + this.items.mid.length + this.items.top.length > 0); }
+
+    frame(now) {
+      this.raf = 0;
+      if (document.hidden || !this.seen || !this.root) return;
+      if (!this.root.isConnected) { this.root = null; return; }
+      const dt = this.last ? Math.min(100, now - this.last) : 16, real = this.last ? now - this.last : 0;
+      this.last = now;
+      this.clock += dt / 1000;
+      if (this.cam) {
+        const going = this.travel(dt);
+        if (going) this.moved = now;
+        const busy = going || this.hold || now - this.moved < REST_MS * 2;
+        // (while it's being moved, every frame; else as often as the level says, and never more than 60 or so a second)
+        const gap = busy ? 0 : Math.max(LEVELS[this.level].gap, 10);
+        if (busy || this.dirty || now - this.drew >= gap) this.draw(now);
+        if (real && !this.still) this.judge(real, now);
+        if (!this.lively && !busy && !this.dirty) return;  // (nothing to do till it's woken)
+      }
+      this.raf = requestAnimationFrame(this.frame);
+    }
+
+    // Keeping up? A second and a half of slow frames: a level down; a good while of quick ones: back up
+    // (and longer before trying again, each time that turns out too much)
+    judge(ms, now) {
+      if (!this.auto || now < (this.calmUntil || 0) || ms > 700) { this.good = this.bad = 0; this.n = 0; return; }
+      const work = this.level >= 2 ? LEVELS[this.level].gap : 0, slow = ms > Math.max(25, work * 1.25);
+      this.good += slow ? 0 : ms; this.bad += slow ? ms : 0;
+      if (this.good + this.bad < 1500) return;
+      const share = this.bad / (this.good + this.bad);
+      this.good = this.bad = 0;
+      if (share > 0.45 && this.level < LEVELS.length - 1) {
+        if (now - (this.upAt || -1e9) < 8000) this.wait = Math.min(600, this.wait * 3);
+        this.setLevel(this.level + 1); this.fine = 0;
+      } else if (share < 0.05 && this.level > this.floor) {
+        this.fine = (this.fine || 0) + 1.5;
+        if (this.fine > this.wait) { this.fine = 0; this.upAt = now; this.setLevel(this.level - 1); }
+      } else this.fine = 0;
+    }
+    setLevel(n) {
+      this.level = n;
+      this.el.classList.toggle('nv-plain', !LEVELS[n].sky);
+      this.calmUntil = performance.now() + 700;
+      if (this.root) this.measure();
+    }
+
+    draw(now) {
+      if (!this.root || !this.cam || !this.W) return;
+      this.dirty = false; this.drew = now;
+      this.place(now);
+      const t = this.still ? 1.3 : this.clock, k = this.W * this.dpr / this.cam.w;
+      // (small pictures of the cars and people, made again at the new size once a zoom's over)
+      const size = Math.min(48, Math.pow(2, Math.ceil(Math.log2(k * 1.2) * 2) / 2));
+      if (!this.sprites || (size !== this.spriteK && this.base && this.base.w === this.cam.w)) { this.spriteK = size; this.sprites = spriteMaker(size); }
+      const {x, y, w} = this.cam, view = [k, 0, 0, k, -(x - w / 2) * k, -(y - w * this.H / this.W / 2) * k];
+      this.paint(this.under, view, 'under', t); this.paint(this.mid, view, 'mid', t);
+      this.paint(this.top, view, 'top', t, this.weather);
+    }
+
+    paint(layer, view, slot, t, weather) {
+      const {cv, c} = layer, seen = this.inSight(slot, view, cv.width, cv.height, t), on = seen.length > 0 || !!weather;
+      if (on !== layer.on) { layer.on = on; cv.style.display = on ? '' : 'none'; }
+      if (!on) return;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1;
+      c.clearRect(0, 0, cv.width, cv.height);
+      this.paintItems(c, seen, view, t, this.sprites);
+      if (weather) { c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); this.paintWeather(c, weather, t); }
+    }
+    inSight(slot, view, w, h, t) {
+      const [k, , , , e, g] = view, out = [];
+      for (const it of this.items[slot]) {
+        const b = it.box;
+        if (b[2] * k + e < 0 || b[0] * k + e > w || b[3] * k + g < 0 || b[1] * k + g > h) continue;
+        if (it.route) {
+          const p = it.at = placeOn(it.route, t), m = it.base, px = (m[0] * p[0] + m[4]) * k + e, py = (m[3] * p[1] + m[5]) * k + g, r = it.r * m[0] * k;
+          if (p[4] < 0.01 || px + r < 0 || px - r > w || py + r < 0 || py - r > h) continue;
+        }
+        out.push(it);
+      }
+      return out;
+    }
+    paintItems(c, list, view, t, sprites) {
+      let clip;
+      for (const it of list) {
+        if (it.clip !== clip) {
+          if (clip !== undefined) c.restore();
+          clip = it.clip;
+          if (clip !== undefined) { const q = this.clips[clip]; c.save(); c.setTransform(...mul(view, q.m)); c.clip(q.path); }
+        }
+        let m = mul(view, it.base), op = 1;
+        if (it.route) { const p = it.at; m = mul(m, it.route.turns ? [p[2], p[3], -p[3], p[2], p[0], p[1]] : [p[2], 0, 0, 1, p[0], p[1]]); op = p[4]; }
+        paintShape(c, it.n, m, op, t, sprites);
+      }
+      if (clip !== undefined) c.restore();
+    }
+
+    /* Rain and snow, over everything: each drop and flake falling at its own pace, nearer ones
+     * bigger and faster, as many as the box is big (fewer where the device is slower). */
+    paintWeather(c, wx, t) {
+      const W = this.W, H = this.H, share = LEVELS[this.level].wx, area = Math.min(2.4e6, W * H) / 1e6 * share;
+      if (wx.rain) {
+        const slant = 0.21, span = W + H * slant;
+        const fall = (n, seed, len, speed, width, col) => {
+          c.beginPath();
+          for (let i = 0; i < n; i++) {
+            const a = rnd(seed, i, 400), z = rnd(i, seed, 401), l = len * (0.7 + 0.6 * a), v = speed * (0.85 + 0.3 * rnd(seed, i, 403));
+            const run = H + l * 2, down = z * run + v * t, turn = Math.floor(down / run), y = down % run - l, x = rnd(i, turn % 97, seed + 404) * span - y * slant;
+            c.moveTo(x, y); c.lineTo(x - l * slant, y + l);
+          }
+          c.strokeStyle = col; c.lineWidth = width; c.stroke();
+        };
+        c.globalAlpha = 1; c.lineCap = 'round';
+        if (share > 0.5) fall(Math.round(210 * area), 1, 12, 320, 1, 'rgba(205,225,255,.3)');
+        fall(Math.round(140 * area), 2, 22, 560, 1.6, 'rgba(205,225,255,.5)');
+        if (wx.rain > 1) fall(Math.round(240 * area), 3, 26, 720, 1.8, 'rgba(205,225,255,.55)');
+      }
+      if (wx.snow) {
+        const drift = (n, seed, r, speed, alpha) => {
+          c.beginPath();
+          for (let i = 0; i < n; i++) {
+            const a = rnd(seed, i, 410), q = r * (0.6 + 0.8 * a), v = speed * (0.7 + 0.6 * rnd(i, seed, 411)), run = H + q * 4, down = rnd(seed, i, 412) * run + v * t;
+            const turn = Math.floor(down / run), y = down % run - q * 2, x = rnd(i, turn % 89, seed + 413) * (W + 40) - 20 + Math.sin(t * (0.5 + 0.5 * a) + i) * (8 + 12 * a);
+            c.moveTo(x + q, y); c.arc(x, y, q, 0, 6.2832);
+          }
+          c.fillStyle = `rgba(255,255,255,${alpha})`; c.fill();
+        };
+        c.globalAlpha = 1;
+        if (share > 0.5) drift(Math.round(180 * area * wx.snow), 4, 1.3, 26, 0.75);
+        drift(Math.round(130 * area * wx.snow), 5, 2.4, 46, 0.95);
+      }
+    }
+
+    // Where a tap is on the map
+    mapPoint(e) {
+      const r = this.el.getBoundingClientRect(), c = this.cam, k = c.w / r.width;
+      return [c.x - c.w / 2 + (e.clientX - r.left) * k, c.y - c.w * r.height / r.width / 2 + (e.clientY - r.top) * k];
+    }
   }
+  const stageOf = (el) => el._nvStage && el._nvStage.root && el._nvStage.root.isConnected ? el._nvStage : null;
+
+  // The view put where it should be, as its box, zoom or place changes: at once, or (gently) on its way there
+  function fit(el, gently) { const s = stageOf(el); if (s) s.aim(!gently); }
   // Whether a tap's on your house (its box on the screen, kept by draw() in data-home)
   function homeHit(el, e) {
-    const svg = el.querySelector('svg.nvlayer');
-    if (!svg || !svg.dataset.home || el._nvPick) return false;
-    const [hx0, hy0, hx1, hy1] = svg.dataset.home.split(' ').map(Number), vb = svg.getAttribute('viewBox').split(' ').map(Number);
-    const r = svg.getBoundingClientRect(), k = vb[2] / r.width, x = vb[0] + (e.clientX - r.left) * k, y = vb[1] + (e.clientY - r.top) * k;
-    return x >= hx0 && x <= hx1 && y >= hy0 && y <= hy1;
+    const s = stageOf(el);
+    if (!s || !s.home || !s.cam || el._nvPick) return false;
+    // (a little round it as well, for a finger)
+    const [x, y] = s.mapPoint(e), [x0, y0, x1, y1] = s.home, m = (e.pointerType === 'mouse' ? 0 : 8) * s.cam.w / s.W;
+    return x >= x0 - m && x <= x1 + m && y >= y0 - m && y <= y1 + m;
   }
   function hideBubble(el) { const b = el.querySelector('.nvbubble'); if (b) b.hidden = true; }
   // What's happening at your house: power, battery, bins, door, who's home
@@ -2690,22 +3319,33 @@
     return `<svg class="nvflowbox" viewBox="0 0 160 124" aria-label="Your power now">${s}</svg>`;
   }
 
-  /* The map as a picture (the toolbar's camera): what's on the screen now, sky and all but what
-   * moves and people's photos (another site's pictures can't go in a saved one), as a PNG. */
+  /* The map as a picture (the toolbar's camera): what's on the screen now, with the traffic and
+   * the weather where they are, but not people's photos (another site's pictures can't go in a
+   * saved one), as a PNG. */
   async function snapshot(el, name = 'neighbourhood') {
-    const layers = [...el.querySelectorAll('svg.nvlayer')];
-    if (!layers.length) return false;
-    const vb = layers[0].getAttribute('viewBox'), r = el.getBoundingClientRect(), k = Math.min(3, Math.max(2, 1600 / r.width));
+    const s = stageOf(el);
+    if (!s || !s.cam) return false;
+    const W = s.W, H = s.H, k = Math.min(3, Math.max(2, 1600 / W)), cam = {...s.cam}, vh = cam.w * H / W;
+    const vb = `${cam.x - cam.w / 2} ${cam.y - vh / 2} ${cam.w} ${vh}`, w = Math.round(W * k), h = Math.round(H * k);
     const sky = el.querySelector('.nvsky'), cls = sky ? sky.className : '';
-    const bg = /night/.test(cls) ? '#0c1a3b' : /grey/.test(cls) ? '#b8c2ca' : /golden/.test(cls) ? '#f6b77e' : '#bfe3f7';
-    const body = layers.map((L) => L.innerHTML).join('').replace(/<animate(?:Transform|Motion)?\b[^>]*\/>|<animate(?:Transform|Motion)?\b[\s\S]*?<\/animate(?:Transform|Motion)?>/g, '').replace(/<image\b[^>]*\/?>(<\/image>)?/g, '');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${Math.round(r.width * k)}" height="${Math.round(r.height * k)}"><rect x="-99999" y="-99999" width="199999" height="199999" fill="${bg}"/>${body}</svg>`;
-    const img = new Image();
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-    await img.decode();
+    const bg = /night/.test(cls) ? ['#050c20', '#17284d'] : /grey/.test(cls) ? ['#8f9eab', '#d6dcdf'] : /golden/.test(cls) ? ['#e9876a', '#fbe0b0'] : ['#78c3ec', '#dcf1f0'];
+    const pictures = await Promise.all(s.svgs.map(async (L) => {
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" width="${w}" height="${h}">${L.innerHTML.replace(/<image\b[^>]*\/?>(<\/image>)?/g, '')}</svg>`);
+      await img.decode();
+      return img;
+    }));
     const cv = document.createElement('canvas');
-    cv.width = img.width; cv.height = img.height;
-    cv.getContext('2d').drawImage(img, 0, 0);
+    cv.width = w; cv.height = h;
+    const c = cv.getContext('2d'), fill = c.createLinearGradient(0, 0, 0, h);
+    fill.addColorStop(0, bg[0]); fill.addColorStop(1, bg[1]);
+    c.fillStyle = fill; c.fillRect(0, 0, w, h);
+    const t = s.still ? 1.3 : s.clock, q = w / cam.w, view = [q, 0, 0, q, -(cam.x - cam.w / 2) * q, -(cam.y - vh / 2) * q];
+    const still = (i) => { c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(pictures[i], 0, 0, w, h); };
+    const moving = (slot) => s.paintItems(c, s.inSight(slot, view, w, h, t), view, t, null);
+    moving('under'); still(0); moving('mid'); still(1); moving('top');
+    if (s.weather) { c.setTransform(k, 0, 0, k, 0, 0); s.paintWeather(c, s.weather, t); }
+    still(2);
     const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
     if (!blob) return false;
     const a = document.createElement('a');
@@ -2721,7 +3361,8 @@
     el._nvPan = null;
     el._nvZoom = null;
     el._nvFocus = null;
-    fit(el);
+    const s = stageOf(el);
+    if (s) { s.uzoom = zoomStep(0); s.aim(false, 160); }
   }
   // The zoom buttons: a step in or out from where it is now (kept on the device), without drawing again
   function zoomBy(el, delta) {
@@ -2732,107 +3373,81 @@
     if (delta < 0 && ZOOMS[i] >= cur - 0.01) i--;
     i = Math.max(0, Math.min(ZOOMS.length - 1, i));
     try { localStorage.setItem(ZOOM_KEY, String(i)); } catch (e) { /* (not kept) */ }
+    const s = stageOf(el);
+    if (s) s.uzoom = ZOOMS[i];
     el._nvZoom = ZOOMS[i];
     if (i === 0) el._nvPan = null;
-    fit(el);
+    fit(el, true);
   }
 
-  /* Dragging and pinching the map. While a finger or the mouse is down the layers are only slid and
-   * scaled (the browser's compositor: smooth however big the map), and the viewBox is set once
-   * it's let go. Ctrl + the scroll wheel (or a trackpad's pinch) zooms round the pointer; the
-   * add-on's page zooms with the wheel alone. A drag isn't a tap: the click after it is ignored.
-   * Left alone for IDLE_BACK_MS after moving it, it goes back round your home. */
-  const IDLE_BACK_MS = 120000, DRAG_PX = 6, REBASE_MS = 120;
+  /* Dragging and pinching the map (it glides on when it's let go), Ctrl + the scroll wheel (or a
+   * trackpad's pinch) to zoom round the pointer (the add-on's page zooms with the wheel alone), and
+   * the arrow keys, + and − and Home with it in focus. A drag isn't a tap: the click after it is
+   * ignored. Left alone for IDLE_BACK_MS after moving it, it goes back round your home. */
+  const IDLE_BACK_MS = 120000, DRAG_PX = 6;
   function gestures(el) {
-    const pts = new Map();
+    const pts = new Map(), st = () => stageOf(el);
     let g = null;
-    const layers = () => el.querySelectorAll('svg.nvlayer');
-    const style = (tf, origin) => { for (const s of layers()) { s.style.transformOrigin = origin || ''; s.style.transform = tf || ''; } };
-    // (where the view would be after the gesture: the content under screen point o moved by t, scaled s)
-    const commit = (s, tx, ty, ox, oy) => {
-      const v = viewOf(el);
-      if (!v) return;
-      const vb = v.svg.getAttribute('viewBox').split(' ').map(Number), k = vb[2] / v.r.width;
-      // (the screen's middle shows what was at o + (middle - t - o) / s)
-      const cx = vb[0] + (ox + (v.r.width / 2 - tx - ox) / s) * k, cy = vb[1] + (oy + (v.r.height / 2 - ty - oy) / s) * k;
-      if (Math.abs(s - 1) > 0.001) {
-        const want = totalZoom(v.uz, v.shapeZ) * s;
-        let lo = ZOOM_MIN, hi = ZOOM_MAX;
-        for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (totalZoom(mid, v.shapeZ) < want) lo = mid; else hi = mid; }
-        el._nvZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, (lo + hi) / 2));
-      }
-      const zs = Math.pow(el._nvZoom || v.uz, 0.9);
-      el._nvPan = [cx - v.px, cy - (v.py - v.off / zs)];
-      fit(el);
-    };
     const idle = () => {
       clearTimeout(el._nvIdle);
       el._nvIdle = setTimeout(() => { if (el._nvPan || el._nvZoom) recentre(el); }, IDLE_BACK_MS);
     };
     const local = (e) => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    // (one finger: a drag; two: a pinch round the point between them; each from where the map is now)
+    const start = () => {
+      const s = st(), [a, b] = [...pts.values()];
+      if (!s || !s.cam || !a) { g = null; return; }
+      const was = g && g.moved;
+      g = b ? {pinch: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2} : {x: a[0], y: a[1]};
+      g.from = {...s.cam}; g.moved = !!b || !!was; g.trail = [];
+      if (s.vel || b) { s.vel = null; s.goal = {...s.cam}; }
+    };
     el.addEventListener('pointerdown', (e) => {
-      if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target.closest && e.target.closest('button'))) return;
+      if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target.closest && e.target.closest('button, .nvbubble')) || pts.size > 1) return;
+      const s = st(), gliding = s && s.vel;
       pts.set(e.pointerId, local(e));
-      const [a, b] = [...pts.values()];
-      if (pts.size === 1) g = {x: a[0], y: a[1], moved: false, s: 1, tx: 0, ty: 0, ox: a[0], oy: a[1]};
-      else if (pts.size === 2 && g) {
-        // (two fingers: a pinch round the point between them)
-        const ox = (a[0] + b[0]) / 2, oy = (a[1] + b[1]) / 2;
-        if (g.moved) { clearTimeout(g.timer); commit(g.s, g.tx, g.ty, g.ox, g.oy); }
-        style('');
-        g = {pinch: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, x: ox, y: oy, ox, oy, moved: true, s: 1, tx: 0, ty: 0};
-        try { el.setPointerCapture(e.pointerId); } catch (err) { /* (gone) */ }
-      }
+      start();
+      // (a finger put down to stop it gliding isn't a tap)
+      if (gliding) el._nvDragged = Date.now();
+      if (pts.size > 1) for (const id of pts.keys()) try { el.setPointerCapture(id); } catch (err) { /* (gone) */ }
     });
     el.addEventListener('pointermove', (e) => {
       if (!g || !pts.has(e.pointerId)) return;
       pts.set(e.pointerId, local(e));
-      const [a, b] = [...pts.values()];
-      if (g.pinch && b) {
-        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-        g.s = Math.hypot(a[0] - b[0], a[1] - b[1]) / g.pinch;
-        g.tx = mx - g.ox; g.ty = my - g.oy;
-      } else if (!g.pinch) {
-        g.tx = a[0] - g.x; g.ty = a[1] - g.y;
-        if (!g.moved && Math.hypot(g.tx, g.ty) > DRAG_PX) {
-          g.moved = true;
-          try { el.setPointerCapture(e.pointerId); } catch (err) { /* (gone) */ }
-        }
+      const s = st(), [a, b] = [...pts.values()];
+      if (!s) return;
+      const x = b ? (a[0] + b[0]) / 2 : a[0], y = b ? (a[1] + b[1]) / 2 : a[1], tx = x - g.x, ty = y - g.y;
+      if (!g.moved) {
+        if (Math.hypot(tx, ty) <= DRAG_PX) return;
+        g.moved = true; hideBubble(el); el.classList.add('nv-drag');
+        // (from here, so it doesn't jump the first few pixels)
+        g.x = x; g.y = y; g.from = {...s.cam};
+        try { el.setPointerCapture(e.pointerId); } catch (err) { /* (gone) */ }
+        return;
       }
-      if (g.moved) {
-        style(`translate(${g.tx}px, ${g.ty}px) scale(${g.s})`, `${g.ox}px ${g.oy}px`);
-        // (now and then while it's moving, the view's set for real, so what's come into sight is
-        // drawn rather than left empty; the slide carries on from there)
-        if (!g.timer) g.timer = setTimeout(rebase, REBASE_MS);
-      }
+      s.grab(g.from, g.pinch && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) / g.pinch : 1, tx, ty, g.x, g.y);
+      const now = performance.now();
+      g.trail.push([now, x, y]);
+      while (g.trail.length > 2 && now - g.trail[0][0] > 90) g.trail.shift();
     });
-    const rebase = () => {
-      if (!g || !g.moved) return;
-      g.timer = null;
-      const [a, b] = [...pts.values()];
-      commit(g.s, g.tx, g.ty, g.ox, g.oy);
-      style('');
-      if (g.pinch && b) {
-        g.pinch = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
-        g.ox = (a[0] + b[0]) / 2; g.oy = (a[1] + b[1]) / 2;
-      } else if (a) { g.x = a[0]; g.y = a[1]; g.ox = a[0]; g.oy = a[1]; }
-      g.s = 1; g.tx = 0; g.ty = 0;
-    };
     const up = (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.delete(e.pointerId);
-      if (!g) return;
-      if (pts.size > 0 && !g.pinch) return;
-      if (g.moved) {
-        clearTimeout(g.timer);
-        style('');
-        commit(g.s, g.tx, g.ty, g.ox, g.oy);
-        el._nvDragged = Date.now();
-        idle();
+      const s = st(), was = g;
+      if (pts.size) { start(); return; }  // (one finger left after a pinch: a drag from there)
+      g = null;
+      el.classList.remove('nv-drag');
+      if (!was || !was.moved || !s) return;
+      s.hold = false; s.moved = performance.now();
+      el._nvDragged = Date.now();
+      idle();
+      // (let go while it's moving: it glides on, slowing)
+      const T = was.trail, p = T[0], q = T[T.length - 1];
+      if (!s.still && !was.pinch && e.type === 'pointerup' && q && performance.now() - q[0] < 60 && q[0] - p[0] > 15) {
+        const v = {x: (q[1] - p[1]) / (q[0] - p[0]), y: (q[2] - p[2]) / (q[0] - p[0])};
+        if (Math.hypot(v.x, v.y) > 0.15) s.vel = v;
       }
-      // (one finger left after a pinch: start a drag from there)
-      const rest = [...pts.values()][0];
-      g = rest ? {x: rest[0], y: rest[1], ox: rest[0], oy: rest[1], moved: false, s: 1, tx: 0, ty: 0} : null;
+      s.wake();
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
@@ -2840,16 +3455,22 @@
     el.addEventListener('click', (e) => {
       if (Date.now() - (el._nvDragged || 0) < 400) { e.stopImmediatePropagation(); e.preventDefault(); }
     }, true);
-    let wheel = null;
+    const zoomAt = (s, k, x, y) => { hideBubble(el); s.grab(s.goal, k, 0, 0, x, y, 70); idle(); };
     el.addEventListener('wheel', (e) => {
-      if (!e.ctrlKey && !el._nvWheel) return;
+      const s = st();
+      if ((!e.ctrlKey && !el._nvWheel) || !s || !s.goal) return;
       e.preventDefault();
-      const [ox, oy] = local(e), s = Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * (e.ctrlKey ? 0.01 : 0.004));
-      wheel = wheel ? {s: wheel.s * s, ox, oy} : {s, ox, oy};
-      if (wheel.queued) return;
-      wheel.queued = true;
-      requestAnimationFrame(() => { const w = wheel; wheel = null; commit(w.s, 0, 0, w.ox, w.oy); idle(); });
+      const [x, y] = local(e), d = e.deltaY * (e.deltaMode === 1 ? 20 : 1);
+      zoomAt(s, Math.exp(-clamp(d, -60, 60) * (e.ctrlKey ? 0.01 : 0.004)), x, y);
     }, {passive: false});
+    el.addEventListener('keydown', (e) => {
+      const s = st(), way = {ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1]}[e.key];
+      if (!s || !s.goal || e.target !== el || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (way) s.grab(s.goal, 1, way[0] * s.W * 0.15, way[1] * s.H * 0.15, 0, 0, 110);
+      else if (e.key === '+' || e.key === '=') zoomBy(el, 1); else if (e.key === '-') zoomBy(el, -1);
+      else if (e.key === 'Home' || e.key === 'Escape') recentre(el); else return;
+      e.preventDefault(); idle();
+    });
   }
 
   function personColour(key) {
@@ -2870,40 +3491,25 @@
       const k = 0.75 + (i % 3) * 0.2;
       return `radial-gradient(circle ${Math.round(r * k)}px at calc(${x}% + ${Math.round(dx * k)}px) calc(${y}% + ${Math.round(dy * k)}px),rgba(255,255,255,.88) 0 70%,rgba(255,255,255,0) 100%)`;
     }).join(',')).join(',');
-  /* Rain and snow as tiles of streaks or flakes (the same every time), slid down by the browser's
-   * compositor (transform, not background-position), so they stay smooth however busy the map is.
-   * Each tile repeats seamlessly: a streak or flake crossing an edge is drawn on the other side too. */
-  function fxTile(size, n, seed, one) {
-    let s = '';
-    for (let i = 0; i < n; i++) {
-      const x = rnd(seed, i, 400) * size, y = rnd(i, seed, 401) * size, k = rnd(seed + 1, i, 402);
-      for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) s += one(x + dx, y + dy, k);
-    }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}">${s}</svg>`;
-    return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
-  }
-  const streak = (len, w, a) => (x, y, k) => `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x)}" y2="${f(y + len * (0.7 + 0.6 * k))}" stroke="rgba(205,225,255,${a})" stroke-width="${w}" stroke-linecap="round"/>`;
-  const flake = (r, a) => (x, y, k) => `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r * (0.6 + 0.8 * k))}" fill="rgba(255,255,255,${a})"/>`;
-  const RAIN_FAR = fxTile(256, 14, 1, streak(12, 1, 0.38)), RAIN_NEAR = fxTile(256, 9, 2, streak(22, 1.6, 0.5));
-  const RAIN_HEAVY = fxTile(256, 16, 3, streak(26, 1.8, 0.55));
-  const SNOW_FAR = fxTile(300, 16, 4, flake(1.3, 0.75)), SNOW_NEAR = fxTile(300, 9, 5, flake(2.4, 0.95));
-  // A slower device (4 cores or fewer, or 2 GB or less): one layer of rain or snow, no splashes or
-  // ripples, fewer falling leaves (the card's option effects: lite / full says which)
+  // A slower device by what it says (4 cores or fewer, or 2 GB or less): drawn with fewer falling
+  // leaves, splashes and people, and a level down to start with (see LEVELS), whatever it then
+  // manages. The card's option effects: lite / full says which instead (LITE_SET: true / false).
   const SLOW = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 2;
-  let LITE = SLOW;
+  let LITE = SLOW, LITE_SET = null;
   const FX_CSS = `
+    .nvmap{overflow:hidden;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+    .nvmap:focus{outline:none}.nvmap:focus-visible{outline:2px solid #2196f3;outline-offset:-2px}
+    .nvbehind,.nvroots,.nvstage,.nvover{position:absolute;inset:0;overflow:hidden}
+    .nvbehind,.nvover{pointer-events:none}
+    .nvlayer{position:absolute;display:block}
+    .nvslide{position:absolute;left:-30%;top:-30%;width:160%;height:160%;will-change:transform;transform-origin:50% 50%}
+    .nvlayer{left:0;top:0;width:100%;height:100%}
+    .nvslide.up,.nvl2,.nvc{pointer-events:none}
+    .nvpick .nvl1{pointer-events:auto}
+    .nvc{position:absolute;left:0;top:0;width:100%;height:100%}
+    .nvout{pointer-events:none;animation:nvout .4s ease-out forwards}
+    @keyframes nvout{to{opacity:0}}
     .nvfx{position:absolute;inset:0;pointer-events:none;overflow:hidden}
-    .nv-tilt{position:absolute;inset:-18%;transform:rotate(12deg)}
-    .nv-fall{position:absolute;left:0;right:0;top:-300px;bottom:0;background-repeat:repeat;will-change:transform;animation:nvfall256 linear infinite}
-    .nv-fall.rf{background-image:${RAIN_FAR};animation-duration:.85s;opacity:.75}
-    .nv-fall.rn{background-image:${RAIN_NEAR};animation-duration:.5s}
-    .nv-fall.rh{background-image:${RAIN_HEAVY};animation-duration:.38s}
-    .nv-fall.sf{background-image:${SNOW_FAR};animation-duration:14s;animation-name:nvfall300}
-    .nv-fall.sn{background-image:${SNOW_NEAR};animation-duration:8s;animation-name:nvfall300}
-    @keyframes nvfall256{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,256px,0)}}
-    @keyframes nvfall300{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,300px,0)}}
-    .nv-sway{position:absolute;inset:0;animation:nvsway2 4s ease-in-out infinite alternate;will-change:transform}
-    @keyframes nvsway2{from{transform:translate3d(-14px,0,0)}to{transform:translate3d(14px,0,0)}}
     .nv-fog{background:linear-gradient(180deg,rgba(235,240,245,.55),rgba(235,240,245,.25) 60%,rgba(235,240,245,.45));animation:nvfog 12s ease-in-out infinite alternate}
     @keyframes nvfog{to{opacity:.6}}
     .nv-cloud{position:absolute;top:0;bottom:0;left:0;width:200%;will-change:transform;animation:nvcloud 70s linear infinite;background-repeat:repeat-x;background-size:50% 100%;
@@ -2934,7 +3540,6 @@
     .nvsky.night .st{display:block}
     @keyframes nvdrift{from{transform:translateX(0)}to{transform:translateX(33.3%)}}
     @keyframes nvtwinkle{from{opacity:.55}to{opacity:1}}
-    .nvlayer.up{pointer-events:none}
     .nv-paused *{animation-play-state:paused!important}
     .nvmoon{position:absolute;left:9%;top:7%;width:46px;height:46px}
     .nvbow{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 78% 105%,transparent 55%,rgba(255,0,0,.13) 57%,rgba(255,165,0,.13) 59%,rgba(255,255,0,.13) 61%,rgba(0,200,0,.12) 63%,rgba(0,120,255,.12) 65%,rgba(120,0,200,.1) 67%,transparent 69%)}
@@ -2951,25 +3556,33 @@
     @keyframes nvflow{from{stroke-dashoffset:9}to{stroke-dashoffset:0}}
     .nvchip.ring{background:#e65100;animation:nvring 1.2s ease-in-out infinite}
     @keyframes nvring{50%{transform:scale(1.06)}}
-    .nvsky.soon{filter:brightness(.82) saturate(.75)}
+    .nvsky.soon::after{content:'';position:absolute;inset:0;background:rgba(40,55,75,.22)}
     .nvbubble{position:absolute;z-index:5;min-width:190px;max-width:260px;padding:10px 12px;border-radius:12px;background:rgba(18,22,30,.92);color:#fff;
       font:13px/1.35 sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.45)}
     .nvbubble[hidden]{display:none}
     .nvbubble .t{font-weight:700;margin-bottom:4px}
     .nvbubble .r{display:flex;gap:8px;align-items:baseline}.nvbubble .i{width:18px}.nvbubble .n{opacity:.7;flex:1}.nvbubble .v{font-weight:600;text-align:right}
-    .nvsway{transform-box:fill-box;transform-origin:50% 100%;animation:nvsway 2.6s ease-in-out infinite alternate}
-    @keyframes nvsway{from{transform:rotate(-3deg)}to{transform:rotate(3deg)}}
-    @media (prefers-reduced-motion: reduce){.nvfx,.nvfx *,.nvsky .cl,.nvsky .st,.nvsway{animation:none!important}}`;
+    /* a small box (a phone, a small card), and a big one (a wall screen, a television) */
+    .nv-small .nvchips{right:8px;top:8px;gap:4px;font-size:12px}.nv-small .nvchip{padding:3px 8px 3px 3px}.nv-small .nvchip.wx{padding:4px 10px;font-size:12.5px}
+    .nv-small .nvflowbox{width:120px;height:93px}.nv-small .nvbubble{max-width:min(260px,calc(100% - 16px))}
+    .nv-short .nvchips{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;left:35%}
+    .nv-short .nvnow{bottom:64px}.nv-short .nvflowbox{width:104px;height:80px}
+    /* (the credit and what's above it clear of the buttons across the bottom) */
+    .nv-narrow .nvcredit{bottom:64px}.nv-narrow .nvback{bottom:82px}.nv-narrow .nvnow{bottom:136px}.nv-narrow.nv-short .nvchips{left:25%}
+    .nv-big .nvchips,.nv-big .nvnow,.nv-big .nvbubble{font-size:17px}.nv-big .nvchip.wx{font-size:19px;padding:8px 16px}
+    .nv-big .nvchip .av{width:30px;height:30px;font-size:14px}.nv-big .nvflowbox{width:210px;height:163px}.nv-big .nvbubble{max-width:340px}
+    @media (pointer:coarse){.nvback{width:46px;height:46px;font-size:23px}}
+    /* a device that's struggling: no drifting clouds, and a plain tint for the golden light */
+    .nv-plain .nvsky .cl{animation:none}.nv-plain .nvsky .cl.b,.nv-plain .nv-cloud{display:none}.nv-plain .nvsky .st{animation:none}
+    .nv-plain .nv-golden{mix-blend-mode:normal;opacity:.35!important}
+    .nv-still .nvfx,.nv-still .nvfx *,.nv-still .nvsky *,.nv-still .nvflow,.nv-still .nvchip,.nv-still .nvout{animation:none!important}`;
 
   function overlays(live, note) {
     const w = (live && live.weather) || null, st = w && w.state;
     let fx = '';
     const cloud = (light) => `<div class="nvfx"><div class="nv-cloud${light ? ' light' : ''}"></div></div>`;
-    if (['rainy', 'pouring', 'lightning-rainy', 'snowy-rainy', 'hail'].includes(st)) {
-      const heavy = st === 'pouring' || st === 'lightning-rainy';
-      fx += `<div class="nvfx nv-grey"></div>${LITE ? '' : cloud()}<div class="nvfx"><div class="nv-tilt">${LITE ? '' : '<div class="nv-fall rf"></div>'}<div class="nv-fall rn"></div>${heavy ? '<div class="nv-fall rh"></div>' : ''}</div></div>`;
-    }
-    if (['snowy', 'snowy-rainy'].includes(st)) fx += `<div class="nvfx"><div class="nv-tilt" style="transform:rotate(4deg)"><div class="nv-sway">${LITE ? '' : '<div class="nv-fall sf"></div>'}<div class="nv-fall sn"></div></div></div></div>`;
+    // (the rain and snow themselves are drawn on the canvas over the map: Stage.paintWeather)
+    if (RAINS[st]) fx += `<div class="nvfx nv-grey"></div>${LITE ? '' : cloud()}`;
     if (st === 'fog') fx += '<div class="nvfx nv-fog"></div>';
     if (st === 'cloudy') fx += '<div class="nvfx nv-grey"></div>' + cloud();
     if (st === 'partlycloudy') fx += cloud(true);
@@ -2986,43 +3599,61 @@
       const where = p.home ? 'Home' : !p.state || p.state === 'not_home' ? 'Away' : p.state === 'unknown' || p.state === 'unavailable' ? '—' : p.state;
       chips += `<div class="nvchip${p.home ? '' : ' away'}"><span class="av" style="background-color:${col}${p.picture ? `;background-image:url('${esc(p.picture)}')` : ''}">${p.picture ? '' : esc(p.initials || '?')}</span>${esc(p.name)} <span class="st">${esc(where)}</span></div>`;
     }
-    return `<style>${FX_CSS}</style>${fx}${chips ? `<div class="nvchips">${chips}</div>` : ''}`;
+    return `${fx}${chips ? `<div class="nvchips">${chips}</div>` : ''}`;
   }
 
   function render(el, scene, opts) {
-    // (OpenStreetMap's credit, as its licence asks: in a corner of the box, whatever the zoom)
+    opts = opts || {};
+    const live = opts.live || {}, st = (live.weather || {}).state || '';
+    const turn = `${opts.rot || 0}|${scene.lat},${scene.lon}`, turned = el._nvTurn !== undefined && el._nvTurn !== turn;
     const d = draw(scene, opts);
+    // (the first time, or after it's been emptied: what stays put between drawings)
+    if (!el.querySelector('.nvroots')) {
+      el.innerHTML = `<style>${FX_CSS}</style><div class="nvbehind"></div><div class="nvroots"></div><div class="nvover"></div>`
+        // (OpenStreetMap's credit, as its licence asks: in a corner of the box, whatever the zoom)
+        + '<div class="nvcredit">\u00a9 OpenStreetMap contributors</div>'
+        + '<button class="nvback" hidden title="Back to your home" aria-label="Back to your home">\u2316</button>'
+        + '<div class="nvnow"></div><div class="nvbubble" hidden></div>';
+      el.querySelector('.nvback').addEventListener('click', (e) => { e.stopPropagation(); recentre(el); });
+      el.classList.add('nvmap');
+      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    }
+    // (only what's changed is put in again, so the clouds drift on and the chips don't flicker)
+    const put = (sel, html) => { const q = el.querySelector(sel); if (q._nvHTML !== html) { q._nvHTML = html; q.innerHTML = html; } };
     // (behind it: the sky, by day or night, greyer when it's wet; over it: a soft vignette)
-    const live = (opts || {}).live || {}, st = (live.weather || {}).state || '';
     const grey = /rain|pour|cloudy$|fog|snow|hail|lightning/.test(st) && st !== 'partlycloudy';
     // (near sunrise and sunset, by the real sun: a golden light)
     const golden = !live.night && live.sun && live.sun.el != null && live.sun.el < 10 && live.sun.el > -4 && !grey;
     const sky = live.night ? 'night' : grey ? 'grey' : golden ? 'golden' : '';
     const glow = golden ? `<div class="nvfx nv-golden" style="opacity:${Math.max(0.25, Math.min(1, 1 - live.sun.el / 10)).toFixed(2)}"></div>` : '';
     // (a rainbow when the sun comes out after rain, for up to 45 minutes)
-    const when = (opts || {}).date ? new Date(opts.date) : new Date();
+    const when = opts.date ? new Date(opts.date) : new Date();
     if (/rain|pour|lightning|hail/.test(st)) LAST_WET = when.getTime();
-    const bow = !live.night && /sunny|partlycloudy|clear/.test(st) && ((opts || {}).rainbow || (LAST_WET && when.getTime() - LAST_WET < 45 * 60000)) ? '<div class="nvbow"></div>' : '';
-    el.innerHTML = `<div class="nvsky ${sky}"><div class="st"></div>${live.night && !grey ? moon(when) : ''}<div class="cl b"></div><div class="cl"></div></div>` + bow + d.svg + glow + '<div class="nvvig"></div>'
-      + overlays(live, (() => {  // (a birthday today: a chip saying so)
-        const b = occasion((opts || {}).date ? new Date(opts.date) : new Date(), (opts || {}).occasions).birthday;
-        return b ? '\u{1F382} Happy birthday' + (b.filter(Boolean).length ? ', ' + esc(b.filter(Boolean).join(' & ')) : '') + '!' : '';
-      })())
-      + `<div class="nvcredit${live.night ? ' dark' : ''}">\u00a9 OpenStreetMap contributors</div>`
-      + '<button class="nvback" hidden title="Back to your home" aria-label="Back to your home">\u2316</button>'
-      + '<div class="nvnow"></div><div class="nvbubble" hidden></div>';
-    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    const bow = !live.night && /sunny|partlycloudy|clear/.test(st) && (opts.rainbow || (LAST_WET && when.getTime() - LAST_WET < 45 * 60000)) ? '<div class="nvbow"></div>' : '';
+    put('.nvbehind', `<div class="nvsky ${sky}"><div class="st"></div>${live.night && !grey ? moon(when) : ''}<div class="cl b"></div><div class="cl"></div></div>` + bow);
+    const b = occasion(when, opts.occasions).birthday;  // (a birthday today: a chip saying so)
+    put('.nvover', glow + '<div class="nvvig"></div>' + overlays(live, b ? '\u{1F382} Happy birthday' + (b.filter(Boolean).length ? ', ' + esc(b.filter(Boolean).join(' & ')) : '') + '!' : ''));
+    el.querySelector('.nvcredit').classList.toggle('dark', !!live.night);
+
     // (turned, or another map: dragged from where it was no longer means anything)
-    const turn = `${(opts || {}).rot || 0}|${scene.lat},${scene.lon}`;
-    if (el._nvTurn !== turn) { el._nvPan = null; el._nvTurn = turn; }
-    el._nvWheel = !!(opts && opts.wheel);
-    if (opts && opts.gestures !== false) {
-      if (!el._nvGest) { el._nvGest = true; gestures(el); }
+    if (turned) { el._nvPan = null; hideBubble(el); }
+    el._nvTurn = turn;
+    el._nvWheel = !!opts.wheel;
+    el._nvPick = !!opts.pick;
+    const s = el._nvStage || (el._nvStage = new Stage(el));
+    if (s.lite !== LITE_SET) { s.lite = LITE_SET; s.auto = LITE_SET !== false; s.floor = LITE_SET ? 1 : 0; s.setLevel(LITE_SET === false ? 0 : LITE ? 1 : 0); }
+    s.show(d, {pick: opts.pick, zoom: opts.zoom, motion: opts.motion, fade: true, weather: RAINS[st] || SNOWS[st] ? {rain: RAINS[st], snow: SNOWS[st]} : null});
+    s.aim(true);
+    s.draw(performance.now());
+    if (opts.gestures !== false) {
+      if (!el._nvGest) {
+        el._nvGest = true; gestures(el);
+        if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
+      }
       el.style.touchAction = opts.touch || 'none';
     }
-    el.querySelector('.nvback').addEventListener('click', (e) => { e.stopPropagation(); recentre(el); });
-    el._nvLive = (opts || {}).live || {};
-    setNow(el, el._nvLive);
+    el._nvLive = live;
+    setNow(el, live);
     if (!el._nvTap) {
       // tap your house: what's happening there, in a bubble by it
       el._nvTap = (e) => {
@@ -3030,35 +3661,14 @@
         if (homeHit(el, e)) { e.stopPropagation(); showBubble(el, e); } else hideBubble(el);
       };
       el.addEventListener('click', el._nvTap);
-    }
-    fit(el);
-    el._nvPick = !!(opts && opts.pick);
-    if (!el._nvClick) {
       // tap another place's map to zoom round it; tap yours to come back
-      el._nvClick = (e) => {
+      el.addEventListener('click', (e) => {
         const g = e.target.closest && e.target.closest('.nvisl');
-        if (!g || (el._nvPick && e.target.closest('.bld'))) return;
-        el._nvFocus = g.dataset.k || null;
-        fit(el);
-      };
-      el.addEventListener('click', el._nvClick);
+        if (!g || el._nvPick || (el._nvFocus || '') === (g.dataset.k || '')) return;
+        el._nvFocus = g.dataset.k || null; el._nvPan = null;
+        fit(el, true);
+      });
     }
-    if (!el._nvObserver && window.ResizeObserver) {
-      el._nvObserver = new ResizeObserver(() => fit(el));
-      el._nvObserver.observe(el);
-    }
-    // (nothing moves while it's out of sight: scrolled off, another tab, the screen off)
-    if (!el._nvPause) {
-      el._nvSeen = true;
-      el._nvPause = () => {
-        const paused = document.hidden || !el._nvSeen;
-        el.classList.toggle('nv-paused', paused);
-        for (const s of el.querySelectorAll('svg.nvlayer')) { try { if (paused) s.pauseAnimations(); else s.unpauseAnimations(); } catch (e) { /* (not SMIL) */ } }
-      };
-      document.addEventListener('visibilitychange', el._nvPause);
-      if (window.IntersectionObserver) new IntersectionObserver((es) => { el._nvSeen = es[es.length - 1].isIntersecting; el._nvPause(); }).observe(el);
-    }
-    el._nvPause();
   }
 
   // The moon at night, in its phase (from the date: a new moon on 6 January 2000, every 29.53 days)
@@ -3348,6 +3958,9 @@
           background: transparent; color: #fff; }
         .tools button:hover { background: rgba(255,255,255,.16); }
         .map.tap { cursor: pointer; }
+        @media (pointer: coarse) { .tools button { width: 44px; height: 44px; font-size: 20px; } }
+        @media (hover: none) { .tools button:hover { background: transparent; } }
+        .tools button:active { background: rgba(255,255,255,.28); }
       </style><ha-card><div class="map"></div><div class="msg">Reading the map…</div>
         <div class="tools"><button data-z="-1" title="Zoom out" aria-label="Zoom out">−</button><button data-z="1" title="Zoom in" aria-label="Zoom in">+</button><button data-r="-1" title="Turn left" aria-label="Turn left">⟲</button><button data-r="1" title="Turn right" aria-label="Turn right">⟳</button><button data-snap="1" title="Save as a picture" aria-label="Save as a picture">\u{1F4F7}</button></div></ha-card>`;
       this._root.querySelector('.tools').addEventListener('click', (e) => {
@@ -3379,7 +3992,7 @@
       const card = this._root.querySelector('ha-card');
       const h = this._config && this._config.height;
       if (h) { this.style.height = ''; card.style.height = /^\d+$/.test(String(h)) ? h + 'px' : h; card.style.aspectRatio = ''; return; }
-      if (this._panel) { this.style.height = 'calc(100vh - var(--header-height, 56px))'; card.style.height = '100%'; card.style.aspectRatio = ''; card.style.borderRadius = '0'; return; }
+      if (this._panel) { this.style.height = 'calc(100vh - var(--header-height, 56px))'; if (window.CSS && CSS.supports('height', '100dvh')) this.style.height = 'calc(100dvh - var(--header-height, 56px))'; card.style.height = '100%'; card.style.aspectRatio = ''; card.style.borderRadius = '0'; return; }
       this.style.height = '100%';
       card.style.height = '100%';
       card.style.minHeight = '240px';
@@ -3492,10 +4105,11 @@
       if (this._live && live) console.debug('neighbourhood-view-card: drawn again for', Object.keys(live).filter((k) => JSON.stringify(live[k]) !== JSON.stringify(this._live[k])).join(', ') || 'the map');
       this._live = live;
       this._liveKey = drawKey(live);
-      LITE = this._config.effects === 'lite' ? true : this._config.effects === 'full' ? false : SLOW;
+      LITE_SET = this._config.effects === 'lite' ? true : this._config.effects === 'full' ? false : null;
+      LITE = LITE_SET === null ? SLOW : LITE_SET;
       render(this._root.querySelector('.map'), s, {rot: getRot(), zoom: zoomStep(0), label: String(label).toUpperCase(), live, places: this._places,
         motion: this._config.motion !== false, date: this._config.date || undefined, occasions: this._occasions, look: this._look,
-        split: this._config.layers !== false, rainbow: !!this._config.rainbow,
+        rainbow: !!this._config.rainbow,
         // (dragged and pinched: in a panel view the whole screen; else a swipe up or down still
         // scrolls the dashboard; card option pan: false for none)
         gestures: this._config.pan !== false, touch: this._panel ? 'none' : 'pan-y'});

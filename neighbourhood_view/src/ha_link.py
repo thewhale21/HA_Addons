@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 SUPERVISOR_WS = "ws://supervisor/core/websocket"
 SUPERVISOR_API = "http://supervisor/core/api"
 RECONNECT_DELAYS = (2, 5, 10, 20, 30, 60)
+STEADY_S = 30  # a link that lasted this long was working: the next reconnection starts from the shortest wait
 ENTITY_LIST_TTL_S = 30
 PICKER_DOMAINS = ("weather", "person", "device_tracker", "sensor", "binary_sensor", "switch", "input_boolean", "climate", "water_heater",
                   "calendar", "cover", "light", "lock", "input_datetime")
@@ -209,13 +210,15 @@ class HaLink:
             try:
                 while True:
                     try:
+                        began = time.monotonic()
                         await self._connection(session)
-                        attempt = 0
                     except asyncio.CancelledError:
                         raise
                     except Exception as err:
                         self.error = str(err) or type(err).__name__
                         logger.warning("Home Assistant link lost (%s); reconnecting", self.error)
+                    if self.connected and time.monotonic() - began >= STEADY_S:
+                        attempt = 0  # it had been working: back soon (the waits only grow while it keeps failing)
                     self.connected = False
                     await asyncio.sleep(RECONNECT_DELAYS[min(attempt, len(RECONNECT_DELAYS) - 1)])
                     attempt += 1

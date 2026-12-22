@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.29.0 — Smooth on every screen
+
+- **Improvement:** everything that moves (traffic, people, smoke, birds,
+  rain, snow...) is now drawn on its own, separately from the map, so the
+  browser no longer paints the map again for every frame. Much smoother,
+  most of all on phones and older tablets.
+- **Improvement:** the map keeps itself smooth: where a device can't keep
+  up it eases off the detail of what moves, and puts it back when it can.
+- **Improvement:** zooming, going back to your house and going to another
+  place glide there; a dragged map carries on a little when you let go;
+  turning the map, or day changing to night, fades across.
+- **Improvement:** vehicles turn into bends instead of snapping round, and
+  come and go gently at the ends of streets. People's legs move, and they
+  and the ducks face the way they're going. Traffic carries on from where
+  it was when the map's drawn again.
+- **Improvement:** fits phones (either way up), tablets, small cards and
+  wall screens: bigger buttons for a finger, labels sized to the screen,
+  and the buttons no longer over the map's credit or under a phone
+  browser's bars. The add-on's own page uses more of a wide screen.
+- **Feature:** with a keyboard, the arrow keys move the map, + and − zoom
+  and Home goes back to your house.
+- **Improvement:** the saved picture (📷) has the traffic and weather in it.
+- **Fix:** a device set to reduce motion now has a still map (only the
+  weather stopped before), and the card's `motion: false` stops everything.
+- **Fix:** after a few lost links to Home Assistant, every reconnection
+  took a minute; it's back within a couple of seconds once it had been
+  working.
+- **Change:** the card's `layers` option has gone (it's ignored if set).
+
 ## 0.28.1 — Its own icon
 
 - **Change:** its own icon and logo in the add-on store (a chunk of street

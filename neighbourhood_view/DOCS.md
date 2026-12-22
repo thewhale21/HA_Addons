@@ -388,6 +388,15 @@ alone. In a panel view a finger anywhere on it moves the map; elsewhere a
 swipe up or down still scrolls the dashboard. A drag isn't a tap, so it
 doesn't go to the screensaver's dashboard.
 
+**Phones, tablets and wall screens:** it fits itself to its box, with
+bigger buttons for a finger, and smaller or larger labels on a small card
+or a big screen. If a device can't keep up it lowers how sharp the moving
+things are, then how many frames a second, then the rain, snow and clouds,
+and puts them back when it can. Nothing's drawn while the map's out of
+sight. Where the device is set to reduce motion, the map keeps still. With
+a keyboard: the arrow keys move it, **+** and **−** zoom, **Home** goes
+back to your house.
+
 Options:
 
 | Option | What it does |
@@ -398,9 +407,8 @@ Options:
 | `url` | Read the map from this address instead of through Home Assistant (e.g. `http://homeassistant.local:8099/`) |
 | `weather` | A weather entity for this card, instead of the add-on's |
 | `people` | People for this card, instead of the add-on's, e.g. `[person.matt, person.jo]` |
-| `motion` | `false`: nothing moves (traffic, people, ducks, a train), e.g. on a slow tablet |
-| `layers` | `false`: draw the map as one picture, as before 0.22.0 (it's drawn in layers, so what moves doesn't make the browser draw the whole map again each frame) |
-| `effects` | `lite`: one layer of rain or snow, no drifting cloud, no splashes or puddle ripples, fewer falling leaves, fewer decorated trees and people walking (brickwork and windows are the same: they're drawn once); `full`: all of it. Left out: lite on slower devices (4 cores or fewer, or 2 GB or less), full on the rest |
+| `motion` | `false`: nothing moves, the weather included (it's still shown in the sky, the tint and the chip) |
+| `effects` | `lite`: starts with less rain and snow, no puddle ripples or splashes, fewer falling leaves, decorated trees and people walking; `full`: all of it, never stepped down. Left out: it starts by what the device says it has, then steps itself down or up by how it's keeping up |
 | `pan` | `false`: no dragging or pinching (the buttons still zoom and turn it) |
 | (📷) | The camera button saves the map as a picture |
 | `tap_navigate` | Where tapping the map goes, instead of Settings › Screensaver, e.g. `/wall-display-2/home` (`''`: nowhere) |
