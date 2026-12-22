@@ -12,7 +12,8 @@ in the light's own colour and brightness.
   keys, + and −, and Escape to go back.
 - **Tap the house** to open the floor you tapped. **Tap a room** to go to it:
   a panel lists its lights and which are on. Tap it again to go back.
-- Walls between you and the rooms are cut low, and change as you turn it.
+- Walls between you and the rooms are cut low, and change as you turn it. So
+  is the garden's fence on the side nearest you.
 - With your device's reduced motion setting on, it goes straight from one
   view to the next.
 
@@ -119,7 +120,8 @@ The easiest start is the sample: Settings › House file › **Download**.
   sofa, armchair, table, chair, stool, bed, bedside, wardrobe, drawers, desk,
   bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
   basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture. In the
-  garden: car, battery, outdoorunit, pipe, lantern, bbq, pots, bins, steps.
+  garden: car, battery, outdoorunit, pipe, lantern, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
+  (`lid` for another colour on top), or with `food: 1` a food waste caddy.
 - **Roofs:** `over` is the floor it covers (lifted off to see it). gable
   (`rect`, `eaves` and `ridge` heights from the ground, `axis: "y"` for a
   ridge running front to back), lean (`rect`, `z0` at the front, `z1` at the

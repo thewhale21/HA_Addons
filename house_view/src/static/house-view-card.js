@@ -29,13 +29,15 @@
   // ---------- the shaders ----------
   const MAT = {plain: 0, brick: 1, rooftile: 2, boards: 3, tiles: 4, carpet: 5, grass: 6, gravel: 7, slabs: 8, glass: 9, lamp: 10, marble: 11, fence: 12, laminate: 13, leaves: 14, render: 15, concrete: 16, soil: 17, screen: 18, stripes: 19, herring: 20, solar: 21};
   const MAXR = 32, MAXW = 8;
-  // (wall: 1 a wall inside, 2 an outside one with the way it faces: both cut down while you look in)
+  // (wall: 1 a wall inside, 2 an outside one with the way it faces: both cut down while you look in;
+  // 3 the garden's own fence, with the way out: low where it's between you and the garden)
   const VS_COMMON = `
     layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUv; layout(location=4) in vec2 aMat; layout(location=5) in vec3 aWall;
     uniform vec3 uOff; uniform vec2 uCam; uniform float uOpen, uInner, uLow;
     vec3 placed() {
       vec3 p = aPos; float cut = 99.;
-      if (aWall.x > 1.5) cut = mix(5., mix(1.6, uLow, smoothstep(-.12, .3, dot(aWall.yz, uCam))), uOpen);
+      if (aWall.x > 2.5) cut = mix(5., .8, smoothstep(0., .4, dot(aWall.yz, uCam)));
+      else if (aWall.x > 1.5) cut = mix(5., mix(1.6, uLow, smoothstep(-.12, .3, dot(aWall.yz, uCam))), uOpen);
       else if (aWall.x > .5) cut = mix(5., uInner, uOpen);
       if (aWall.x > .5) p.z = min(p.z, max(cut - (fract(aWall.x) > .1 ? .012 : 0.), 0.));   // (windows and doors a touch lower: they'd flicker with the wall's cut top)
       return p;
@@ -43,7 +45,7 @@
   const VS = `#version 300 es
     precision highp float;${VS_COMMON}
     uniform mat4 uVP, uLight; out vec3 vPos, vNor, vCol, vWorld, vSh; out vec2 vUv; flat out vec2 vMat; out float vTop;
-    void main() { vec3 p = placed(); vTop = aWall.x > .5 && aPos.z > p.z + .001 ? 1. : 0.; vPos = p; vNor = aNor; vCol = aCol; vUv = vec2(aUv.x, aUv.y - (aWall.x > .5 && abs(aNor.z) < .5 ? aPos.z - p.z : 0.)); vMat = aMat; vWorld = p + uOff;
+    void main() { vec3 p = placed(); vTop = aWall.x > .5 && aWall.x < 2.5 && aPos.z > p.z + .001 ? 1. : 0.; vPos = p; vNor = aNor; vCol = aCol; vUv = vec2(aUv.x, aUv.y - (aWall.x > .5 && abs(aNor.z) < .5 ? aPos.z - p.z : 0.)); vMat = aMat; vWorld = p + uOff;
       vec4 s = uLight * vec4(p + uOff, 1.); vSh = s.xyz * .5 + .5; gl_Position = uVP * vec4(p + uOff, 1.); }`;
   const FS = `#version 300 es
     precision highp float; precision highp sampler2DShadow;
@@ -115,7 +117,7 @@
         c = mix(c, lit.rgb * mix(.9, 1.55, uNight) * (.78 + .22 * smoothstep(-.6, .6, vUv.y)), see);
       }
       if (m == 18) c += vec3(.03, .05, .09);
-      if (m == 21) { vec3 r = reflect(-view, n); c = mix(c, uSky, .1 + .5 * pow(1. - abs(dot(n, view)), 3.)) + pow(max(dot(r, uSun), 0.), 60.) * uSunCol * sh * .35; }
+      if (m == 21) { vec3 r = reflect(-view, n); c = mix(c, uSky, .06 + .4 * pow(1. - abs(dot(n, view)), 3.)) + pow(max(dot(r, uSun), 0.), 160.) * uSunCol * sh * .18; }
       c = (c * (2.51 * c + .03)) / (c * (2.43 * c + .59) + .14);
       oCol = vec4(pow(clamp(c, 0., 1.), vec3(1. / 2.2)), 1.);
     }`;
@@ -181,7 +183,7 @@
   function roofAt(roofs, x, y, over) {
     let z = null;
     for (const r of roofs || []) {
-      if (!r.rect || (over !== undefined && r.over !== over)) continue; const [x0, y0, x1, y1] = r.rect; if (x < x0 - .3 || x > x1 + .3 || y < y0 - .3 || y > y1 + .3) continue;
+      if (!r.rect || (over !== undefined && r.over !== over)) continue; const [x0, y0, x1, y1] = r.rect, m = r.t === 'lean' ? .03 : .3; if (x < x0 - m || x > x1 + m || y < y0 - .3 || y > y1 + .3) continue;
       const v = r.t === 'lean' ? lerp(r.z0, r.z1, (y - y0) / (y1 - y0)) : r.axis === 'y' ? lerp(r.ridge, r.eaves, abs(x - (x0 + x1) / 2) / ((x1 - x0) / 2)) : lerp(r.ridge, r.eaves, abs(y - (y0 + y1) / 2) / ((y1 - y0) / 2));
       z = z === null ? v : max(z, v);
     }
@@ -214,7 +216,8 @@
       w.ea = fill(w.a, [-w.u[0], -w.u[1]]); w.eb = fill(w.b, w.u);
     }
     const top = (x, y) => { const z = roofAt(B.roofs, x, y, F.id); return z === null ? h + slab - .012 : clamp(z - F.z - .05, .02, F.attic ? 9 : h + slab + 3); };
-    const ridgeCuts = (w) => { const out = []; for (const r of B.roofs || []) if (r.rect && r.over === F.id && r.t !== 'lean') { const m = r.axis === 'y' ? (r.rect[0] + r.rect[2]) / 2 : (r.rect[1] + r.rect[3]) / 2, i = r.axis === 'y' ? 0 : 1; if (abs(w.u[i]) > .1) { const s = (m - w.a[i]) / w.u[i]; if (s > .05 && s < w.L - .05) out.push(s); } } return out; };
+    // (where a wall's top changes: under a ridge, or past the side of a lean-to)
+    const ridgeCuts = (w) => { const out = []; for (const r of B.roofs || []) if (r.t === 'lean' && r.over === F.id && abs(w.u[0]) > .1) for (const x of [r.rect[0] - .03, r.rect[2] + .03]) { const s = (x - w.a[0]) / w.u[0]; if (s > .05 && s < w.L - .05) out.push(s - .002, s + .002); } for (const r of B.roofs || []) if (r.rect && r.over === F.id && r.t !== 'lean') { const m = r.axis === 'y' ? (r.rect[0] + r.rect[2]) / 2 : (r.rect[1] + r.rect[3]) / 2, i = r.axis === 'y' ? 0 : 1; if (abs(w.u[i]) > .1) { const s = (m - w.a[i]) / w.u[i]; if (s > .05 && s < w.L - .05) out.push(s); } } return out; };
     const wins = [], open = (F.openings || []).map((o) => {
       let best = null; for (const w of list) { const d = [o.at[0] - w.a[0], o.at[1] - w.a[1]], s = d[0] * w.u[0] + d[1] * w.u[1], off = abs(d[0] * w.u[1] - d[1] * w.u[0]); if (s > -.05 && s < w.L + .05 && off < .35 && (!best || off < best.off)) best = {w, s, off}; }
       const K = {window: [.95, 2.1], door: [0, 2.03], french: [0, 2.08], front: [0, 2.08], arch: [0, 2.1], garage: [0, 2.1], gap: [0, 2.35]}[o.k] || [0, 2];
@@ -345,6 +348,17 @@
     bbq(M) { M.box(-.5, -.25, .1, .5, .25, .8, '#5d1f22'); M.box(-.35, -.27, .8, .35, .27, 1.05, '#2a2b2f'); M.box(-.75, -.2, .78, -.5, .2, .82, '#3a3b40'); M.box(.5, -.2, .78, .75, .2, .82, '#3a3b40'); },
     pots(M) { for (const [x, y, r, c] of [[-.4, 0, .2, '#4a6076'], [0, .1, .24, '#8c5a3c'], [.45, -.05, .18, '#d8d3c8']]) { M.tube(x, y, 0, r * 1.5, r * .8, r, c, 0, 14); M.ball(x, y, r * 2, r * 1.2, ['#5f9152', '#4f7d46', '#7ba35c'][floor(r * 14) % 3], MAT.leaves, .9, 8, .6, x * 9); } },
     bins(M) { for (const [x, c] of [[-.4, '#2f3338'], [.35, '#2c5a34']]) { M.box(x - .28, -.32, .06, x + .28, .32, .98, c); M.box(x - .3, -.36, .98, x + .3, .34, 1.05, shadeOf(c, .1)); } },
+    // a wheelie bin, or (food: 1) the little caddy for food waste; its front to -y
+    bin(M, o) {
+      const c = o.c || '#2f3338', food = o.food, w = o.w || (food ? .32 : .56), d = o.d || (food ? .38 : .66), h = o.h || (food ? .38 : .98), k = .84, lid = o.lid || shadeOf(c, food ? .12 : .1), B = [[-w / 2 * k, -d / 2 * k], [w / 2 * k, -d / 2 * k], [w / 2 * k, d / 2 * k], [-w / 2 * k, d / 2 * k]], T = B.map(([x, y]) => [x / k, y / k]), z0 = food ? 0 : .07;
+      for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; M.face([[...B[i], z0], [...B[j], z0], [...T[j], h], [...T[i], h]], c); }
+      M.box(-w / 2 - .015, -d / 2 - .02, h - .05, w / 2 + .015, d / 2 + .015, h, shadeOf(c, -.12));
+      const a = w / 2 + .025, f = -d / 2 - .04, b = d / 2 + .02, up = food ? .03 : .075, P = [[-a, f, h + .025], [a, f, h + .025], [a, b, h + up], [-a, b, h + up]]; M.face(P, lid);
+      for (let i = 0; i < 4; i++) { const p = P[i], q = P[(i + 1) % 4]; M.face([[p[0], p[1], h], [q[0], q[1], h], q, p], shadeOf(lid, -.12)); }
+      if (food) { M.box(-w / 2 + .02, -.012, h + .03, w / 2 - .02, .012, h + .05, shadeOf(c, -.3)); return; }
+      M.box(-w / 2 + .05, d / 2 + .02, h - .03, w / 2 - .05, d / 2 + .06, h + .01, shadeOf(c, -.25)); M.box(-.12, -d / 2 * .97 - .006, h * .55, .12, -d / 2 * .9, h * .72, shadeOf(c, .22));
+      for (const s of [-1, 1]) { const n = 14, x = s * w / 2 * .98, R = (r, x) => Array.from({length: n}, (_, i) => [x, d / 2 * k + .02 + cos(i / n * 2 * PI) * r, .1 + sin(i / n * 2 * PI) * r]), O = R(.1, x), I = R(.1, x - s * .06); M.face(O, '#17181b', 0, null, [s, 0, 0]); M.face(R(.045, x + s * .003), '#6d7176', 0, null, [s, 0, 0]); for (let i = 0; i < n; i++) M.face([O[i], O[(i + 1) % n], I[(i + 1) % n], I[i]], '#17181b', 0, null, unit([0, cos(i / n * 2 * PI), sin(i / n * 2 * PI)])); }
+    },
     steps(M, o) { const w = o.w || 1.4; M.box(-w / 2, -.35, 0, w / 2, .35, .1, '#a9553c', MAT.brick); },
   };
   const furniture = (M, it, F) => { const fn = PIECES[it.t]; if (fn) fn(M, it, F); };
@@ -388,7 +402,8 @@
     const G = {lawn: ['#7fae55', 'grass', .02], gravel: ['#d3bf9c', 'gravel', .03], patio: ['#d9cdb8', 'slabs', .05], drive: ['#a5a19a', 'concrete', .025], bed: ['#6d5139', 'soil', .04], road: ['#6d7076', 'concrete', .01], pave: ['#c9c6c0', 'slabs', .04]};
     M.room = -1; const [x0, y0, x1, y1] = S.rect; M.box(x0, y0, -.75, x1, y1, -.05, '#8a6443', MAT.soil, 't'); M.box(x0 - .02, y0 - .02, -.16, x1 + .02, y1 + .02, .0, '#79a552', MAT.grass);
     for (const a of S.areas || []) { const [c, m, z] = G[a.t] || G.lawn, P = a.poly || [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[1]], [a.rect[2], a.rect[3]], [a.rect[0], a.rect[3]]]; M.flat(P, z, a.c || c, MAT[m]); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; M.face([[...p, -.01], [...q, -.01], [...q, z], [...p, z]], shadeOf(a.c || c, -.15)); }); }
-    for (const w of S.fences || []) { const [ax, ay, bx, by] = w.line, L = hypot(bx - ax, by - ay), h = w.h || 1.8, c = w.c || '#c08a50', n = max(1, round(L / 1.83)); M.at(ax, ay, 0, atan2(by - ay, bx - ax) * 180 / PI, () => { if (w.t === 'wall') { M.box(0, -.11, 0, L, .11, h, c, MAT.brick); M.box(-.02, -.14, h, L + .02, .14, h + .06, shadeOf(c, -.1)); return; } if (w.t === 'mesh') { for (let i = 0; i <= n; i++) M.box(i * L / n - .04, -.04, 0, i * L / n + .04, .04, h, '#8f7a5c'); M.box(0, -.01, h - .05, L, .01, h - .02, '#8b9094'); M.box(0, -.01, h * .5, L, .01, h * .5 + .02, '#8b9094'); return; } M.box(0, -.025, .16, L, .025, h, c, MAT.fence); M.box(0, -.03, 0, L, .03, .16, '#b9b5ac', MAT.concrete); M.box(0, -.05, h, L, .05, h + .035, shadeOf(c, -.15)); for (let i = 0; i <= n; i++) M.box(i * L / n - .05, -.06, 0, i * L / n + .05, .06, h + .06, w.post || '#c3bfb6', MAT.concrete); }); }
+    for (const w of S.fences || []) { const [ax, ay, bx, by] = w.line, L = hypot(bx - ax, by - ay), h = w.h || 1.8, c = w.c || '#c08a50', n = max(1, round(L / 1.83)), mx = (ax + bx) / 2, my = (ay + by) / 2, out = abs(ax - bx) < .1 ? (abs(mx - x0) < .4 ? [-1, 0] : abs(mx - x1) < .4 ? [1, 0] : null) : abs(ay - by) < .1 ? (abs(my - y0) < .4 ? [0, -1] : abs(my - y1) < .4 ? [0, 1] : null) : null; M.wall = out ? [3, ...out] : [0, 0, 0]; M.at(ax, ay, 0, atan2(by - ay, bx - ax) * 180 / PI, () => { if (w.t === 'wall') { M.box(0, -.11, 0, L, .11, h, c, MAT.brick); M.box(-.02, -.14, h, L + .02, .14, h + .06, shadeOf(c, -.1)); return; } if (w.t === 'mesh') { for (let i = 0; i <= n; i++) M.box(i * L / n - .04, -.04, 0, i * L / n + .04, .04, h, '#8f7a5c'); M.box(0, -.01, h - .05, L, .01, h - .02, '#8b9094'); M.box(0, -.01, h * .5, L, .01, h * .5 + .02, '#8b9094'); return; } M.box(0, -.025, .16, L, .025, h, c, MAT.fence); M.box(0, -.03, 0, L, .03, .16, '#b9b5ac', MAT.concrete); M.box(0, -.05, h, L, .05, h + .035, shadeOf(c, -.15)); for (let i = 0; i <= n; i++) M.box(i * L / n - .05, -.06, 0, i * L / n + .05, .06, h + .06, w.post || '#c3bfb6', MAT.concrete); }); }
+    M.wall = [0, 0, 0];
     for (const t of S.trees || []) { const [x, y, h = 4, k = 'tree'] = t; if (k === 'fir') { M.tube(x, y, 0, h * .2, h * .03, h * .025, '#5b4330'); for (let i = 0; i < 4; i++) M.tube(x, y, h * (.14 + i * .2), h * (.46 + i * .18), h * (.24 - i * .045), .03, ['#3c6a4a', '#437552', '#4b805a', '#548b63'][i], MAT.leaves, 14, false); continue; } M.tube(x, y, 0, h * .55, h * .026, h * .016, '#7a5c41', 0, 8); for (let i = 0; i < 6; i++) { const a = i * 2.4 + x, q = h * .16 * (i ? 1 : 0); M.ball(x + cos(a) * q, y + sin(a) * q, h * (.6 + .07 * i), h * (.23 - .014 * i), ['#6f9e4d', '#7fae58', '#5f8d44', '#8bb863'][i % 4], MAT.leaves, .85, 10, .3, i + x); } }
     for (const b of S.hedges || []) { const [ax, ay, bx, by, h = 1.2, w = .8] = b, L = hypot(bx - ax, by - ay), n = max(1, round(L / .7)); for (let i = 0; i <= n; i++) { const t = i / n; for (const k of [0, 1]) M.ball(lerp(ax, bx, t) + (hash(i, k) - .5) * .2, lerp(ay, by, t) + (hash(k, i) - .5) * .2, h * (.36 + k * .34), w * (.62 + .12 * hash(i, 5)), ['#5c8a45', '#6b9a50', '#4f7b3d'][(i + k) % 3], MAT.leaves, .8, 9, .35, i * 3 + k); } }
     for (const it of S.items || []) M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it));

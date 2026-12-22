@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.1 — Bins, and seeing over the fence
+
+- **Feature:** wheelie bins in any colour, and a food waste caddy, for the
+  garden in a house file (`bin`).
+- **Improvement:** the garden's fence is drawn low on the side nearest you,
+  so what's behind it can be seen, and full height as you turn past it.
+- **Improvement:** solar panels no longer look white from some angles.
+- **Fix:** gaps and stray white edges where a lean-to roof meets a taller
+  wall.
+
 ## 0.1.0 — First version
 
 - **Feature:** your home as a 3D doll's house, on its own page: the whole
