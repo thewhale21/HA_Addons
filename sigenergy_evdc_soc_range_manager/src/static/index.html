@@ -3568,459 +3568,960 @@ pollStatus();
   }
   let ro = null, shown = null;
   // ---------- Easter eggs: click the seasonal icon on a banner (5 quick clicks: the big version) ----------
-  // Pictures fly over the page in a layer of their own (no clicks blocked, removed when done).
-  // Paths are sampled densely and eased (in JS, so every browser moves the same), sprites turn by
-  // squeezing through their middle, and fast ones stretch. With reduced motion, just a nod of the icon.
+  /* Each one is a short scene painted on a canvas over the page (no clicks blocked, gone when it's
+   * done). The parts:
+   *   the loop     one frame loop for every scene playing; it eases off its sharpness on a slow device
+   *   particles    sparks, smoke, snow, petals...: thrown with a speed, then drag, gravity and wind
+   *   the pictures drawn with light and shade from the top left, in their own units round (0, 0)
+   *   the scenes   PLAY[season id](s): what happens when, by the scene's own clock (seconds)
+   * A scene that needs the dark (fireworks, stars) dims the page behind it, and brings it back.
+   * With reduced motion, just a nod of the icon. */
   const EGG = (() => {
-    const rnd = (a, b) => a + Math.random() * (b - a), pick = (a) => a[Math.floor(Math.random() * a.length)];
-    const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, t) => a + (b - a) * t, sm = (t) => t * t * (3 - 2 * t);
+    const TAU = Math.PI * 2, {sin, cos, abs, min, max, round, floor, hypot, atan2, sqrt, PI} = Math;
+    const rnd = (a = 0, b = 1) => a + Math.random() * (b - a), pick = (a) => a[floor(Math.random() * a.length)];
+    const clamp = (v, a = 0, b = 1) => max(a, min(b, v)), lerp = (a, b, t) => a + (b - a) * t;
     const E = {
-      lin: (t) => t, in: (t) => t * t * t, out: (t) => 1 - Math.pow(1 - t, 3), inOut: (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2,
-      backOut: (t) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); },
+      lin: (t) => t, in: (t) => t * t * t, out: (t) => 1 - (1 - t) ** 3, io: (t) => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2, sm: (t) => t * t * (3 - 2 * t),
+      back: (t) => t <= 0 ? 0 : 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2,
+      spring: (t) => t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.exp(-6 * t) * cos(t * 14) * (1 - t),
     };
-    const D = () => window.innerWidth < 640 ? .55 : 1;  // (fewer on a phone)
-    const PACE = 1.3;  // (every animation's length and start times scaled by this: bigger is slower)
-    const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
-    let layer = null, live = 0, bigLive = 0, making = false;  // (making: the sprites now being made are a big one's)
-    function stage() {
-      if (!layer || !layer.isConnected) {
-        layer = document.createElement('div'); layer.className = 'egg-layer'; layer.setAttribute('aria-hidden', 'true');
-        document.body.appendChild(layer);
-      }
-      return layer;
-    }
-    const kf = (f, w, h) => {
-      const s = f.s ?? 1, k = {transform: `translate(${(f.x - w / 2).toFixed(1)}px, ${(f.y - h / 2).toFixed(1)}px) rotate(${(f.r || 0).toFixed(1)}deg) `
-        + `scale(${((f.f ? -1 : 1) * (f.sx ?? 1) * s).toFixed(3)}, ${((f.sy ?? 1) * s).toFixed(3)})`, opacity: clamp(f.o ?? 1, 0, 1)};
-      if (f.t != null) k.offset = f.t;
-      return k;
+    const seg = (t, a, b) => clamp((t - a) / (b - a));
+    // A value through keyframes [[time, value, how it eases there], ...]
+    const key = (t, k) => {
+      if (t <= k[0][0]) return k[0][1];
+      for (let i = 1; i < k.length; i++) if (t < k[i][0]) return lerp(k[i - 1][1], k[i][1], (E[k[i][2]] || E.sm)((t - k[i - 1][0]) / (k[i][0] - k[i - 1][0])));
+      return k[k.length - 1][1];
     };
-    // A picture w × h, its centre moved through frames [{x, y, r (deg), s, sx, sy, o, f (flip), t (0..1)}]
-    function sprite(html, w, h, frames, ms, opt = {}) {
-      const el = document.createElement('div');
-      el.className = 'egg-sp'; el.style.width = w + 'px'; el.style.height = h + 'px'; el.innerHTML = html;
-      stage().appendChild(el); live++;
-      const big = making; if (big) bigLive++;
-      const a = el.animate(frames.map((f) => kf(f, w, h)), {duration: ms * PACE, delay: (opt.delay || 0) * PACE, easing: opt.easing || 'linear', fill: 'forwards'});
-      const done = () => { el.remove(); live--; if (big) bigLive--; };
-      a.finished.then(done, done);
-      return el;
-    }
-    // Along a path fn(u) → {x, y, r, s, sx, sy, o} (u eased from the time by opt.ease), sampled about every
-    // 25 ms. opt.face: 'flip' (faces the way it's going, turning by squeezing through its middle), 'bank'
-    // (that, and tilts up or down with the path) or 'tangent' (rotates with the path); opt.stretch: longer
-    // when fast; opt.pop: springs in; fades out over the end unless opt.fade === false.
-    function fly(html, w, h, fn, ms, opt = {}) {
-      const n = opt.n || clamp(Math.round(ms / 25), 24, 220), ease = opt.ease || E.lin, dt = ms / n;
-      const fr = Array.from({length: n + 1}, (_, i) => ({...fn(clamp(ease(i / n), 0, 1)), t: i / n}));
-      let facing = opt.facing || 1;
-      fr.forEach((f, i) => {
-        const a = fr[Math.max(0, i - 1)], b = fr[Math.min(n, i + 1)], vx = (b.x - a.x) / (2 * dt), vy = (b.y - a.y) / (2 * dt), sp = Math.hypot(vx, vy);
-        if (opt.face === 'tangent' && sp > .005) f.r = (f.r || 0) + Math.atan2(vy, vx) * 180 / Math.PI;
-        if (opt.face === 'flip' || opt.face === 'bank') {
-          if (sp > .02 && Math.abs(vx) > sp * .25) facing = vx < 0 ? -1 : 1;
-          f.dir = facing;
-          if (opt.face === 'bank' && sp > .02) f.r = (f.r || 0) + clamp(Math.atan2(vy, Math.abs(vx)) * 57.3 * .5, -26, 26) * facing;
-        }
-        if (opt.stretch) { const k = 1 + clamp(sp * opt.stretch, 0, .7); f.sx = (f.sx ?? 1) * k; f.sy = (f.sy ?? 1) / Math.sqrt(k); }
-        if (opt.pop && f.t < .16) f.s = (f.s ?? 1) * (.5 + .5 * E.backOut(f.t / .16));
-        if (opt.fade !== false) f.o = (f.o ?? 1) * Math.min(1, f.t / (opt.fadeIn || .04), (1 - f.t) / (opt.fadeOut || .15));
-      });
-      if (opt.face === 'flip' || opt.face === 'bank') {  // turning round: a squeeze over about 120 ms
-        const k = Math.max(1, Math.round(60 / dt));
-        fr.forEach((f) => { f.sx = (f.sx ?? 1) * f.dir; });
-        const turns = fr.map((f, i) => i && f.dir !== fr[i - 1].dir ? i : -1).filter((i) => i > 0);
-        for (const i of turns) for (let j = -k; j <= k; j++) {
-          const q = fr[i + j]; if (!q) continue;
-          q.sx = Math.sign(q.sx) * Math.max(.1, Math.abs(q.sx) * Math.sin(Math.abs(j) / (k + 1) * Math.PI / 2 + .1));
-        }
+    // Repeatable "random" numbers, for what must stay the same from frame to frame
+    const hash = (i, j = 0) => { const v = sin(i * 127.1 + j * 311.7) * 43758.5453; return v - floor(v); };
+    const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const mix = (a, b, t) => { const p = rgb(a), q = rgb(b); return '#' + p.map((v, i) => round(lerp(v, q[i], t)).toString(16).padStart(2, '0')).join(''); };
+    const light = (c, t) => mix(c, '#ffffff', t), dark = (c, t) => mix(c, '#1a1030', t), fade = (c, a) => `rgba(${rgb(c).join(',')},${clamp(a).toFixed(3)})`;
+
+    // --- painting ---
+    let c = null;  // (the canvas's context, while a frame's being painted)
+    const PATHS = new Map();
+    const path = (d) => { let p = PATHS.get(d); if (!p) { if (PATHS.size > 900) PATHS.clear(); PATHS.set(d, p = new Path2D(d)); } return p; };
+    const shape = (d, fill, stroke, w = 1) => { const p = typeof d === 'string' ? path(d) : d; if (fill) { c.fillStyle = fill; c.fill(p); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = w; c.stroke(p); } };
+    const oval = (x, y, rx, ry, fill, r = 0, stroke = null, w = 1) => { c.beginPath(); c.ellipse(x, y, max(0, rx), max(0, ry), r, 0, TAU); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = w; c.stroke(); } };
+    const line = (x0, y0, x1, y1, col, w = 1) => { c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
+    const curve = (x0, y0, x1, y1, x2, y2, col, w = 1) => { c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(x1, y1, x2, y2); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
+    const at = (x, y, r, sx, sy, fn) => { c.save(); c.translate(x, y); if (r) c.rotate(r); c.scale(sx, sy); fn(); c.restore(); };
+    const stops = (g, cols) => { cols.forEach((v, i) => (Array.isArray(v) ? g.addColorStop(v[0], v[1]) : g.addColorStop(i / (cols.length - 1), v))); return g; };
+    const lin = (x0, y0, x1, y1, ...cols) => stops(c.createLinearGradient(x0, y0, x1, y1), cols);
+    const rad = (x, y, r, ...cols) => stops(c.createRadialGradient(x, y, 0, x, y, max(.01, r)), cols);
+    // (a ball lit from the top left)
+    const ball = (x, y, r, col) => stops(c.createRadialGradient(x - r * .35, y - r * .4, r * .05, x, y, r * 1.05), [light(col, .55), [.45, col], dark(col, .4)]);
+    const add = (fn) => { const g = c.globalCompositeOperation; c.globalCompositeOperation = 'lighter'; fn(); c.globalCompositeOperation = g; };
+    const alpha = (a, fn) => { const g = c.globalAlpha; c.globalAlpha = g * clamp(a); fn(); c.globalAlpha = g; };
+    // Soft round lights and puffs, painted once each and then stamped
+    const STAMPS = new Map();
+    function stamp(col, kind) {
+      const id = kind + col; let s = STAMPS.get(id);
+      if (!s) {
+        s = document.createElement('canvas'); s.width = s.height = 64;
+        const x = s.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+        const st = kind === 'glow' ? [[0, 'rgba(255,255,255,1)'], [.12, fade(light(col, .6), 1)], [.3, fade(col, .55)], [.6, fade(col, .14)], [1, fade(col, 0)]] : [[0, fade(col, .5)], [.5, fade(col, .28)], [1, fade(col, 0)]];
+        st.forEach(([o, v]) => g.addColorStop(o, v)); x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+        if (STAMPS.size > 120) STAMPS.clear();
+        STAMPS.set(id, s);
       }
-      return sprite(html, w, h, fr, ms, opt);
+      return s;
     }
-    // A soft glowing dot (a gradient, not a shadow: cheap to move about)
-    const glow = (c) => `<i style="background:radial-gradient(circle,#fff 0 16%,${c} 34%,transparent 70%)"></i>`;
-    function flash(x, y, r, delay) {
-      sprite(glow('rgba(255,255,255,.8)'), r, r, [{x, y, s: .2, o: .95}, {x, y, s: 1, o: .6, t: .35}, {x, y, s: 1.3, o: 0}], 320, {delay});
-    }
-    // Sparks out from (x, y): fast then slowing, falling under gravity, fading
-    function burst(x, y, n, cols, r, ms, delay = 0, size = 5, grav = .5) {
-      n = Math.max(4, Math.round(n * D()));
-      for (let i = 0; i < n; i++) {
-        const a = i / n * Math.PI * 2 + rnd(-.25, .25), d = r * rnd(.5, 1), g = r * grav * rnd(.7, 1.2), c = pick(cols), sz = size * 3;
-        fly(glow(c), sz, sz, (u) => ({x: x + Math.cos(a) * d * E.out(u), y: y + Math.sin(a) * d * E.out(u) + g * u * u, s: 1 - .5 * u, o: 1 - u * u}), ms * rnd(.85, 1.15),
-          {delay, fadeIn: .02, fadeOut: .05, n: 30});
+    const glow = (x, y, r, col, a = 1) => { if (a <= .01 || r <= 0) return; const g = c.globalAlpha; c.globalAlpha = g * clamp(a); c.drawImage(stamp(col, 'glow'), x - r, y - r, r * 2, r * 2); c.globalAlpha = g; };
+    const puff = (x, y, r, col, a = 1) => { if (a <= .01 || r <= 0) return; const g = c.globalAlpha; c.globalAlpha = g * clamp(a); c.drawImage(stamp(col, 'puff'), x - r, y - r, r * 2, r * 2); c.globalAlpha = g; };
+    // (light spilling softly round something, without a white middle)
+    const halo = (x, y, r, col, a) => add(() => puff(x, y, r, col, a));
+    const sunny = (x, y, r) => oval(x, y, r, r, rad(x - r * .2, y - r * .25, r * 1.3, '#fffdee', '#ffec94', '#ffc93f', '#ffa62e'));
+    const shadow = (x, y, rx, a = .28) => at(x, y, 0, 1, .22, () => puff(0, 0, rx * 1.5, '#0b1020', a * 1.6));
+    /* A picture that doesn't change, painted once at about the size it's shown, then stamped (its
+     * shading is most of the work): id, how far it reaches from (0, 0), and how to paint it */
+    const ART = new Map();
+    function art(id, half, fn) {
+      const m = c.getTransform(), k = 2 ** (Math.ceil(Math.log2(max(.05, hypot(m.a, m.b), hypot(m.c, m.d))) * 2) / 2), n = min(900, Math.ceil(half * 2 * k)), name = id + '|' + n;
+      let s = ART.get(name);
+      if (!s) {
+        s = document.createElement('canvas'); s.width = s.height = max(2, n);
+        const was = c; c = s.getContext('2d'); c.lineCap = c.lineJoin = 'round'; c.setTransform(n / half / 2, 0, 0, n / half / 2, n / 2, n / 2);
+        try { fn(); } finally { c = was; }
+        if (ART.size > 260) ART.clear();
+        ART.set(name, s);
       }
+      c.drawImage(s, -half, -half, half * 2, half * 2);
     }
-    function rocket(x0, y0, x1, y1, cols, delay, r = 90, n = 26) {
-      const ms = 720, path = (u) => ({x: lerp(x0, x1, u) + Math.sin(u * 24) * 3 * (1 - u), y: lerp(y0, y1, u)});
-      fly(glow('#ffd54f'), 14, 14, path, ms, {delay, ease: E.out, face: 'tangent', stretch: 1.2, fade: false, n: 30});
-      for (let i = 1; i < 9; i++) {  // a trail of embers
-        const p = path(E.out(i / 9));
-        sprite(glow('#ffb300'), 8, 8, [{x: p.x, y: p.y, s: 1, o: .8}, {x: p.x + rnd(-4, 4), y: p.y + 14, s: .3, o: 0}], 450, {delay: delay + i / 9 * ms});
+    // A four-pointed twinkle
+    const twinkle = (x, y, r, col, a, turn = 0) => alpha(a, () => at(x, y, turn, r, r, () => { shape('M0 -1Q.08 -.08 1 0Q.08 .08 0 1Q-.08 .08 -1 0Q-.08 -.08 0 -1Z', light(col, .7)); glow(0, 0, .8, col, .7); }));
+
+    // --- the loop ---
+    let cv = null, ctx = null, scenes = [], raf = 0, last = 0, W = 0, H = 0, sharp = 1, slow = 0;
+    function size() {
+      W = window.innerWidth; H = window.innerHeight;
+      const d = min(window.devicePixelRatio || 1, 2, sqrt(3.4e6 / (W * H))) * sharp;
+      cv.width = round(W * d); cv.height = round(H * d);
+    }
+    function open() {
+      if (cv && cv.isConnected) return;
+      cv = document.createElement('canvas'); cv.className = 'egg-layer'; cv.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(cv); ctx = cv.getContext('2d'); size();
+    }
+    function start(id, o) {
+      open(); size();
+      const s = {id, t: 0, was: -1, dt: 0, W, H, U: clamp(min(W, H * 1.2) / 800, .62, 1.3), few: W < 640 ? .55 : 1, parts: [], then: [], end: 5, back: null, ...o};
+      s.on = (t, fn) => { s.then.push([t, fn]); return s; };
+      // (how many this frame, at so many a second)
+      s.rate = (n) => { const v = n * s.few * (sharp < 1 ? .6 : 1) * s.dt; return floor(v) + (Math.random() < v % 1 ? 1 : 0); };
+      s.many = (n) => max(1, round(n * s.few * (sharp < 1 ? .6 : 1)));
+      s.draw = PLAY[id](s);
+      s.then.sort((a, b) => a[0] - b[0]);
+      scenes.push(s);
+      return s;
+    }
+    function run() { if (!raf) { last = 0; raf = requestAnimationFrame(loop); } }
+    function loop(now) {
+      raf = 0;
+      const ms = last ? now - last : 16; last = now;
+      // (frames coming slowly for most of a second: a little less sharp, and fewer sparks)
+      slow = ms > 28 && ms < 400 ? slow + 1 : max(0, slow - .5);
+      if (slow > 16 && sharp > .5) { sharp *= .75; slow = 0; size(); }
+      if (W !== window.innerWidth || H !== window.innerHeight) size();
+      try { tick(min(.1, ms / 1000)); } catch (e) { console.error(e); scenes = []; }  // (never left stuck over the page)
+      if (scenes.length) raf = requestAnimationFrame(loop); else { cv.remove(); cv = null; }
+    }
+    function tick(dt) {
+      c = ctx;
+      const d = cv.width / W;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, cv.width, cv.height);
+      c.setTransform(d, 0, 0, d, 0, 0); c.lineCap = c.lineJoin = 'round';
+      for (const s of scenes) { s.was = s.t; s.t += dt; s.dt = dt; while (s.then.length && s.then[0][0] <= s.t) s.then.shift()[1](); }
+      // (the page dimmed once, by the scene that wants it most)
+      const b = scenes.filter((s) => s.back).map((s) => [s.back[2] * E.sm(seg(s.t, 0, .6)) * (1 - E.sm(seg(s.t, s.end - 1, s.end - .05))), s.back]).sort((p, q) => q[0] - p[0])[0];
+      if (b && b[0] > .005) { c.globalAlpha = b[0]; c.fillStyle = lin(0, 0, 0, H, b[1][0], b[1][1]); c.fillRect(0, 0, W, H); c.globalAlpha = 1; }
+      for (const s of scenes) {
+        c.save();
+        s.out = 1 - seg(s.t, s.end - .7, s.end);  // (everything left fades over the last of it)
+        c.globalAlpha = s.out;
+        s.draw(s.t, s);
+        c.restore();
       }
-      flash(x1, y1, r * 1.1, delay + ms - 20);
-      burst(x1, y1, n, cols, r, 1500, delay + ms - 20, 5, .55);
+      scenes = scenes.filter((s) => s.t < s.end);
     }
-    // Falling from (x0, y0) to the floor at x1: squashes on each landing, bounces twice, then rolls (roll px)
-    // or settles, and fades; keep: how long it stays
-    function drop(html, w, h, x0, y0, x1, floor, keep, delay, spin = 0, roll = 0) {
-      const ms = 1500 + keep, T = (v) => v / ms, fall = Math.max(350, Math.sqrt(Math.max(1, floor - y0)) * 34);
-      const fy = floor - h / 2, fr = [];
-      for (let i = 0; i <= 12; i++) { const q = i / 12; fr.push({x: lerp(x0, x1, q * .8), y: lerp(y0, fy, q * q), r: spin * q * .7, sx: 1 - q * .06, sy: 1 + q * .1, t: T(fall) * q}); }
-      const squash = (at, x, k) => ({x, y: fy + h * (1 - k) / 2, r: spin * .8, sx: 1 + (1 - k) * 1.2, sy: k, t: T(at)});
-      let t = fall, x = lerp(x0, x1, .8);
-      fr.push(squash(t + 60, x, .7));
-      t += 60; fr.push({x: lerp(x, x1, .5), y: fy - 34, r: spin * .9, sx: .94, sy: 1.08, t: T(t + 230)});
-      t += 230; fr.push(squash(t + 200, x1, .82));
-      t += 200; fr.push({x: x1, y: fy - 9, r: spin, t: T(t + 120)});
-      t += 120; fr.push(squash(t + 110, x1, .92));
-      t += 110; fr.push({x: x1, y: fy, r: spin, t: T(t + 90)});
-      t += 90;
-      const end = clamp(t + 500, t + 1, ms);
-      fr.push({x: x1 + roll, y: fy, r: spin + roll / (h / 2) * 57.3, t: T(end)});
-      fr.push({x: x1 + roll, y: fy, r: spin + roll / (h / 2) * 57.3, o: 1, t: Math.max(T(end), .9)});
-      fr.push({x: x1 + roll, y: fy, r: spin + roll / (h / 2) * 57.3, o: 0, t: 1});
-      fr.sort((a, b) => a.t - b.t).forEach((f, i, a) => { if (i && f.t <= a[i - 1].t) f.t = Math.min(1, a[i - 1].t + .001); });
-      sprite(html, w, h, fr, ms, {delay});
-    }
-    // The beach for Summer holidays: one strip, however many clicks (each one keeps it up for longer)
-    let beach = null, beachEnd = 0, beachTimer = 0;
-    function showBeach(W, ms) {
-      if (!beach || !beach.isConnected) {
-        beach = document.createElement('div'); beach.className = 'egg-beach'; beach.innerHTML = P.beach(Math.max(W, 400));
-        stage().prepend(beach);  // (behind everything else in the layer)
-        beach.getBoundingClientRect();
+
+    // --- particles ---
+    /* p: x, y, vx, vy (px a second), life (s), g (gravity), drag, wind, r (size), col, kind ('spark':
+     * a streak of light; 'glow'; 'puff'; 'snow'), or paint(p): a picture, turned by rot/spin and
+     * tumbling by flip; twk: twinkling; to: the colour it turns; floor: where it bounces; each(p, dt) */
+    const throwOne = (s, p) => { s.parts.push({t: 0, life: 1, vx: 0, vy: 0, g: 0, drag: 0, r: 4, rot: 0, spin: 0, kind: 'glow', col: '#ffffff', wait: 0, ...p}); };
+    function move(s) {
+      const dt = s.dt, keep = [];
+      for (const p of s.parts) {
+        if (p.wait > 0) { p.wait -= dt; keep.push(p); continue; }
+        p.t += dt;
+        if (p.t >= p.life) { if (p.after) p.after(p); continue; }
+        const k = Math.exp(-p.drag * dt);
+        p.vx = p.vx * k + (p.wind || 0) * dt; p.vy = p.vy * k + p.g * dt;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.spin * dt;
+        if (p.floor && p.y > p.floor && p.vy > 0) {
+          p.y = p.floor; p.hit = min(1, p.vy / 900);
+          p.vy *= -(p.bounce || .38); p.vx *= .72; p.spin = p.vx / max(6, p.r);
+          if (abs(p.vy) < 45) { p.vy = 0; p.g = 0; p.rest = true; }
+        }
+        if (p.rest) { p.vx *= Math.exp(-2.2 * dt); p.spin = p.vx / max(6, p.r); }
+        if (p.hit) p.hit *= Math.exp(-9 * dt);
+        if (p.each) p.each(p, dt);
+        keep.push(p);
       }
-      beach.classList.add('on');
-      beachEnd = Math.max(beachEnd, Date.now() + ms);
-      clearTimeout(beachTimer);
-      beachTimer = setTimeout(() => {
-        const b = beach; if (!b) return;
-        b.classList.remove('on'); beach = null;
-        setTimeout(() => b.remove(), 600);
-      }, beachEnd - Date.now());
+      s.parts = keep;
     }
-    // --- the pictures ---
-    const P = {
-      bee: svg(40, 30, '<g class="flap"><ellipse cx="17" cy="9" rx="7" ry="9" fill="#fff" opacity=".85"/><ellipse cx="25" cy="10" rx="6" ry="8" fill="#fff" opacity=".7"/></g>'
-        + '<ellipse cx="21" cy="19" rx="12" ry="8" fill="#ffca28"/><path d="M17 11.5v15M23 11v16" stroke="#3e2723" stroke-width="3"/><circle cx="32" cy="17" r="5" fill="#3e2723"/><circle cx="34" cy="16" r="1.3" fill="#fff"/><path d="M9 19l-5 1" stroke="#3e2723" stroke-width="2"/>'),
-      butterfly: (c, d) => svg(40, 34, `<g class="wings"><path d="M20 17C12 2 2 2 3 11s9 8 17 6z" fill="${c}"/><path d="M20 17C28 2 38 2 37 11s-9 8-17 6z" fill="${c}"/>`
-        + `<path d="M20 18C13 22 6 30 11 32s8-6 9-13z" fill="${d}"/><path d="M20 18C27 22 34 30 29 32s-8-6-9-13z" fill="${d}"/></g><rect x="19" y="9" width="2.4" height="18" rx="1.2" fill="#3e2723"/>`),
-      heart: (c) => svg(24, 22, `<path d="M12 21C5 15 1 11 1 6.5A5.5 5.5 0 0 1 12 4a5.5 5.5 0 0 1 11 2.5C23 11 19 15 12 21z" fill="${c}"/>`),
-      petal: (c) => svg(14, 22, `<ellipse cx="7" cy="11" rx="6" ry="10" fill="${c}"/><path d="M7 3v16" stroke="#fff" stroke-width=".8" opacity=".5"/>`),
-      reindeer: svg(80, 54, [0, 36].map((x) => `<g transform="translate(${x} 0)"><ellipse cx="18" cy="32" rx="13" ry="7" fill="#8d5a3a"/><path d="M12 38l-3 11M25 38l3 11" stroke="#6d4c41" stroke-width="2.6" class="leg"/>`
-        + `<circle cx="31" cy="23" r="5.5" fill="#8d5a3a"/><path d="M29 18l-3-8M26 12l-4-2M33 18l2-8M34 12l4-3" stroke="#5d4037" stroke-width="1.8" fill="none"/>${x ? '<circle cx="36" cy="24" r="2.2" fill="#e53935"/>' : ''}</g>`).join('')
-        + '<path d="M0 34h6M38 34h8" stroke="#8d6e63" stroke-width="1.4"/>'),
-      sleigh: svg(100, 56, '<path d="M0 36h22" stroke="#8d6e63" stroke-width="1.4"/><path d="M14 40h62q14 0 18-16h-10q-4 8-12 8H28q-6 0-10-8z" fill="#c62828"/><path d="M12 48h80q10 0 12-8" stroke="#ffd54f" stroke-width="3" fill="none"/>'
-        + '<circle cx="54" cy="16" r="9" fill="#e53935"/><circle cx="54" cy="8" r="6" fill="#ffccbc"/><path d="M48 10q6 9 12 0" fill="#fff"/>'
-        + '<g class="pt hat"><path d="M47 5l7-8 7 8z" fill="#e53935"/><circle cx="54" cy="-3" r="2.2" fill="#fff"/></g>'
-        + '<rect x="66" y="10" width="16" height="14" rx="2" fill="#43a047"/><path d="M74 10v14M66 17h16" stroke="#ffd54f" stroke-width="2"/>'),
-      present: (c, b) => svg(30, 30, `<rect x="3" y="10" width="24" height="18" rx="2" fill="${c}"/><rect x="1" y="7" width="28" height="6" rx="1.5" fill="${c}"/><path d="M15 7v21" stroke="${b}" stroke-width="4"/>`
-        + `<path d="M15 7c-4-6-10-5-8-1s8 1 8 1zm0 0c4-6 10-5 8-1s-8 1-8 1z" fill="none" stroke="${b}" stroke-width="2.4"/>`),
-      crab: svg(46, 30, '<g class="leg"><path d="M11 20l-8 6M13 22l-6 7M33 22l6 7M35 20l8 6" stroke="#c62828" stroke-width="2.2"/></g>'
-        + '<ellipse cx="23" cy="18" rx="13" ry="8" fill="#e53935"/><g class="claws"><path d="M10 14l-6-8m0 0l-3 4m3-4l4 1M36 14l6-8m0 0l3 4m-3-4l-4 1" stroke="#e53935" stroke-width="3" stroke-linecap="round" fill="none"/></g>'
-        + '<circle cx="19" cy="11" r="2.6" fill="#fff"/><circle cx="27" cy="11" r="2.6" fill="#fff"/><circle cx="19" cy="11" r="1.2" fill="#000"/><circle cx="27" cy="11" r="1.2" fill="#000"/>'),
-      beach: (w) => svg(w, 48, `<path d="M0 10${Array.from({length: Math.ceil(w / 80)}, () => 'q20-6 40 0t40 0').join('')}V48H0z" fill="#f3d9a4"/>`
-        + `<path d="M0 10${Array.from({length: Math.ceil(w / 80)}, () => 'q20-6 40 0t40 0').join('')}" stroke="#fff8e1" stroke-width="3" fill="none"/>`
-        + Array.from({length: Math.ceil(w / 140)}, (_, i) => `<circle cx="${60 + i * 140}" cy="${30 + (i % 3) * 5}" r="2.2" fill="#d7b47a"/><path d="M${100 + i * 140} ${36 - (i % 2) * 8}l5-6 5 6z" fill="#ffccbc"/>`).join('')),
-      bigwave: (w) => svg(w, 190, `<defs><linearGradient id="egg-wv" x1="0" x2="1"><stop offset="0" stop-color="#4fc3f7" stop-opacity="0"/><stop offset=".35" stop-color="#4fc3f7" stop-opacity=".85"/><stop offset="1" stop-color="#039be5"/></linearGradient></defs>`
-        + `<path d="M${w * .62} 190V120Q${w * .72} 60 ${w * .9} 36L${w * .93} 190z" fill="#b3e5fc"/>`
-        + `<path d="M0 190V150Q${w * .5} 140 ${w * .7} 70Q${w * .78} 20 ${w * .9} 24Q${w} 30 ${w * .98} 60Q${w * .93} 44 ${w * .87} 52Q${w * .81} 70 ${w * .84} 120Q${w * .86} 160 ${w * .9} 190z" fill="url(#egg-wv)"/>`
-        + `<path d="M${w * .7} 70Q${w * .78} 20 ${w * .9} 24Q${w} 30 ${w * .98} 60" stroke="#fff" stroke-width="8" fill="none" stroke-linecap="round"/>`
-        + Array.from({length: 10}, (_, i) => `<circle cx="${w * (.86 + (i % 5) * .03)}" cy="${150 + (i % 3) * 12 - (i < 5 ? 0 : 20)}" r="${4 + (i % 3) * 2}" fill="#fff" opacity=".8"/>`).join('')),
-      foam: svg(30, 14, '<ellipse cx="9" cy="8" rx="8" ry="5" fill="#fff"/><ellipse cx="20" cy="7" rx="9" ry="6" fill="#fff"/>'),
-      apple: svg(24, 26, '<path d="M12 8c-6-4-11 1-10 8s6 10 10 8c4 2 9-1 10-8s-4-12-10-8z" fill="#e53935"/><path d="M12 8q0-5 3-7" stroke="#5d4037" stroke-width="2" fill="none"/><path d="M13 5q5-3 8 0q-4 3-8 0z" fill="#7cb342"/>'),
-      leaf: (c) => svg(22, 22, `<path d="M3 19Q2 4 19 3q1 15-16 16z" fill="${c}"/><path d="M3 19L14 8" stroke="#6d4c41" stroke-width="1.2"/>`),
-      ghost: svg(40, 48, '<path d="M4 46V20a16 16 0 0 1 32 0v26l-6-5-5 5-5-5-5 5-5-5z" fill="#fafafa" opacity=".92"/><ellipse cx="15" cy="20" rx="3" ry="4.5" fill="#263238"/><ellipse cx="25" cy="20" rx="3" ry="4.5" fill="#263238"/><ellipse cx="20" cy="30" rx="3.5" ry="4" fill="#263238"/>'),
-      bat: svg(44, 22, '<g class="flap"><path d="M22 10C16 2 6 2 1 8q5 0 6 4q4-3 7 1q3-4 8-3zM22 10C28 2 38 2 43 8q-5 0-6 4q-4-3-7 1q-3-4-8-3z" fill="#212121"/></g><circle cx="22" cy="12" r="4.5" fill="#212121"/><path d="M19 8l1-4 2 4M25 8l-1-4-2 4" fill="#212121"/><circle cx="20.5" cy="12" r=".9" fill="#ffca28"/><circle cx="23.5" cy="12" r=".9" fill="#ffca28"/>'),
-      wheel: (c) => svg(40, 40, `<g fill="none" stroke-linecap="round" stroke-width="3"><path d="M20 20m-2 0a2 2 0 1 1 4 0a6 6 0 1 1-12 0a10 10 0 1 1 20 0a14 14 0 1 1-28 0" stroke="${c}"/></g><circle cx="20" cy="20" r="3" fill="#fff"/>`),
-      tree: svg(260, 340, '<rect class="pt trunk" x="116" y="296" width="28" height="44" rx="3" fill="#6d4c41" style="transform-origin:50% 100%"/>'
-        + [[0, 300, 130, 92], [1, 232, 108, 80], [2, 172, 86, 70], [3, 118, 62, 62]].map(([i, y, hw, hh]) => `<g class="pt tier" style="transform-origin:50% 0%"><path d="M${130 - hw} ${y}L130 ${y - hh}L${130 + hw} ${y}q-${hw} 14-${hw * 2} 0z" fill="${['#1b5e20', '#2e7d32', '#388e3c', '#43a047'][i]}"/>`
-          + `<path class="gl" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="M${130 - hw * .8} ${y - 6}Q130 ${y + 8} ${130 + hw * .8} ${y - 18}" stroke="#ffd54f" stroke-width="3" fill="none" opacity=".9"/></g>`).join('')
-        + [[86, 288], [150, 292], [190, 280], [110, 252], [168, 230], [74, 274], [132, 214], [100, 196], [158, 170], [118, 150], [146, 120], [178, 262], [62, 296], [200, 298]]
-          .map(([x, y], i) => `<circle class="pt bauble" cx="${x}" cy="${y}" r="7" fill="${['#e53935', '#ffd54f', '#42a5f5', '#ab47bc', '#ff7043'][i % 5]}"/>`).join('')),
-      bigstar: svg(40, 40, '<path d="M20 1l5.3 12.2L38 14.5l-9.6 8.6L31.2 36 20 29.3 8.8 36l2.8-12.9L2 14.5l12.7-1.3z" fill="#ffd54f" stroke="#fff8e1" stroke-width="1.5"/>'),
-      meteor: '<b class="mt"></b><b class="mh"></b>',
-      egg: (c, d) => svg(80, 100, '<g class="pt chick"><circle cx="40" cy="48" r="17" fill="#ffd54f"/><path d="M31 33q4-6 7-1M41 32q3-5 7 0" stroke="#ffb300" stroke-width="2" fill="none"/>'
-        + '<g class="pt eye"><circle cx="34" cy="45" r="2.4" fill="#3e2723"/><circle cx="46" cy="45" r="2.4" fill="#3e2723"/></g><path d="M37 51h6l-3 5z" fill="#fb8c00"/></g>'
-        + `<path d="M10 52L17 46L24 54L31 46L38 54L45 46L52 54L59 46L66 54L70 52A30 38 0 1 1 10 52Z" fill="${c}"/><path d="M14 74q26 10 52 0" stroke="${d}" stroke-width="4" fill="none"/>`
-        + `<g class="pt top"><path d="M10 52L17 46L24 54L31 46L38 54L45 46L52 54L59 46L66 54L70 52A30 38 0 0 0 10 52Z" fill="${c}"/><circle cx="30" cy="34" r="3" fill="${d}"/><circle cx="46" cy="28" r="3" fill="${d}"/><circle cx="55" cy="40" r="3" fill="${d}"/></g>`
-        + '<path class="crack" d="M10 52L17 46L24 54L31 46L38 54L45 46L52 54L59 46L66 54L70 52" stroke="#6d4c41" stroke-width="2" fill="none" stroke-dasharray="120" stroke-dashoffset="120"/>'),
-    };
-    // An Easter egg at (x, y): pops in, gathers itself, wobbles, cracks; the lid flies up and rocks, a chick
-    // pops up past its mark and settles, tilts its head, blinks twice, ducks back down and the lid shuts
-    function hatch(x, y, delay = 0, k = 1) {
-      const ms = 3800, cols = pick([['#ffd6e5', '#ec407a'], ['#d6ecff', '#42a5f5'], ['#e5ffd6', '#66bb6a'], ['#fff3c4', '#ffa000']]);
-      const el = sprite(P.egg(cols[0], cols[1]), 80 * k, 100 * k, [{x, y, s: 0, o: 0}, {x, y, s: 1.1, t: .05}, {x, y, s: .96, t: .08}, {x, y, s: 1, t: .1},
-        {x, y: y + 3, sx: 1.08, sy: .9, t: .13}, {x, y, t: .155}, {x, y, r: -12, t: .19}, {x, y, r: 11, t: .23}, {x, y, r: -8, t: .27}, {x, y, r: 5, t: .3}, {x, y, r: 0, t: .33},
-        {x, y, t: .42}, {x, y: y + 2, sx: 1.05, sy: .94, t: .44}, {x, y, t: .47}, {x, y, t: .9}, {x, y, s: 1.06, t: .93}, {x, y, s: 0, o: 0}], ms, {delay});
-      const q = (sel) => el.querySelector(sel), o = {duration: ms * PACE, delay: delay * PACE, fill: 'both'};
-      q('.crack').animate([{strokeDashoffset: 120}, {strokeDashoffset: 120, offset: .33}, {strokeDashoffset: 0, offset: .4}, {strokeDashoffset: 0, opacity: 1, offset: .84}, {opacity: 0, offset: .87}, {opacity: 0}], o);
-      q('.top').animate([{transform: 'none'}, {transform: 'none', offset: .42}, {transform: 'translate(-8px,-34px) rotate(-38deg)', offset: .48}, {transform: 'translate(-6px,-25px) rotate(-24deg)', offset: .52},
-        {transform: 'translate(-6px,-28px) rotate(-31deg)', offset: .56}, {transform: 'translate(-6px,-27px) rotate(-28deg)', offset: .78}, {transform: 'translate(0,2px) rotate(5deg)', offset: .84},
-        {transform: 'rotate(-2deg)', offset: .87}, {transform: 'none', offset: .89}, {transform: 'none'}], o);
-      q('.chick').animate([{transform: 'translateY(26px)'}, {transform: 'translateY(26px)', offset: .44}, {transform: 'translateY(-9px) scale(.94,1.08)', offset: .5},
-        {transform: 'translateY(2px) scale(1.07,.93)', offset: .54}, {transform: 'translateY(0)', offset: .57}, {transform: 'rotate(-13deg)', offset: .62}, {transform: 'rotate(9deg)', offset: .68},
-        {transform: 'rotate(0)', offset: .72}, {transform: 'translateY(-2px)', offset: .75}, {transform: 'translateY(26px)', offset: .8}, {transform: 'translateY(26px)'}], o);
-      q('.eye').animate([{transform: 'scaleY(1)'}, {transform: 'scaleY(1)', offset: .6}, {transform: 'scaleY(.1)', offset: .615}, {transform: 'scaleY(1)', offset: .63},
-        {transform: 'scaleY(1)', offset: .69}, {transform: 'scaleY(.1)', offset: .705}, {transform: 'scaleY(1)', offset: .72}, {transform: 'scaleY(1)'}], o);
-    }
-    // The big Christmas one: a tree grows up from the bottom tier by tier, its baubles light up one by one,
-    // then the star on top swells, pulsing faster and brighter, until it bursts into falling gold; snow throughout
-    function tree(W, H) {
-      const ms = 6400, k = Math.min(1.25, H * .72 / 340, W * .8 / 260), tw = 260 * k, th = 340 * k, cx = W / 2, top = H - th;
-      // the whole tree grows up out of the ground (an overshoot, then a little sway as it settles)
-      const tf = [];
-      for (let i = 0; i <= 14; i++) { const q = i / 14, g = .04 + .96 * E.backOut(q); tf.push({x: cx, y: H - th * g / 2, sy: g, sx: .85 + .15 * Math.min(1, q * 1.4), t: .015 + q * .16}); }
-      tf.unshift({x: cx, y: H, sy: .04, sx: .85, o: 0}, {x: cx, y: H - th * .02, sy: .04, sx: .85, t: .014});
-      tf.push({x: cx, y: H - th / 2, r: 1.4, t: .2}, {x: cx, y: H - th / 2, r: -.9, t: .235}, {x: cx, y: H - th / 2, r: .4, t: .265}, {x: cx, y: H - th / 2, t: .29},
-        {x: cx, y: H - th / 2, t: .715}, {x: cx, y: H - th / 2, s: 1.03, o: 0, t: .74}, {x: cx, y: H - th / 2, o: 0});
-      const T = sprite(P.tree, tw, th, tf, ms);
-      const o = {duration: ms * PACE, fill: 'both'};
-      for (let i = 0; i < 5; i++) {  // (a puff of sparkle at the ground as it sprouts)
-        const px = cx + rnd(-30, 30);
-        sprite(glow('#fff59d'), 12, 12, [{x: px, y: H - 6, s: .3, o: 0}, {x: px, y: H - 20, s: 1.2, o: 1, t: .3}, {x: px + rnd(-20, 20), y: H - 50, s: .2, o: 0}], 900, {delay: i * 60});
-      }
-      T.querySelector('.trunk').animate([{transform: 'scaleY(0)'}, {transform: 'scaleY(1.1)', offset: .03}, {transform: 'scaleY(1)', offset: .045}, {transform: 'scaleY(1)'}], o);
-      // the branches unfold from the bottom up as it grows past them: folded in, spreading out a touch too far, settling
-      T.querySelectorAll('.tier').forEach((g, i) => { const at = .03 + i * .03;
-        g.animate([{transform: 'scale(.1, .55)', opacity: 0}, {transform: 'scale(.1, .55)', opacity: 0, offset: at}, {transform: 'scale(.45, .85)', opacity: 1, offset: at + .025},
-          {transform: 'scale(1.1, 1.03) rotate(' + (i % 2 ? 2 : -2) + 'deg)', offset: at + .06}, {transform: 'scale(.97, 1) rotate(' + (i % 2 ? -1 : 1) + 'deg)', offset: at + .08},
-          {transform: 'scale(1)', offset: at + .1}, {transform: 'scale(1)'}], o); });
-      // the garland draws itself on, bottom tier first
-      T.querySelectorAll('.gl').forEach((g, i) => { const at = .17 + i * .025;
-        g.animate([{strokeDashoffset: 100}, {strokeDashoffset: 100, offset: at}, {strokeDashoffset: 0, offset: at + .05}, {strokeDashoffset: 0}], o); });
-      T.querySelectorAll('.bauble').forEach((g, i) => { const at = .25 + i * .016;
-        g.animate([{opacity: 0, transform: 'scale(.3)'}, {opacity: 0, transform: 'scale(.3)', offset: at}, {opacity: 1, transform: 'scale(1.5)', offset: at + .02}, {opacity: 1, transform: 'scale(1)', offset: at + .04},
-          {opacity: 1, transform: 'scale(1)', offset: .74}, {opacity: 1, transform: 'scale(1.3)', offset: .76}, {opacity: 1, transform: 'scale(1)', offset: .8}, {opacity: 1}], {duration: ms * PACE, fill: 'both'}); });
-      // the star: appears, then swells with a quickening pulse until it bursts at 72%
-      const sx = cx, sy = top + 50 * k, burstAt = .72, star = (f) => ({x: sx, y: sy, ...f});
-      const fr = [star({s: 0, o: 0}), star({s: 0, o: 0, t: .2}), star({s: 1.2, t: .25}), star({s: 1, t: .28})];
-      for (let i = 0; i <= 24; i++) { const q = i / 24, t = .3 + q * (burstAt - .3), base = 1 + q * q * 2.2, pulse = Math.sin(q * q * 60) * .12 * (1 + q * 2); fr.push(star({s: base + pulse, r: Math.sin(q * 30) * 6 * q, t})); }
-      fr.push(star({s: 4.2, o: 1, t: burstAt + .01}), star({s: 5, o: 0, t: burstAt + .04}), star({s: 5, o: 0}));
-      sprite(P.bigstar, 40, 40, fr, ms);
-      // its glow grows with it
-      sprite(glow('rgba(255,224,130,.75)'), 120, 120, [star({s: 0, o: 0}), star({s: 0, o: 0, t: .3}), star({s: .6, o: .5, t: .5}), star({s: 1.6, o: .9, t: burstAt}), star({s: 2.4, o: 0, t: burstAt + .05}), star({s: 2.4, o: 0})], ms);
-      // the burst: a flash, gold and white sparks, then glitter drifting down
-      const at = ms * burstAt;
-      flash(sx, sy, 260, at);
-      burst(sx, sy, 46, ['#ffd54f', '#fff8e1', '#ffffff', '#ffca28'], Math.min(W, H) * .45, 1700, at, 6, .7);
-      for (let i = 0; i < 40 * D(); i++) {
-        const x = sx + rnd(-W * .45, W * .45), ph = rnd(0, 6), z = rnd(5, 9);
-        fly(glow(pick(['#ffd54f', '#fff59d', '#ffffff'])), z, z, (u) => ({x: x + Math.sin(u * 7 + ph) * 25, y: lerp(sy + rnd(-40, 40), H + 10, u), s: 1 - u * .4, o: .5 + .5 * Math.abs(Math.sin(u * 20 + ph))}),
-          rnd(2200, 3200), {delay: at + rnd(100, 900), n: 40});
-      }
-      for (let i = 0; i < 70 * D(); i++) {  // snow throughout
-        const x = rnd(0, W), ph = rnd(0, 6), z = rnd(4, 9);
-        fly(glow('rgba(255,255,255,.95)'), z, z, (u) => ({x: x + Math.sin(u * 6 + ph) * 30, y: -10 + u * (H + 20)}), rnd(4500, 6500), {delay: rnd(0, 2400), n: 30, fadeOut: .1});
-      }
-    }
-    const nod = (icon, deg = 18, ms = 600, delay = 0) => icon.animate([{transform: 'rotate(0)'}, {transform: `rotate(${deg}deg)`, offset: .25}, {transform: `rotate(${-deg * .55}deg)`, offset: .55},
-      {transform: `rotate(${deg * .25}deg)`, offset: .8}, {transform: 'rotate(0)'}], {duration: ms, delay, easing: 'ease-in-out'});
-    // --- each theme: (icon, ox, oy, W, H, big, n: which click of a quick run this is) ---
-    const PLAY = {
-      newyear(icon, ox, oy, W, H, big) {
-        const cols = ['#ffd54f', '#ffffff', '#8fd3ff', '#ff8ad8', '#ffb300'];
-        const crackle = (x, y, delay) => { for (let i = 0; i < 6 * D(); i++) { const px = x + rnd(-60, 60), py = y + rnd(-30, 70);
-          sprite(glow('#fff'), 9, 9, [{x: px, y: py, s: .2, o: 0}, {x: px, y: py, s: 1.2, o: 1, t: .3}, {x: px, y: py + 4, s: .3, o: 0}], 380, {delay: delay + rnd(0, 500)}); } };
-        if (!big) {
-          [[0, -.25], [380, 0], [760, .25]].forEach(([d, dx]) => { const x = ox + dx * W * .6 + rnd(-40, 40), y = rnd(H * .12, H * .4); rocket(ox, oy, x, y, cols, d); crackle(x, y, d + 1500); });
-          return;
-        }
-        for (let i = 0; i < 16 * D(); i++) { const x = rnd(W * .08, W * .92), y = rnd(H * .1, H * .5), d = i * 200 + rnd(0, 140); rocket(x, H + 10, x + rnd(-60, 60), y, cols, d, rnd(90, 150), 34); if (i % 3 === 0) crackle(x, y, d + 1500); }
-      },
-      valentine(icon, ox, oy, W, H, big) {
-        icon.animate([{transform: 'scale(1)'}, {transform: 'scale(1.45)', offset: .15}, {transform: 'scale(.95)', offset: .32}, {transform: 'scale(1.35)', offset: .5}, {transform: 'scale(1)', offset: .75}, {transform: 'scale(1)'}],
-          {duration: 1000, easing: 'ease-out'});
-        const n = Math.round((big ? 70 : 16) * D()), cols = ['#ff4f81', '#ff8fab', '#ffc2d1', '#e91e63', '#ffffff'];
-        for (let i = 0; i < n; i++) {
-          // further away: smaller, slower and paler; some pulse as they rise
-          const k = rnd(.55, big ? 1.8 : 1.25), x0 = big ? rnd(0, W) : ox + rnd(-120, 120), ph = rnd(0, 6), sw = rnd(12, 34) * k, f = rnd(5, 9), pulse = Math.random() < .4;
-          fly(P.heart(pick(cols)), 24 * k, 22 * k, (u) => ({x: x0 + Math.sin(u * f + ph) * sw, y: H + 30 - u * (H + 90), r: Math.cos(u * f + ph) * 14, s: pulse ? 1 + .1 * Math.sin(u * 40) : 1, o: .45 + .55 * Math.min(1, k)}),
-            3400 / Math.sqrt(k), {delay: 350 + rnd(0, big ? 2200 : 800), pop: true, ease: (t) => t * (1.25 - .25 * t)});
-        }
-      },
-      spring(icon, ox, oy, W, H, big) {
-        icon.animate([{transform: 'rotate(0) scale(1)'}, {transform: 'rotate(-20deg) scale(1.1)', offset: .1}, {transform: 'rotate(240deg) scale(.9)', offset: .35}, {transform: 'rotate(1turn) scale(0)', offset: .45},
-          {transform: 'rotate(1turn) scale(0)', offset: .6}, {transform: 'rotate(1turn) scale(1.18)', offset: .82}, {transform: 'rotate(1turn) scale(.96)', offset: .92}, {transform: 'rotate(1turn) scale(1)'}], {duration: 3400});
-        const cols = ['#ffffff', '#fff59d', '#f8bbd0', '#ffe082'], n = Math.round((big ? 60 : 10) * D());
-        for (let i = 0; i < n; i++) {
-          // tumbling (it narrows as it turns edge-on), caught by a gust partway, slowing as it drifts
-          const x0 = big ? rnd(-W * .2, W * .8) : ox, y0 = big ? rnd(-40, H * .3) : oy, len = rnd(W * .5, W * 1.05), drop = rnd(H * .2, H * .65), ph = rnd(0, 6), tum = rnd(5, 10), gust = rnd(.3, .5), rot = rnd(300, 600);
-          fly(P.petal(pick(cols)), 12, 19, (u) => { const g = u * .88 + .12 * sm(clamp((u - gust) / .15, 0, 1)); return {x: x0 + g * len, y: y0 + u * drop + Math.sin(u * 7 + ph) * 22, r: u * rot + ph * 30, sx: Math.cos(u * tum + ph)}; },
-            rnd(3000, 3800), {delay: big ? rnd(0, 2200) : 260 + i * 90, ease: (t) => 1 - (1 - t) * (1 - t) * (1 - .3 * t), fadeIn: .08});
-        }
-      },
-      easter(icon, ox, oy, W, H, big, n) {
-        nod(icon);
-        if (!big) {
-          if (n > 1) hatch(rnd(60, W - 60), rnd(80, H - 70), 120, rnd(.9, 1.2));  // (the clicks after the first: anywhere)
-          else hatch(Math.min(W - 60, Math.max(60, ox + 30)), Math.min(H - 70, oy + 80), 120, 1.1);
-          return;
-        }
-        for (let i = 0; i < 8; i++) hatch(W * (i + .5) / 8, rnd(H * .3, H * .8), i * 200, rnd(.8, 1.3));
-      },
-      bluebells(icon, ox, oy, W, H, big) {
-        const n = big ? Math.round(10 * D()) : 1, ms = big ? 5200 : 4200;
-        for (let b = 0; b < n; b++) {
-          const cx = W / 2 + rnd(-W * .1, W * .1), cy = H / 2 + rnd(-H * .1, H * .1), A = W * rnd(.25, .38), B = H * rnd(.2, .3), ph = b * .6, k = b ? rnd(.7, 1.1) : 1;
-          const L = (q) => { const a = q * Math.PI * 2 + ph; return {x: cx + A * Math.sin(a), y: cy + B * Math.sin(2 * a) / 1.4}; };
-          const hx = ox + 2 + b * 6, hy = oy - 16 - b * 4, ex = W + 80, ey = oy - 90 - b * 10, L0 = L(0);
-          // out to the loop, a figure of eight, back to hover over the icon, land, then away (a buzz on top)
-          fly(P.bee, 40 * k, 30 * k, (u) => {
-            let p;
-            if (u < .1) { const q = sm(u / .1); p = {x: lerp(ox, L0.x, q), y: lerp(oy, L0.y, q) - Math.sin(q * Math.PI) * 60}; }
-            else if (u < .64) p = L((u - .1) / .54);
-            else if (u < .78) { const q = sm((u - .64) / .14); p = {x: lerp(L0.x, hx, q), y: lerp(L0.y, hy, q) - Math.sin(q * Math.PI) * 40}; }
-            else if (u < .88) p = {x: hx, y: hy + Math.sin((u - .78) / .1 * Math.PI) * 9};
-            else { const q = (u - .88) / .12; p = {x: lerp(hx, ex, q * q), y: lerp(hy, ey, q)}; }
-            return {...p, y: p.y + Math.sin(u * 140) * 2.2, s: u < .05 ? lerp(.4, 1, u / .05) * k : k};
-          }, ms, {delay: b * 160, face: 'bank', fadeIn: .02, fadeOut: .05});
-        }
-        icon.animate([{transform: 'rotate(0) translateY(0)'}, {transform: 'rotate(16deg) translateY(3px)', offset: .25}, {transform: 'rotate(-9deg) translateY(-1px)', offset: .55},
-          {transform: 'rotate(4deg)', offset: .8}, {transform: 'rotate(0)'}], {duration: 800, delay: ms * .8 * PACE, easing: 'ease-out'});
-      },
-      midsummer(icon, ox, oy, W, H, big) {
-        icon.animate([{transform: 'rotate(0)', filter: 'none'}, {transform: 'rotate(.5turn)', filter: 'drop-shadow(0 0 8px #ffe082) brightness(1.25)', offset: .5}, {transform: 'rotate(1turn)', filter: 'none'}],
-          {duration: 1400, easing: 'ease-in-out'});
-        const n = big ? Math.round(9 * D()) : 1, cols = [['#ff7043', '#ffca28'], ['#42a5f5', '#90caf9'], ['#ab47bc', '#f48fb1'], ['#ffee58', '#ffa726'], ['#66bb6a', '#c5e1a5']];
-        for (let b = 0; b < n; b++) {
-          const c = b ? pick(cols) : cols[0], x0 = b ? rnd(0, W) : ox, y0 = b ? H + 30 : oy, x1 = b ? rnd(0, W) : W + 50, y1 = b ? -40 : rnd(H * .3, H * .6), ph = rnd(0, 6), k = rnd(.8, 1.2);
-          // flap, flap, glide: dropping a touch on each glide (a saw-tooth on the path)
-          const saw = (u) => { const z = (u * 6 + ph) % 1; return z < .45 ? 0 : (z - .45) / .55; };
-          const el = fly(P.butterfly(c[0], c[1]), 40 * k, 34 * k, (u) => ({x: lerp(x0, x1, u) + Math.sin(u * 7 + ph) * 55, y: lerp(y0, y1, u) + Math.sin(u * 11 + ph) * 22 + saw(u) * 14, r: Math.sin(u * 11 + ph) * 10}),
-            rnd(3200, 3800), {delay: 250 + b * 220, pop: true});
-          el.querySelector('.wings').animate([{transform: 'scaleX(1)'}, {transform: 'scaleX(.22)', offset: .1}, {transform: 'scaleX(1)', offset: .2}, {transform: 'scaleX(.22)', offset: .3},
-            {transform: 'scaleX(1)', offset: .4}, {transform: 'scaleX(.85)', offset: .7}, {transform: 'scaleX(1)'}], {duration: 1000, iterations: Infinity, delay: rnd(0, 300)});
-        }
-      },
-      seaside(icon, ox, oy, W, H, big) {
-        nod(icon, 12);
-        const ms = big ? 5600 : 3600, sand = H - 30;
-        showBeach(W, ms * PACE + 200);
-        const crab = (fn, cms, opt) => fly(P.crab, 46, 30, fn, cms, {fadeIn: .05, fadeOut: .06, ...opt});
-        if (!big) {
-          // a side-to-side waddle across, claws waving
-          const l2r = Math.random() < .5, f = rnd(36, 44);
-          crab((u) => ({x: l2r ? lerp(-40, W + 40, u) : lerp(W + 40, -40, u), y: sand - Math.abs(Math.sin(u * f)) * 2.5, r: Math.sin(u * f) * 7}), ms - 300, {delay: 250});
-          return;
-        }
-        // five crabs pottering about, then a big wave rises from the left, curls over and carries them off
-        const hit0 = .3, wave = W * 1.3, front = (t) => (W + wave * .6) * Math.max(0, (t - hit0) / (1 - hit0));
-        const rise = (t) => sm(clamp((t - hit0 + .06) / .14, 0, 1));
-        fly(P.bigwave(wave), wave, 190, (t) => { const sy = .35 + .65 * rise(t); return {x: front(t) - wave / 2, y: H - 95 * sy + (1 - rise(t)) * 40, sy}; }, ms, {fade: false});
-        for (let i = 0; i < 12; i++) {  // foam left on the sand as it goes by
-          const fx = W * (i + .5) / 12; let tf = hit0; while (tf < 1 && front(tf) < fx) tf += .005;
-          sprite(P.foam, 30, 14, [{x: fx, y: sand + 6, s: .5, o: 0}, {x: fx, y: sand + 6, s: 1.2, o: .9, t: .2}, {x: fx + 10, y: sand + 8, s: 1.4, o: 0}], 1100, {delay: tf * ms});
-        }
-        for (let c = 0; c < 5; c++) {
-          const home = W * (c + .5) / 5 + rnd(-40, 40), ph = rnd(0, 6), sp = rnd(30, 60), lift = 70 + c * 12, spin = 700 * (c % 2 ? 1 : -1);
-          let th = hit0; while (th < 1 && front(th) < home) th += .005;  // (when the wave's front gets to it)
-          crab((t) => {
-            const wx = home + Math.sin(t * 12 + ph) * sp, wy = sand - Math.abs(Math.sin(t * 40 + ph)) * 2.5, q = sm(clamp((t - th) / .07, 0, 1)), up = E.out(clamp((t - th) / .3, 0, 1));
-            return {x: lerp(wx, Math.max(wx, front(t) - 60 - c * 8), q), y: lerp(wy, sand - up * lift + Math.sin(t * 30 + ph) * 8, q), r: lerp(Math.sin(t * 40 + ph) * 6, Math.max(0, t - th) * spin, q)};
-          }, ms, {fadeIn: .03, fadeOut: .03});
-        }
-      },
-      meteors(icon, ox, oy, W, H, big) {
-        nod(icon, 25);
-        const n = Math.round((big ? 55 : 12) * D()), ang = 22 * Math.PI / 180, dx = Math.cos(ang), dy = Math.sin(ang);
-        for (let i = 0; i < n; i++) {
-          // from off the left or the top, speeding up right across the page, its tail stretching with speed
-          const wide = big && i === 0, fromTop = Math.random() < .45;
-          const x0 = fromTop ? rnd(-W * .1, W * .7) : -60, y0 = fromTop ? -40 : rnd(-20, H * .55);
-          const len = Math.min((W + 160 - x0) / dx, (H + 100 - y0) / dy), tail = wide ? 260 : rnd(90, 150);
-          fly(P.meteor, tail, wide ? 12 : 8, (u) => ({x: x0 + len * dx * u, y: y0 + len * dy * u}), (wide ? 2.4 : 1.4) * len + rnd(0, 300),
-            {delay: wide ? 1000 : rnd(0, big ? 3200 : 1800), ease: (t) => t * t * (1.6 - .6 * t), face: 'tangent', stretch: .9, fadeIn: .08, fadeOut: .12, n: 40});
-        }
-      },
-      harvest(icon, ox, oy, W, H, big) {
-        icon.animate([{transform: 'rotate(0)'}, {transform: 'rotate(-16deg)', offset: .15}, {transform: 'rotate(14deg)', offset: .35}, {transform: 'rotate(-10deg)', offset: .55}, {transform: 'rotate(6deg)', offset: .75}, {transform: 'rotate(0)'}],
-          {duration: 800, easing: 'ease-out'});
-        const n = Math.round((big ? 34 : 8) * D()), floor = H - 12;
-        for (let i = 0; i < n; i++) {
-          const x0 = big ? rnd(0, W) : ox + rnd(-20, 20), y0 = big ? -30 : oy, d = 300 + (big ? rnd(0, 2400) : i * 110);
-          if (Math.random() < .45) { drop(P.apple, 24, 26, x0, y0, x0 + rnd(-140, 140), floor - rnd(0, 5), 900, d, rnd(-60, 60), rnd(-50, 50)); continue; }
-          // a leaf swings side to side like a pendulum as it falls, then lies down and fades
-          const sw = rnd(3, 5), A = rnd(30, 55), drift = rnd(-120, 120), ph = rnd(0, 6), c = pick(['#e65100', '#f9a825', '#8d6e63', '#c0ca33']);
-          fly(P.leaf(c), 22, 22, (u) => { const q = Math.min(1, u / .85); return {x: x0 + drift * q + Math.sin(q * Math.PI * sw + ph) * A * (1 - q * .4), y: lerp(y0, floor - 6, q),
-            r: u < .85 ? Math.cos(q * Math.PI * sw + ph) * 38 : 80}; }, rnd(2600, 3300), {delay: d});
-        }
-      },
-      halloween(icon, ox, oy, W, H, big) {
-        icon.animate([{filter: 'drop-shadow(0 0 0 #ff9800)'}, {filter: 'drop-shadow(0 0 12px #ffb300) brightness(1.6)', offset: .25}, {filter: 'drop-shadow(0 0 5px #ff9800) brightness(1.2)', offset: .45},
-          {filter: 'drop-shadow(0 0 10px #ffb300) brightness(1.5)', offset: .6}, {filter: 'none'}], {duration: 1800});
-        const ghosts = big ? Math.round(6 * D()) : 1, bats = big ? Math.round(14 * D()) : 1;
-        const tri = (v) => Math.asin(Math.sin(v)) / (Math.PI / 2);  // (a zig-zag)
-        for (let g = 0; g < ghosts; g++) {
-          // drifts out, then swoops at you ("boo": swelling up) and fades away
-          const x0 = g ? rnd(0, W) : ox, y0 = g ? H + 50 : oy, x1 = g ? rnd(W * .2, W * .8) : W * .6, y1 = g ? rnd(H * .2, H * .6) : H * .45, ph = rnd(0, 6);
-          fly(P.ghost, 40, 48, (u) => { const q = sm(Math.min(1, u / .55)), boo = sm(clamp((u - .5) / .25, 0, 1));
-            return {x: lerp(x0, x1, q) + Math.sin(u * 6 + ph) * 30 * (1 - boo), y: lerp(y0, y1, q) + Math.sin(u * 9 + ph) * 12 * (1 - boo), s: (g ? .8 : .45) + q * .5 + boo * 1.5, o: u < .72 ? .92 : .92 * (1 - (u - .72) / .28)}; },
-            3400, {delay: 400 + g * 350, pop: true, fade: false});
-        }
-        for (let b = 0; b < bats; b++) {
-          const x0 = b ? (b % 2 ? -50 : W + 50) : ox, y0 = b ? rnd(0, H * .6) : oy, x1 = b ? (b % 2 ? W + 50 : -50) : W + 60, y1 = b ? rnd(0, H * .6) : H * .3, ph = rnd(0, 6), zz = rnd(10, 16);
-          fly(P.bat, 44, 22, (u) => ({x: lerp(x0, x1, u), y: lerp(y0, y1, u) + tri(u * zz + ph) * 34}), rnd(2600, 3400), {delay: 900 + b * 180, face: 'bank'});
-        }
-      },
-      bonfire(icon, ox, oy, W, H, big) {
-        const cols = ['#ff7043', '#ffca28', '#fff176', '#ef5350', '#ffffff'];
-        // a Catherine wheel: spins up, throws sparks off its rim, slows, sputters and goes out
-        const wheel = (x, y, delay) => {
-          const ms = 2800, spin = (u) => 2100 * E.inOut(u);
-          fly(P.wheel(pick(['#ffca28', '#ff7043', '#fff176'])), 40, 40, (u) => ({x, y, r: spin(u), s: u < .12 ? E.backOut(u / .12) : u > .78 ? 1 - (u - .78) / .22 * .6 : 1,
-            o: u > .78 ? .55 + .45 * Math.abs(Math.sin(u * 90)) : 1}), ms, {delay, fade: false, n: 90});
-          for (let k = 1; k < 8; k++) {
-            const u = k / 8, speed = Math.sin(u * Math.PI);  // (most while it's fastest)
-            for (let j = 0; j < Math.round((3 + speed * 5) * D()); j++) {
-              const th = spin(u) * Math.PI / 180 + rnd(0, Math.PI * 2), sx = x + Math.cos(th) * 16, sy = y + Math.sin(th) * 16, tx = Math.cos(th + Math.PI / 2), ty = Math.sin(th + Math.PI / 2), d = 30 + speed * 45;
-              fly(glow(pick(cols)), 12, 12, (q) => ({x: sx + tx * d * E.out(q), y: sy + ty * d * E.out(q) + 25 * q * q, s: 1 - q * .6, o: 1 - q}), 650, {delay: delay + u * ms, fadeIn: .02, n: 24});
-            }
+    function paint(s, only) {
+      for (const p of s.parts) {
+        if (p.wait > 0 || (only && !only(p))) continue;
+        const u = p.t / p.life; let a = (p.a ?? 1) * (p.soft ? min(1, u / p.soft) : 1) * (p.paint ? min(1, (1 - u) / .16) : 1 - u * u);
+        if (p.twk && u > .3) a *= .35 + .65 * abs(sin(p.t * p.twk + p.x));
+        if (a < .01) continue;
+        if (p.paint) { alpha(a, () => at(p.x, p.y, 0, 1 + (p.hit || 0) * .3, 1 - (p.hit || 0) * .34, () => { c.rotate(p.rot); c.scale(p.sx || 1, p.sy || 1); if (p.flip) c.scale(1, max(.12, abs(cos(p.t * p.flip + p.rot))) * (cos(p.t * p.flip) < 0 ? -1 : 1)); p.paint(p); })); continue; }
+        const col = p.to && u > (p.turn || .4) ? p.to : p.col;
+        if (p.kind === 'puff') { if (p.add) c.globalCompositeOperation = 'lighter'; puff(p.x, p.y, p.r * (1 + u * (p.grow || 1.5)), col, a); c.globalCompositeOperation = 'source-over'; continue; }
+        if (p.kind === 'snow') { c.globalAlpha = s.out * a; oval(p.x, p.y, p.r, p.r, col); c.globalAlpha = s.out; continue; }
+        c.globalCompositeOperation = 'lighter';
+        if (p.kind === 'spark') {
+          if (p.trail) {  // (a streamer: where it's been, thinning out)
+            const T = p.trail; T.push(p.x, p.y); if (T.length > p.long * 2) T.splice(0, 2);
+            const m = T.length / 2; for (let q = 0; q < 3; q++) { const i0 = floor(m * q / 3), i1 = min(m - 1, floor(m * (q + 1) / 3)); if (i1 <= i0) continue; c.beginPath(); c.moveTo(T[i0 * 2], T[i0 * 2 + 1]); for (let i = i0 + 1; i <= i1; i++) c.lineTo(T[i * 2], T[i * 2 + 1]); c.globalAlpha = s.out * a * (.16 + q * .24); c.strokeStyle = col; c.lineWidth = p.r * (.3 + q * .16); c.stroke(); }
           }
-        };
-        rocket(ox, oy, ox + rnd(-80, 80), Math.max(40, oy - 10) + rnd(H * .1, H * .25), cols, 0, 110, 32);
-        [0, 1, 2].forEach((i) => wheel(Math.min(W - 40, ox + 60 + i * 70), Math.min(H - 60, oy + 70 + (i % 2) * 30), 800 + i * 250));
-        if (!big) return;
-        for (let i = 0; i < 12 * D(); i++) { const x = rnd(W * .08, W * .92); rocket(x, H + 10, x + rnd(-80, 80), rnd(H * .08, H * .5), cols, 500 + i * 240, rnd(100, 160), 34); }
-        for (let i = 0; i < 4 * D(); i++) wheel(rnd(60, W - 60), rnd(H * .5, H - 60), 1300 + i * 400);
-      },
-      christmas(icon, ox, oy, W, H, big) {
-        nod(icon);
-        if (big) { tree(W, H); return; }
-        // the sleigh across the screen (the reindeer lead; the sleigh follows on the same path, bobbing out of step)
-        const ms = 4000, x0 = -160, x1 = W + 200, hy = rnd(Math.max(90, H * .14), Math.max(140, H * .62));
-        const path = (t) => { t = clamp(t, 0, 1); return {x: lerp(x0, x1, t), y: hy - Math.sin(t * Math.PI) * 50}; };
-        const lag = 88 / (x1 - x0), bob = (u, ph) => Math.sin(u * 34 + ph) * 3;
-        fly(P.reindeer, 80, 54, (u) => { const p = path(u); return {x: p.x, y: p.y + bob(u, 0)}; }, ms, {face: 'tangent', fadeIn: .02, fadeOut: .03});
-        fly(P.sleigh, 100, 56, (u) => { const p = path(u - lag); return {x: p.x, y: p.y + bob(u, 1.7)}; }, ms, {face: 'tangent', fadeIn: .02, fadeOut: .03});
-        // presents tossed out of the back, each spinning its own way
-        for (let k = 0; k < 4; k++) {
-          const t = .2 + k * .16, p = path(t - lag);
-          if (p.x < 20 || p.x > W - 20) continue;
-          const bx = p.x - 48;
-          drop(P.present(pick(['#e53935', '#1e88e5', '#43a047', '#8e24aa', '#fdd835']), pick(['#ffd54f', '#ffffff'])), 30, 30, bx, p.y + 14, bx - rnd(50, 140), H - 10, 900, t * ms, rnd(-200, 200) * (k % 2 ? 1 : -1));
+          const n = p.tail || .05; c.globalAlpha = s.out * a * .85;
+          line(p.x, p.y, p.x - p.vx * n, p.y - p.vy * n, light(col, .35), p.r * .55 * (1 - u * .5));
+          c.globalAlpha = s.out;
         }
+        glow(p.x, p.y, (p.r > 26 ? p.r : p.r * (p.kind === 'spark' ? 2.3 : 3)) * (1 - u * .35), col, a);
+        c.globalCompositeOperation = 'source-over';
+      }
+    }
+    const all = (s) => { move(s); paint(s); };
+
+    // --- fireworks ---
+    /* A shell bursting at (x, y): thrown as points on a ball, so it looks round; kinds: 'peony' (turning
+     * colour), 'willow' (gold, hanging), 'ring', 'palm' (a few thick arms), 'crackle' (ending in little pops) */
+    function shell(s, x, y, kind, col, R, to) {
+      const n = s.many({peony: 130, willow: 74, ring: 54, palm: 15, crackle: 96}[kind]), tilt = rnd(-.6, .6);
+      throwOne(s, {x, y, r: R * 1.5, life: .5, col, a: .42}); throwOne(s, {x, y, r: R * .55, life: .22, col: light(col, .5)});
+      for (let i = 0; i < 5; i++) throwOne(s, {x: x + rnd(-.3, .3) * R, y: y + rnd(-.3, .3) * R, vx: rnd(-12, 24), vy: rnd(-6, 14), kind: 'puff', r: R * rnd(.3, .5), life: rnd(1.6, 2.6), col: mix(col, '#8c8fb0', .7), a: .22, soft: .15});
+      for (let i = 0; i < n; i++) {
+        let dx, dy; const a = i / n * TAU + rnd(-.05, .05);
+        if (kind === 'ring') { const u = cos(a), v = sin(a) * .42; dx = u * cos(tilt) - v * sin(tilt); dy = u * sin(tilt) + v * cos(tilt); } else if (kind === 'palm') { dx = cos(a); dy = sin(a) * .9 - .15; } else { const z = rnd(-1, 1), q = sqrt(1 - z * z), w = rnd(0, TAU); dx = q * cos(w); dy = kind === 'willow' ? z * .8 - .15 : q * sin(w); if (kind !== 'willow') { const m = rnd(.82, 1.04); dx *= m; dy *= m; } }
+        const drag = kind === 'willow' ? 1.25 : 2.1, v = R * drag;
+        const p = {x, y, vx: dx * v, vy: dy * v, drag, g: kind === 'willow' ? 95 : 62, kind: 'spark', r: kind === 'palm' ? 5 : 3.5, tail: .07,
+          life: kind === 'willow' ? rnd(2.2, 3) : rnd(1.25, 1.8), col, to: to || (kind === 'willow' ? '#ff9a3c' : light(col, .5)), turn: kind === 'peony' ? .6 : .45, twk: kind === 'willow' ? 26 : kind === 'peony' ? 0 : 30};
+        if (kind === 'willow' || kind === 'palm') { p.trail = []; p.long = kind === 'palm' ? 20 : 30; }
+        if (kind === 'crackle' && i % 2) p.after = (q) => { throwOne(s, {x: q.x, y: q.y, r: 8, life: .16, col: '#ffffff'}); for (let k = 0; k < 4; k++) throwOne(s, {x: q.x, y: q.y, vx: rnd(-90, 90), vy: rnd(-90, 90), drag: 4, r: 1.8, kind: 'spark', life: .3, col: '#fff3c4'}); };
+        if (kind === 'palm') p.each = (q) => { if (Math.random() < .35) throwOne(s, {x: q.x, y: q.y, vy: 14, r: 1.6, life: rnd(.4, .9), col: '#ffb347', twk: 30}); };
+        throwOne(s, p);
+      }
+    }
+    // A rocket up from (x0, y0), slowing to the top, shedding embers; then its shell
+    function rocket(s, t, x0, y0, x1, y1, kind, col, R, to) {
+      s.on(t, () => {
+        const T = .85, w = rnd(0, 6);
+        throwOne(s, {x: x0, y: y0, life: T, a: 0, each: (p) => {
+          const u = E.out(clamp(p.t / T)) * .97 + .03 * p.t / T, X = lerp(x0, x1, u) + sin(u * 20 + w) * 3 * (1 - u), Y = lerp(y0, y1, u);
+          for (let k = 0; k < 3; k++) throwOne(s, {x: lerp(p.px ?? X, X, k / 3) + rnd(-1, 1), y: lerp(p.py ?? Y, Y, k / 3), vx: rnd(-14, 14), vy: rnd(20, 80), g: 60, kind: 'spark', tail: .06, r: rnd(1.4, 2.6) * (1 - u * .4), life: rnd(.25, .7), col: '#ffd27a', to: '#ff7a2a'});
+          throwOne(s, {x: X, y: Y, r: 5, life: .07, col: '#fff1c9'});
+          p.px = X; p.py = Y;
+        }, after: () => shell(s, x1, y1, kind, col, R, to)});
+      });
+    }
+    // Lettering or a drawing as points to put sparks on
+    function points(text, n) {
+      const q = document.createElement('canvas'), x = q.getContext('2d'); q.width = 420; q.height = 130;
+      x.font = '900 120px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 210, 68);
+      const d = x.getImageData(0, 0, 420, 130).data, out = [];
+      for (let j = 0; j < 130; j += 4) for (let i = 0; i < 420; i += 4) if (d[(j * 420 + i) * 4 + 3] > 120) out.push([(i - 210 + rnd(-1.6, 1.6)) / 210, (j - 65 + rnd(-1.6, 1.6)) / 210]);
+      const step = max(1, out.length / n);
+      return Array.from({length: min(n, out.length)}, (_, i) => out[floor(i * step)]);
+    }
+    const confetti = (s, x, y, n, cols, v = 480, up = 1) => { for (let i = 0; i < s.many(n); i++) { const a = rnd(0, TAU), q = rnd(.3, 1) * v, w = rnd(5, 9), h = rnd(3, 5), col = pick(cols), round = Math.random() < .3;
+      throwOne(s, {x, y, vx: cos(a) * q, vy: sin(a) * q * .8 - v * .5 * up, g: 420, drag: 1.7, wind: rnd(-30, 30), rot: rnd(0, 6), spin: rnd(-7, 7), flip: rnd(6, 14), life: rnd(1.8, 3.2), paint: () => { if (round) oval(0, 0, h, h, col); else { c.fillStyle = col; c.fillRect(-w / 2, -h / 2, w, h); } }}); } };
+    // --- the pictures (in their own units, round (0, 0); at() puts them in place) ---
+    const HEART = 'M0 -7C-3 -15 -17 -15 -17 -3C-17 7 -6 12 0 18C6 12 17 7 17 -3C17 -15 3 -15 0 -7Z';
+    const heart = (col) => art('heart' + col, 22, () => heartArt(col));
+    function heartArt(col) {
+      shape(HEART, stops(c.createRadialGradient(-7, -8, 1, 0, 0, 24), [light(col, .6), [.35, col], dark(col, .32)]));
+      shape('M-14 -3.5C-14.4 -9.5 -10 -12.6 -5.4 -11.2C-9.4 -10 -11.6 -7.4 -11.8 -3C-12.2 -1.2 -13.8 -1.6 -14 -3.5Z', lin(-7, -12, -13, -1, 'rgba(255,255,255,.9)', 'rgba(255,255,255,.12)'));
+      shape('M3 13C9 8.5 14 5 14.5 -1C15.5 6 9 10 3 14.5Z', 'rgba(255,255,255,.22)');
+    }
+    const petal = (col) => art('petal' + col, 11, () => { shape('M0 -9C6 -7 7 2 0 9C-7 2 -6 -7 0 -9Z', lin(-5, -8, 5, 8, light(col, .45), col, dark(col, .14))); shape('M0 -7Q1.2 0 0 7', null, 'rgba(255,255,255,.45)', .7); });
+    // A flower with its petals out by `u` (0 a bud, 1 open), each a little after the last
+    function flower(col, eye, u, n = 6, r = 11) { if (u >= 1.04) art('flower' + col + n, 17, () => flowerArt(col, eye, 1.6, n, r)); else flowerArt(col, eye, u, n, r); }
+    function flowerArt(col, eye, u, n, r) {
+      for (const lay of [0, 1]) for (let i = 0; i < n; i++) {
+        const k = E.back(clamp(u * 1.6 - i / n * .5 - lay * .1)); if (k <= 0) continue;
+        c.save(); c.rotate((i + lay * .5) / n * TAU); c.scale(k * (lay ? .78 : 1), k * (lay ? .78 : 1));
+        shape(`M0 0C${-r * .62} ${-r * .5} ${-r * .5} ${-r * 1.35} 0 ${-r * 1.3}C${r * .5} ${-r * 1.35} ${r * .62} ${-r * .5} 0 0Z`, lin(0, 0, 0, -r * 1.3, dark(col, lay ? .05 : .22), light(col, lay ? .35 : .1)));
+        c.restore();
+      }
+      const k = E.back(clamp(u * 1.5)); oval(0, 0, r * .4 * k, r * .4 * k, ball(0, 0, r * .4, eye));
+      for (let i = 0; i < 7; i++) oval(cos(i * 2.4) * r * .24 * k, sin(i * 2.4) * r * .24 * k, r * .05, r * .05, dark(eye, .3));
+    }
+    // --- Easter ---
+    const EGGS = [['#ffc4d8', '#f0598f', '#fff3a6'], ['#bfe3ff', '#3f8fe0', '#ffffff'], ['#d5f5c0', '#4caf6d', '#fff3a6'], ['#ffe9a8', '#ff9d2e', '#ff6f91'], ['#e1cdff', '#8e5bd6', '#bff5ea']];
+    const ZIG = [-30, 2, -22, -5, -14, 4, -5, -4, 3, 5, 11, -4, 20, 4, 30, -2];
+    const zig = () => { let d = `${ZIG[0]} ${ZIG[1]}`; for (let i = 2; i < ZIG.length; i += 2) d += `L${ZIG[i]} ${ZIG[i + 1]}`; return d; };
+    const LOW = `M${zig()}C31 24 18 38 0 38C-18 38 -31 24 -30 2Z`, TOP = `M${zig()}C28 -26 13 -42 0 -42C-13 -42 -30 -24 -30 2Z`;
+    const eggHalf = (d, q) => art('egg' + (d === LOW ? 1 : 2) + q, 46, () => eggArt(d, q));
+    function eggArt(d, [col, a, b]) {
+      c.save(); c.clip(path(d));
+      c.fillStyle = stops(c.createRadialGradient(-11, -20, 3, 0, 0, 46), [light(col, .75), [.4, col], [.8, dark(col, .18)], light(dark(col, .2), .15)]); c.fillRect(-34, -44, 68, 86);
+      // (painted bands: a scallop, dots and a zigzag, bent round it)
+      for (let i = -3; i <= 3; i++) { oval(i * 10.5, 15 + (9 - i * i) * .55, 5.6, 5, a); oval(i * 10.5, 13.5 + (9 - i * i) * .55, 2, 2, b); }
+      shape('M-32 24Q0 35 32 24', null, a, 2.6); shape('M-30 -13L-22 -19L-14 -12L-6 -19L2 -12L10 -19L18 -12L26 -18L32 -13', null, a, 3);
+      for (let i = -2; i <= 2; i++) oval(i * 8.5, -27 + i * i * .6, 2.1, 2.1, i % 2 ? b : a);
+      shape('M-32 -8Q0 2 32 -8', null, b, 1.6);
+      c.fillStyle = lin(-34, 0, 34, 0, 'rgba(255,255,255,.18)', 'rgba(255,255,255,0)', 'rgba(30,10,60,.2)'); c.fillRect(-34, -44, 68, 86);
+      oval(-13, -22, 4, 9.5, 'rgba(255,255,255,.6)', .5);
+      c.restore();
+    }
+    // A chick: `flap` 0..1 lifts its wings, `blink` 0..1 shuts its eyes, `beak` opens it, `legs` shows them
+    function chick({flap = 0, blink = 0, beak = 0, legs = 0, tilt = 0} = {}) {
+      if (legs) for (const k of [-1, 1]) { line(k * 6, 14, k * 6.5, 21, '#f28a1b', 2.2); shape(`M${k * 6.5} 21l-4 2.5M${k * 6.5} 21l0 3M${k * 6.5} 21l4 2.5`, null, '#f28a1b', 2); }
+      shape('M-3 -21Q-8 -28 -3 -30M0 -21Q0 -30 4 -32M3 -21Q8 -26 10 -26', null, '#ffc62b', 2.4);
+      oval(0, 2, 19, 18, stops(c.createRadialGradient(-6, -8, 2, 0, 2, 21), ['#fff6c2', [.45, '#ffdc4f'], '#f2a81d']));
+      oval(0, 8, 11, 9, 'rgba(255,248,205,.75)');
+      c.save(); c.translate(0, -7); c.rotate(tilt); oval(0, 0, 15, 13.5, stops(c.createRadialGradient(-5, -6, 1, 0, 0, 17), ['#fffbdc', [.5, '#ffe163'], '#f7b52a']));
+      for (const k of [-1, 1]) { at(k * 6, -1, 0, 1, max(.08, 1 - blink), () => { oval(0, 0, 2.5, 3, '#3a2414'); oval(-.8, -1.1, .95, 1, '#fff'); }); oval(k * 9.5, 4, 2.8, 1.8, 'rgba(255,120,110,.5)'); }
+      shape(`M-4 2.4Q0 ${-1.4 - beak * 2} 4 2.4Q0 ${4 - beak} -4 2.4Z`, '#ffa12b'); if (beak > .05) shape(`M-3.4 3Q0 ${4 + beak * 7} 3.4 3Q0 4 -3.4 3Z`, '#d9551e');
+      c.restore();
+      for (const k of [-1, 1]) at(k * 16, 0, k * (.25 - flap * 1.7), k, 1, () => shape('M0 -4C8 -4 11 4 6 13C1 11 -3 4 0 -4Z', lin(0, -4, 6, 13, '#ffe778', '#f0a51c')));
+    }
+    function bunny(t, hop = 0) {
+      const ear = sin(t * 7) * .06 + hop * .35;
+      oval(-17, 6, 6, 6, ball(-17, 6, 6, '#ffffff'));
+      for (const [x, r] of [[9, -.12], [14, .16]]) at(x, -18, r - ear, 1, 1, () => { oval(0, -13, 4.3, 14, lin(0, -27, 0, 0, '#ffffff', '#d9cbd6')); oval(.3, -12, 2, 9.5, '#ffb7c8'); });
+      oval(-2, 4, 18, 13, stops(c.createRadialGradient(-8, -5, 2, -2, 4, 20), ['#ffffff', [.55, '#f3ecf2'], '#c9b8c8']));
+      oval(-8, 12 - hop * 2, 9, 5.5, '#efe5ec', hop * .5); oval(9, 15 - hop, 6, 3, '#ffffff', -hop * .6);
+      oval(12, -9, 11, 10, stops(c.createRadialGradient(8, -14, 1, 12, -9, 13), ['#ffffff', [.6, '#f6f0f5'], '#d3c4d1']));
+      oval(15.5, -11, 1.7, 2.3, '#3a2a3a'); oval(15, -11.8, .7, .7, '#fff'); oval(22, -8, 1.6, 1.2, '#ff8fa8'); oval(15, -5, 2.6, 1.6, 'rgba(255,140,160,.45)');
+    }
+    // --- insects ---
+    function bee(t) {
+      for (const [x, r, k] of [[-3, -.45, 1], [4, .05, .85]]) for (const j of [0, 1, 2]) { const a = r + sin(t * 95 + j * 1.3) * .55; alpha(.34, () => at(x, -8, a, k, k, () => { oval(0, -10, 5.5, 11, lin(0, -20, 0, 0, '#ffffff', '#bfe6ff'), 0, 'rgba(255,255,255,.9)', .6); })); }
+      shape('M-17 1l-6 1', null, '#3a2414', 2);
+      c.save(); c.beginPath(); c.ellipse(-3, 0, 15, 10, -.06, 0, TAU); c.clip();
+      c.fillStyle = stops(c.createRadialGradient(-7, -6, 1, -3, 0, 17), ['#fff3a3', [.4, '#ffcb2e'], '#e08a0c']); c.fillRect(-22, -14, 40, 28);
+      for (const x of [-12, -4, 4]) { c.fillStyle = lin(0, -10, 0, 10, '#5a3a24', '#2a170d'); c.beginPath(); c.ellipse(x - 5, 0, 7.6, 14, 0, -PI / 2, PI / 2); c.ellipse(x - 8, 0, 7, 14, 0, PI / 2, -PI / 2, true); c.fill('evenodd'); }
+      oval(-9, -6, 6, 2, 'rgba(255,255,255,.4)', -.2); c.restore();
+      oval(12, -1, 7.5, 7.5, ball(12, -1, 7.5, '#4a2f1d')); shape('M14 -7Q17 -14 20 -13M11 -8Q12 -15 15 -16', null, '#3a2414', 1.3); oval(20, -13, 1.4, 1.4, '#3a2414'); oval(15, -16, 1.4, 1.4, '#3a2414');
+      oval(14.5, -2.5, 2.6, 3, '#fff'); oval(15.3, -2, 1.4, 1.8, '#1b1008'); shape('M13 3Q15 5 17.5 3', null, '#ffd9b0', 1); oval(11, 1.5, 1.6, 1, 'rgba(255,130,110,.6)');
+      for (const x of [-7, -1, 5]) line(x, 8, x - 2, 12 + sin(t * 9 + x), '#3a2414', 1.2);
+    }
+    const WINGS = [['#ff8a3c', '#ffd23f', '#5a1e0c'], ['#38a3ff', '#a5ecff', '#0c2c66'], ['#b45cff', '#ffb3ec', '#36105e'], ['#ffd33d', '#fff6b0', '#7a3d00'], ['#ff5d8f', '#ffd0dc', '#64102f'], ['#2fcf9a', '#d5ffd0', '#0b4a3a']];
+    // A butterfly, wings open by `u` (1 flat, 0 shut)
+    function butterfly([a, b, d], u) {
+      for (const k of [-1, 1]) {
+        c.save(); c.scale(k * max(.2, u), 1); c.transform(1, (1 - u) * -.35, 0, 1, 0, 0);
+        const g = stops(c.createRadialGradient(0, 0, 2, 4, 0, 30), [b, [.4, a], [.8, dark(a, .25)], d]);
+        shape('M1 2C8 2 20 8 18 17C16 25 7 24 1 6Z', g, d, 1.4); shape('M1 0C4 -14 14 -24 25 -21C32 -18 27 -1 1 3Z', g, d, 1.6);
+        for (const w of ['M2 0Q13 -8 23 -19', 'M2 1Q15 -4 27 -11', 'M2 4Q9 10 15 21']) shape(w, null, fade(d, .55), .8);
+        oval(20.5, -13, 3.2, 3.6, b); oval(20.5, -13, 1.5, 1.7, d); oval(11.5, 14, 2.6, 2.8, b); oval(11.5, 14, 1.2, 1.3, d);
+        for (const [x, y] of [[25, -19], [27.5, -14], [26.5, -8.5], [17, 19.5], [13, 22]]) oval(x, y, 1, 1, 'rgba(255,255,255,.9)');
+        c.restore();
+      }
+      shape('M0 -9Q-3 -18 -8 -20M0 -9Q3 -18 8 -20', null, d, 1); oval(-8, -20, 1.3, 1.3, d); oval(8, -20, 1.3, 1.3, d);
+      oval(0, 2, 2.1, 11, lin(-2, 0, 2, 0, light(d, .35), d)); oval(0, -9, 2.6, 2.6, d);
+    }
+    // --- the seaside ---
+    /* A crab: `walk` its step, `look` where its eyes point (-1..1), `wave` lifts its right claw,
+     * `up` how far its eyes are out, shades: on a surfing one */
+    function crab({t = 0, walk = 0, look = 0, wave = 0, up = 1, shades = false, snap = 0}) {
+      for (const k of [-1, 1]) for (let i = 0; i < 3; i++) {
+        const q = sin(walk + i * 2.1 + (k > 0 ? 1.6 : 0)), x = k * (13 + i * 3.5), kx = k * (25 + i * 2 - i * i * 2) + q * 2.5, ky = -1 + i * 4 - max(0, q) * 5, fx = k * (30 - i * 4) + q * 5, fy = 15 - max(0, q) * 5;
+        c.beginPath(); c.moveTo(x * .8, 3 + i * 2); c.quadraticCurveTo(kx, ky - 3, fx, fy); c.strokeStyle = k < 0 ? '#b3261e' : '#c9352b'; c.lineWidth = 3.4 - i * .3; c.stroke();
+      }
+      for (const k of [-1, 1]) {
+        const a = k > 0 ? -wave * 1.1 + (wave > .1 ? sin(t * 13) * .3 * wave : 0) : sin(t * 3) * .08;
+        at(k * 17, -3, k * a * (k > 0 ? 1 : 1), k, 1, () => {
+          curve(0, 0, 9, -1, 11, -8, '#c9352b', 4.6);
+          at(12, -12, .15, 1, 1, () => { const o = .16 + abs(sin(t * 7 + k)) * .24 * max(snap, wave);
+            at(0, 2, -o, 1, 1, () => shape('M-3 2C-9 -4 -8 -15 1 -19C-1 -13 0 -10 4 -8Z', lin(-8, -18, 3, 2, '#ff8f7a', '#d63a2c'))); at(0, 2, o, 1, 1, () => shape('M-2 3C6 4 11 -3 7 -14C5 -10 3 -8 -1 -7Z', lin(8, -14, -2, 3, '#ff7a66', '#bf2e23'))); });
+        });
+      }
+      for (const k of [-1, 1]) { const ex = k * 6.5 + look * 1.5, ey = -11 - up * 9; line(k * 6, -8, ex, ey, '#d63a2c', 3); if (!shades) { oval(ex, ey, 4.6, 5, ball(ex, ey, 5, '#ffffff')); oval(ex + look * 1.8, ey + .4, 2, 2.5, '#1d1420'); oval(ex + look * 1.8 - .7, ey - .6, .8, .8, '#fff'); } }
+      shape('M-21 1C-21 -10 -10 -13 0 -13C10 -13 21 -10 21 1C21 9 10 12 0 12C-10 12 -21 9 -21 1Z', stops(c.createRadialGradient(-7, -8, 2, 0, 0, 25), ['#ffb09b', [.4, '#f2543f'], '#b0241c']));
+      for (const [x, y, r] of [[-11, -5, 1.7], [-6, -8, 1.2], [9, -6, 1.6], [13, -2, 1.1], [4, -9, 1]]) oval(x, y, r, r, 'rgba(255,205,185,.7)');
+      shape('M-5 3Q0 8 5 3', null, '#7d140f', 1.7); oval(-11, 3.5, 2.7, 1.6, 'rgba(255,170,150,.6)'); oval(11, 3.5, 2.7, 1.6, 'rgba(255,170,150,.6)');
+      if (shades) { const y = -11 - up * 9; shape(`M-13 ${y - 4}H13L11.5 ${y + 3}Q7 ${y + 7} 2 ${y + 1}L0 ${y - .5}L-2 ${y + 1}Q-7 ${y + 7} -11.5 ${y + 3}Z`, lin(0, y - 4, 0, y + 6, '#1c2238', '#4b3f8f')); shape(`M-10 ${y - 2}l4 5M4 ${y - 2}l4 5`, null, 'rgba(255,255,255,.6)', 1.4); }
+    }
+    // --- the harvest ---
+    const apple = (col) => art('apple' + col, 22, () => appleArt(col));
+    function appleArt(col) {
+      shape('M0 -9C-5 -13 -15 -11 -15 0C-15 10 -7 15 0 12.5C7 15 15 10 15 0C15 -11 5 -13 0 -9Z', stops(c.createRadialGradient(-6, -6, 1, 0, 1, 18), [light(col, .55), [.35, col], dark(col, .42)]));
+      shape('M-5.5 -8.5Q0 -4.5 5.5 -8.5Q0 -6 -5.5 -8.5Z', 'rgba(40,10,10,.4)'); shape('M0 -7Q0 -13 3 -16', null, '#5b3a22', 2); shape('M1.5 -12Q8 -19 14 -14Q8 -8 1.5 -12Z', lin(2, -16, 13, -10, '#a6d85a', '#4c8f2a')); shape('M2 -12Q8 -14 13 -14', null, 'rgba(255,255,255,.4)', .6);
+      oval(-7.5, -4.5, 2.3, 4.2, 'rgba(255,255,255,.65)', .4); shape('M9 9Q13 5 12.5 0', null, 'rgba(255,200,170,.35)', 1.6);
+    }
+    const LEAVES = ['#e8591c', '#f5a623', '#c8391f', '#d9b52b', '#a8552a'];
+    const leaf = (col, kind) => art('leaf' + col + kind, 18, () => leafArt(col, kind));
+    function leafArt(col, kind) {
+      const d = kind ? 'M0 -15L3.5 -9L9 -11.5L7.5 -5.5L14 -5L10 0L12 4.5L4.5 4L0 8L-4.5 4L-12 4.5L-10 0L-14 -5L-7.5 -5.5L-9 -11.5L-3.5 -9Z' : 'M0 -14C9 -9 10 3 0 10C-10 3 -9 -9 0 -14Z';
+      shape(d, lin(-9, -12, 9, 8, light(col, .35), col, dark(col, .25))); shape(kind ? 'M0 15V-11M0 3L-8 -4M0 3L8 -4M0 -3L-5 -8M0 -3L5 -8' : 'M0 14V-10M0 4L-5 -1M0 4L5 -1M0 -2L-4 -6M0 -2L4 -6', null, fade(dark(col, .45), .65), .9);
+    }
+    const pumpkin = (face = 0, flick = 1) => { art('pumpkin', 30, () => pumpkinArt()); if (face) pumpkinArt(face, flick, true); };
+    function pumpkinArt(face = 0, flick = 1, only = false) {
+      if (!only) for (const [x, rx] of [[-15, 11], [15, 11], [-8, 12], [8, 12], [0, 11]]) oval(x, 2, rx, 17 - abs(x) * .16, stops(c.createRadialGradient(x - 3, -7, 1, x, 2, 19), ['#ffc46b', [.4, '#f5861f'], '#b1480c']));
+      if (!only) shape('M-3 -13Q-2 -21 4 -23L8 -20Q3 -18 4 -13Z', lin(-3, -20, 6, -14, '#8fb04a', '#4b6b24'));
+      if (face) { const g = rad(0, 4, 18, light('#ffd75a', .5 * flick), '#ffb52e', '#ff7a12'); alpha(face, () => { for (const d of ['M-13 -4L-5 -4L-9 -10Z', 'M13 -4L5 -4L9 -10Z', 'M-2 1L2 1L0 -3Z', 'M-15 4Q0 12 15 4Q12 14 6 14.5L5 11.5L1.5 15.5L-2 12L-5.5 15Q-12 13 -15 4Z']) { shape(d, '#6b2106', '#6b2106', 1.6); shape(d, g); } }); }
+    }
+    // --- Halloween ---
+    function ghost(t, {mouth = 0, arms = 0, glowing = 1} = {}) {
+      const hem = []; for (let i = 0; i <= 8; i++) { const x = 24 - i * 6; hem.push([x + sin(t * 3 + i) * 1.6, 34 + sin(t * 4.2 + i * 1.7) * 3 + (i % 2 ? -5 : 4)]); }
+      if (glowing) add(() => glow(0, 0, 62, '#8fb8ff', .3));
+      c.beginPath(); c.moveTo(-24, hem[8][1]); c.bezierCurveTo(-27, 10, -25, -32, 0, -32); c.bezierCurveTo(25, -32, 27, 10, 24, hem[0][1]);
+      for (let i = 1; i <= 8; i++) { const p = hem[i - 1], q = hem[i]; c.quadraticCurveTo((p[0] + q[0]) / 2, (i % 2 ? min(p[1], q[1]) - 3 : max(p[1], q[1]) + 3), q[0], q[1]); }
+      c.closePath(); c.fillStyle = lin(0, -32, 0, 40, 'rgba(255,255,255,.98)', 'rgba(226,236,255,.94)', 'rgba(150,175,235,.45)'); c.fill();
+      c.save(); c.clip(); for (const x of [-15, -4, 9]) curve(x, 6, x + sin(t * 3 + x) * 3, 22, x + sin(t * 3 + x + 1) * 5, 42, 'rgba(110,135,205,.28)', 3); oval(17, 4, 9, 34, 'rgba(110,130,210,.16)'); c.restore();
+      for (const k of [-1, 1]) at(k * 22, 2, k * (.5 - arms * 1.9) + sin(t * 3 + k) * .1, k, 1, () => shape('M-4 -5C6 -7 15 0 13 5C8 9 0 6 -5 6Z', lin(0, -6, 0, 8, '#ffffff', '#c5d5fb')));
+      for (const k of [-1, 1]) { oval(k * 8, -9, 4, 5.6 + mouth * 1.6, '#1d1838'); oval(k * 8 - 1.2, -11, 1.4, 1.7, 'rgba(255,255,255,.9)'); oval(k * 14, -1, 3.4, 2, 'rgba(255,150,190,.4)'); }
+      oval(0, 2 + mouth * 2, 3.2 + mouth * 4, 2.6 + mouth * 7.5, '#1d1838'); if (mouth > .4) oval(0, 6 + mouth * 3, 4, 2.6, '#e0567e');
+    }
+    // (wing beat: f -1 down .. 1 up)
+    function bat(f, col = '#1a1028') {
+      for (const k of [-1, 1]) { c.save(); c.scale(k, 1); c.beginPath(); c.moveTo(2, -2); c.quadraticCurveTo(12, -8 - f * 9, 21, -4 - f * 13); c.quadraticCurveTo(28, -2 - f * 9, 33, 5 - f * 7);
+        c.quadraticCurveTo(27, 1 - f * 5, 24, 8 - f * 5); c.quadraticCurveTo(19, 2 - f * 3, 15, 9 - f * 2); c.quadraticCurveTo(10, 3, 3, 8); c.closePath(); c.fillStyle = col; c.fill(); curve(3, -1, 12, -6 - f * 8, 21, -4 - f * 13, 'rgba(150,110,210,.5)', 1); c.restore(); }
+      oval(0, 2, 5, 7.5, col); oval(0, -5, 4.8, 4.6, col); shape('M-4.5 -7L-4 -14L-.8 -8.5ZM4.5 -7L4 -14L.8 -8.5Z', col); oval(-1.9, -5.4, 1.1, 1.2, '#ffd04a'); oval(1.9, -5.4, 1.1, 1.2, '#ffd04a');
+    }
+    // --- Christmas ---
+    function reindeer(t, ph, nose) {
+      const legs = [[-14, 0], [-10, .9], [11, 2.2], [15, 3.1]];
+      legs.forEach(([x, o], i) => { const a = sin(t * 11 + ph + o) * .75, k = max(0, sin(t * 11 + ph + o + 1.2)) * .9; at(x, 6, a, 1, 1, () => { line(0, 0, 0, 10, i % 2 ? '#7a4a2b' : '#936039', 3.4); at(0, 10, i < 2 ? k : -k, 1, 1, () => { line(0, 0, 0, 9, i % 2 ? '#6b3f24' : '#84532f', 2.6); line(0, 9, 1, 10.5, '#2c1a10', 3); }); }); });
+      shape('M-21 -4Q-27 -8 -25 -11Q-20 -9 -18 -4Z', '#fff3e0');
+      shape('M-20 -2C-20 -10 -8 -11 2 -10C11 -10 19 -10 20 -2C20 6 12 9 0 8C-12 9 -20 7 -20 -2Z', lin(0, -11, 0, 9, '#c98f5c', '#9b6237', '#74421f')); oval(-1, 5, 13, 3, 'rgba(255,235,210,.35)');
+      shape('M12 -5C17 -14 19 -20 24 -24L31 -18C28 -11 24 -4 19 3Z', lin(14, -20, 26, -4, '#c98f5c', '#8d5730')); shape('M12 -7Q17 -2 21 1', null, '#d02d36', 3.4); oval(17, -2, 1.9, 1.9, '#ffd75a');
+      shape('M20 -26C24 -31 31 -30 34 -25C39 -24 41 -21 39 -18C34 -15 26 -15 22 -19Z', lin(24, -30, 34, -15, '#d49b68', '#96602f')); oval(28.5, -24.5, 1.5, 1.8, '#24130a'); oval(28, -25.2, .6, .6, '#fff'); shape('M22 -27Q15 -31 14 -27Q17 -23 22 -23Z', '#a56b3c');
+      shape('M25 -29C22 -36 24 -41 20 -46M23.5 -37Q18 -38 15 -43M28 -30C28 -37 33 -40 32 -47M29.5 -38Q35 -39 38 -44', null, '#e9cfa3', 2.1);
+      if (nose) { add(() => glow(40, -21, 13, '#ff3b30', .8)); oval(39.5, -21, 3, 2.8, ball(39.5, -21, 3, '#ff3b30')); } else oval(39.5, -21, 2.2, 2, '#2c1a10');
+    }
+    function sleigh(t) {
+      shape('M-20 -18C-32 -34 6 -42 8 -18Z', lin(-20, -36, 4, -18, '#a57444', '#6f4524')); shape('M-10 -34L-4 -39L2 -34', null, '#ffd75a', 2);
+      for (const [x, y, w, h, a, b] of [[-26, -26, 13, 12, '#2f9e5b', '#ffe08a'], [-3, -30, 11, 13, '#3c7fd6', '#ffffff']]) at(x + w / 2, y + h / 2, sin(t * 6 + x) * .03, 1, 1, () => { c.fillStyle = lin(-w / 2, -h / 2, w / 2, h / 2, light(a, .3), dark(a, .2)); c.fillRect(-w / 2, -h / 2, w, h); c.fillStyle = b; c.fillRect(-1.3, -h / 2, 2.6, h); });
+      // (Santa: his coat, beard, hat and a waving mitten)
+      const b = sin(t * 5) * .8;
+      at(18, -20 + b, 0, 1, 1, () => {
+        shape('M-12 12C-13 -4 -6 -9 0 -9C7 -9 13 -4 12 12Z', stops(c.createRadialGradient(-4, -4, 1, 0, 2, 17), ['#ff6b5e', [.5, '#d92b2b'], '#97151c'])); line(0, -6, 1, 11, '#fff', 3.2);
+        at(8, -3, -1.9 + sin(t * 9) * .35, 1, 1, () => { line(0, 0, 11, 0, '#cf2529', 6); line(10.5, -2.6, 10.5, 2.6, '#fff', 3); oval(14, 0, 3.4, 3.2, '#2f7d4c'); });
+        oval(0, -15, 7.2, 7, ball(0, -15, 7.2, '#ffcfae')); shape('M-7.5 -15C-9 -5 -4 0 1 0C7 0 10 -6 8 -15C6 -11 3 -11.5 1 -12C-2 -11 -5 -11 -7.5 -15Z', lin(0, -15, 0, 0, '#ffffff', '#dfe5f2')); oval(-1.8, -16, 1, 1.2, '#2b1a14'); oval(4, -16, 1, 1.2, '#2b1a14'); oval(1.3, -13.6, 1.9, 1.5, '#ff9c86');
+        shape(`M-8 -19C-6 -31 5 -32 ${-9 + b} ${-29 - b}C-2 -29 7 -27 8.5 -19Z`, lin(-6, -31, 6, -18, '#ff6b5e', '#b81c24')); line(-7.5, -19, 8, -19, '#fff', 4); oval(-10 + b, -29 - b, 3, 3, ball(-10 + b, -29 - b, 3, '#ffffff'));
+      });
+      shape('M-38 -22C-44 -26 -46 -18 -40 -15C-36 2 -28 6 -14 6H22C34 6 40 -4 42 -16C43 -21 37 -22 36 -17C34 -9 28 -9 20 -9H-14C-24 -9 -30 -14 -31 -21Z', lin(0, -20, 0, 6, '#ff5a4d', '#c9242a', '#8d121b')); shape('M-37 -18C-33 -3 -27 1 -14 1H22C32 1 37 -6 39 -16', null, '#ffd75a', 1.8);
+      shape('M-10 -4c4 -5 8 -1 4 1c4 2 0 6 -4 1M8 -4c4 -5 8 -1 4 1c4 2 0 6 -4 1', null, 'rgba(255,215,90,.85)', 1.3);
+      for (const x of [-20, 4, 24]) line(x, 6, x - 1, 13, '#d9a92e', 2.4); shape('M-38 13H34C46 13 50 4 45 1', null, lin(0, 0, 0, 14, '#fff0b0', '#d19a1f'), 3.2);
+    }
+    const present = (a, b) => art('gift' + a + b, 26, () => presentArt(a, b));
+    function presentArt(a, b) {
+      c.fillStyle = lin(-13, -8, 13, 14, light(a, .35), a, dark(a, .28)); c.fillRect(-13, -7, 26, 20); c.fillStyle = lin(-15, -12, 15, -6, light(a, .5), dark(a, .1)); c.fillRect(-15, -12, 30, 7);
+      c.fillStyle = lin(-3, 0, 3, 0, light(b, .4), dark(b, .15)); c.fillRect(-2.8, -12, 5.6, 25); c.fillRect(-13, .5, 26, 4.6);
+      shape('M0 -12C-6 -22 -16 -19 -11 -13C-8 -11 -3 -11 0 -12ZM0 -12C6 -22 16 -19 11 -13C8 -11 3 -11 0 -12Z', lin(0, -20, 0, -11, light(b, .5), dark(b, .12)), dark(b, .25), .8); oval(0, -12.5, 2.6, 2.4, light(b, .3));
+    }
+    const moon = (x, y, r, col = '#fff4d0') => { add(() => glow(x, y, r * 3, col, .4)); oval(x, y, r, r, stops(c.createRadialGradient(x - r * .35, y - r * .35, r * .1, x, y, r), ['#ffffff', [.5, col], mix(col, '#b9a06a', .45)])); for (const [a, b, q] of [[-.35, -.2, .2], [.3, .15, .26], [-.1, .45, .15], [.35, -.42, .12], [-.55, .25, .1]]) oval(x + a * r, y + b * r, q * r, q * r * .92, 'rgba(150,130,90,.2)'); };
+    const stars = (s, n, a, low = 1) => { for (let i = 0; i < n; i++) { const b = hash(i, 3), q = a * (.35 + .65 * abs(sin(s.t * (.6 + b * 2) + i))); if (b > .93) twinkle(hash(i, 1) * s.W, hash(i, 2) * s.H * low, 5 + b * 4, '#cfe0ff', q); else { c.globalAlpha = s.out * q; oval(hash(i, 1) * s.W, hash(i, 2) * s.H * low, .5 + b * 1.1, .5 + b * 1.1, '#fff'); } } c.globalAlpha = s.out; };
+    // The icon's own little move as its scene goes off
+    const nod = (icon, deg = 18, ms = 600) => icon.animate([{transform: 'rotate(0)'}, {transform: `rotate(${deg}deg)`, offset: .25}, {transform: `rotate(${-deg * .55}deg)`, offset: .55}, {transform: `rotate(${deg * .25}deg)`, offset: .8}, {transform: 'rotate(0)'}], {duration: ms, easing: 'ease-in-out'});
+    // --- the scenes: s has the icon's middle (ox, oy), the page (W, H), its scale U, big, n (which click of a quick run) ---
+    const NIGHT = ['#050820', '#141238'], GOLD = ['#ffd75a', '#fff3c4', '#ffb02e'];
+    const PLAY = {
+      newyear(s) {
+        const {W, H, U, ox, oy, big} = s, cols = ['#ffcf4a', '#ff6fb5', '#5fd0ff', '#b48cff', '#7dffb0', '#ff7a5c'];
+        const R = (big ? 150 : 185) * U;
+        if (!big) {
+          s.end = 5.2; s.back = [...NIGHT, .84]; nod(s.icon, 14);
+          const y = (q) => max(R * .8, min(H * q, H - R));
+          rocket(s, .1, ox, oy, clamp(ox - W * .2, R, W - R), y(.3), 'peony', '#ff6fb5', R, '#ffd75a'); rocket(s, .6, ox, oy, clamp(ox - W * .42, R, W - R), y(.42), 'ring', '#5fd0ff', R * .85); rocket(s, .75, ox, oy, clamp(ox - W * .42, R, W - R), y(.42), 'crackle', '#b48cff', R * .6); rocket(s, 1.25, ox, oy, clamp(ox - W * .08, R, W - R), y(.36), 'willow', '#ffcf4a', R * 1.25);
+          return () => all(s);
+        }
+        s.end = 12.6; s.back = [...NIGHT, .9];
+        const G = H - 4, year = new Date().getFullYear() + (new Date().getMonth() > 5 ? 1 : 0), P = points(String(year), s.many(620)), yw = min(W * .4, 420), yx = W / 2, yy = max(H * .2, yw * .2);
+        // (the clock strikes; crossed comets from both sides; shells in answer; the year in gold; the finale)
+        const B = 2.3, clock = min(H * .44, 350);
+        [[0, .16, .3], [.12, .84, .3], [.7, .3, .2], [.82, .7, .2], [1.5, .5, .24]].forEach(([d, x, y], i) => rocket(s, B + d, W * (.3 + x * .4), G, W * x, H * y, ['peony', 'peony', 'ring', 'ring', 'crackle'][i], cols[i % 6], R * (i === 4 ? 1.5 : 1.1), cols[(i + 3) % 6]));
+        for (let i = 0; i < 9; i++) s.on(B + 2.3 + i * .07, () => { for (const k of [-1, 1]) { const x = W / 2 + k * W * .46 * (1 - i / 11); for (let j = 0; j < s.many(10); j++) throwOne(s, {x, y: G, vx: -k * rnd(20, 90), vy: -rnd(.75, 1.2) * sqrt(H) * 32, g: 520, drag: .5, kind: 'spark', tail: .07, r: 2.8, life: rnd(1, 1.7), col: pick(GOLD), twk: 24}); } });
+        s.on(B + 3.2, () => throwOne(s, {x: yx, y: yy, r: R * 1.8, life: .7, col: '#ffe9a8', a: .9}));
+        for (let i = 0; i < 12; i++) rocket(s, B + 6.2 + i * .16, W * rnd(.2, .8), G, W * (.08 + .84 * hash(i, 5)), H * rnd(.12, .46), i > 7 ? 'willow' : pick(['peony', 'palm', 'crackle', 'ring']), i > 7 ? '#ffcf4a' : cols[i % 6], R * rnd(1, 1.45), cols[(i + 2) % 6]);
+        return (t) => {
+          stars(s, 90, .7 * seg(t, .3, 1.2), .7);
+          // the skyline comes up, its windows lighting; each burst shines on it
+          const up = (1 - E.out(seg(t, 0, 1.1))) * 160 + E.in(seg(t, s.end - 1.1, s.end)) * 200, bright = min(1, s.parts.length / 260);
+          for (const lay of [0, 1]) { let x = -20, i = lay * 50; while (x < W + 20) { const w = (34 + hash(i, 1) * 46) * U, h = (40 + hash(i, 2) * 110) * U * (lay ? .8 : 1.35), y = H - h + up * (lay ? 1 : 1.4); if (abs(x + w / 2 - W / 2) > 70 * U || !lay) {
+            c.fillStyle = lin(0, y, 0, H, mix(lay ? '#0c0f2c' : '#1d2150', '#ffcf8a', bright * .16), lay ? '#070920' : '#12153a'); c.fillRect(x, y, w + 1, h + 30); if (hash(i, 3) > .7) line(x + w / 2, y, x + w / 2, y - 16 * U, lay ? '#0c0f2c' : '#1d2150', 2);
+            if (lay) for (let a = 0; a < floor(w / (11 * U)); a++) for (let b = 0; b < floor(h / (15 * U)); b++) if (hash(i * 31 + a, b) > .55 && t > .8 + hash(a, i + b)) { c.fillStyle = hash(b, i + a) > .8 ? 'rgba(160,215,255,.8)' : 'rgba(255,214,120,.85)'; c.fillRect(x + (4 + a * 11) * U, y + (7 + b * 15) * U, 4.5 * U, 6.5 * U); } } x += w + (lay ? 3 : -2); i++; } }
+          // the clock tower: its hands go round to twelve
+          const cy = H - clock + up * 1.8, tw = 34 * U, f = 30 * U, strike = t > 2.05 ? Math.exp(-(t - 2.05) * 3) : 0;
+          at(W / 2, cy, sin(t * 60) * strike * .004, 1, 1, () => {
+            c.fillStyle = lin(-tw, 0, tw, 0, '#3a3570', '#2a2658', '#171436'); c.fillRect(-tw, 0, tw * 2, clock + 40); shape(`M${-tw * 1.15} ${-4 * U}L0 ${-92 * U}L${tw * 1.15} ${-4 * U}Z`, lin(-tw, 0, tw, 0, '#4a4488', '#1c1942')); c.fillStyle = '#4d478e'; c.fillRect(-tw * 1.2, -6 * U, tw * 2.4, 9 * U); c.fillRect(-tw * 1.15, 84 * U, tw * 2.3, 6 * U);
+            for (const x of [-.5, 0, .5]) { c.fillStyle = 'rgba(10,10,34,.5)'; c.fillRect(x * tw - 3 * U, 104 * U, 6 * U, clock); }
+            add(() => glow(0, 44 * U, 88 * U, '#ffd98a', .55 + strike)); oval(0, 44 * U, f, f, rad(0, 44 * U, f, '#fffbe8', '#ffe7ae', '#f0c46a'), 0, '#2a2658', 3.4 * U);
+            for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; line(sin(a) * f * .8, 44 * U - cos(a) * f * .8, sin(a) * f * .9, 44 * U - cos(a) * f * .9, '#33290f', i % 3 ? 1.3 : 2.8); }
+            const q = E.io(seg(t, .5, 2.05)), m = -(1 - q) * TAU * .75, h = -(1 - q) * TAU * .0625; line(0, 44 * U, sin(h) * f * .5, 44 * U - cos(h) * f * .5, '#231c0c', 4 * U); line(0, 44 * U, sin(m) * f * .78, 44 * U - cos(m) * f * .78, '#231c0c', 2.6 * U); oval(0, 44 * U, 3 * U, 3 * U, '#231c0c');
+          });
+          if (strike > .02) for (const k of [0, .25, .5]) { const u = t - 2.05 - k; if (u > 0 && u < 1.2) alpha((1 - u / 1.2) * .5, () => oval(W / 2, cy + 44 * U, f + u * 260 * U, f + u * 260 * U, null, 0, '#ffe7ae', 2)); }
+          all(s);
+          // the year: sparks fly into place, shimmer, then rain down
+          const y0 = B + 3.2, y1 = B + 6; if (t > y0) add(() => P.forEach(([px, py], i) => {
+            const u = E.out(seg(t, y0 + hash(i) * .25, y0 + .9 + hash(i) * .25)), d = max(0, t - y1 - hash(i, 2) * .5), a = 1 - seg(d, .3, 1.5); if (a <= 0) return;
+            const g = (hash(i, 3) - .5) * 60 * d; glow(yx + px * yw * u + g, yy + py * yw * u + d * d * 190, (4 + 3 * abs(sin(t * 7 + i * 1.7))) * U * (1.5 - d * .5), i % 5 ? '#ffc94a' : '#fff3c4', a * (.6 + .4 * abs(sin(t * 9 + i))));
+          }));
+        };
+      },
+
+      valentine(s) {
+        const {W, H, U, ox, oy, big} = s, cols = ['#ff3d6e', '#ff6b94', '#e01e5a', '#ff9ab8', '#d81b72'];
+        s.icon.animate([{transform: 'scale(1)'}, {transform: 'scale(1.4)', offset: .14}, {transform: 'scale(.96)', offset: .3}, {transform: 'scale(1.3)', offset: .46}, {transform: 'scale(1)', offset: .8}, {transform: 'scale(1)'}], {duration: 950, easing: 'ease-out'});
+        const float = (x, y, k, o = {}) => { const col = pick(cols), w = rnd(0, 6), q = rnd(1.4, 2.4), A = rnd(14, 34) * k; throwOne(s, {x, y, vy: -rnd(95, 150) * (.6 + k * .4), life: rnd(3, 4.2), soft: .1, bx: x, r: 10, sx: 0, sy: 0, a: .65 + .35 * min(1, k), each: (p) => { p.x = (p.bx += (p.vx || 0) * s.dt) + sin(p.t * q + w) * A * min(1, p.t); p.rot = cos(p.t * q + w) * .28; const b = k * E.back(min(1, p.t / .5)) * (1 + .05 * sin(p.t * 9)); p.sx = p.sy = b; }, paint: () => heart(col), ...o}); };
+        if (!big) {
+          s.end = 5;
+          for (let i = 0; i < s.many(30); i++) s.on(.12 + i * .05, () => float(ox + rnd(-16, 16), oy + 6, rnd(.55, 1.75) * U, {vx: rnd(-70, 45), vy: -rnd(20, 60), drag: .2, g: -rnd(8, 26), ...(oy < H * .5 ? {vy: rnd(-150, 60), vx: (ox > W / 2 ? 1 : -1) * rnd(-560, 90), g: rnd(70, 190), drag: 1.05} : {})}));
+          s.on(.1, () => { for (let i = 0; i < s.many(22); i++) { const a = rnd(0, TAU); throwOne(s, {x: ox, y: oy, vx: cos(a) * rnd(60, 240), vy: sin(a) * rnd(60, 240), drag: 3, r: rnd(1.5, 3), life: rnd(.5, 1), col: '#ff9ab8'}); } });
+          return (t) => { for (const k of [0, .33]) { const u = seg(t, .05 + k, .95 + k); if (u > 0 && u < 1) alpha((1 - u) * .55, () => at(ox, oy, 0, 1, 1, () => { const q = .8 + E.out(u) * 4.6; c.save(); c.scale(q, q); shape(HEART, null, '#ff6b94', 2.6 / q); c.restore(); })); } all(s); };
+        }
+        s.end = 9.4; s.back = ['#3f0a2c', '#8f1f52', .86];
+        const cx = W / 2, cy = H * .46, K = min(W, H) * .0135, hit = 4.55, pop = 5.75;
+        const n = s.many(64), ring = Array.from({length: n}, (_, i) => { const a = i / n * TAU; return [16 * sin(a) ** 3, -(13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) - 1, pick(cols), rnd(.45, .8), rnd(0, TAU)]; });
+        s.on(hit, () => { for (let i = 0; i < 26; i++) { const a = rnd(-.9, .9); throwOne(s, {x: cx - K * 11, y: cy, vx: -cos(a) * rnd(120, 420), vy: sin(a) * rnd(120, 420), drag: 2.6, kind: 'spark', r: 2.6, life: rnd(.4, .9), col: '#ffd0dc'}); } });
+        s.on(pop, () => {
+          throwOne(s, {x: cx, y: cy, r: K * 26, life: .6, col: '#ff9ab8'});
+          for (let i = 0; i < s.many(130); i++) { const [x, y] = ring[i % n], v = rnd(.55, 1.25) * K * 3.6, k = rnd(.35, 1.15) * U, col = pick(cols); throwOne(s, {x: cx + x * K * .5, y: cy + y * K * .5, vx: x * v, vy: y * v, drag: 1.7, g: 85, rot: rnd(-.6, .6), spin: rnd(-2, 2), life: rnd(2, 3.4), sx: k, sy: k, paint: () => heart(col)}); }
+          for (let i = 0; i < s.many(70); i++) { const a = rnd(0, TAU), v = rnd(100, 620) * U; throwOne(s, {x: cx, y: cy, vx: cos(a) * v, vy: sin(a) * v, drag: 1.8, g: 70, rot: rnd(0, 6), spin: rnd(-3, 3), flip: rnd(3, 7), life: rnd(2, 3.5), sx: U, sy: U, paint: () => petal('#e01e5a')}); }
+          for (let i = 0; i < s.many(80); i++) { const a = rnd(0, TAU), v = rnd(200, 800) * U; throwOne(s, {x: cx, y: cy, vx: cos(a) * v, vy: sin(a) * v, drag: 2.2, g: 60, kind: 'spark', r: 2.8, life: rnd(.8, 1.8), col: pick(['#ffd0dc', '#ffe9a8', '#ff6b94']), twk: 25}); }
+        });
+        return (t) => {
+          if (s.rate(26)) throwOne(s, {x: rnd(0, W), y: H + 8, vx: rnd(-10, 10), vy: -rnd(30, 90), r: rnd(1.2, 3), life: rnd(3, 5), col: '#ff9ab8', soft: .2, twk: 4});
+          // little hearts stream in from all round and set out a heart; it fills, and beats
+          const grow = E.spring(seg(t, 2.05, 3.5)), beat = [3.25, 4.05, 4.95, 5.4].reduce((v, b) => v + (t > b ? Math.exp(-(t - b) * 7) * .09 - (t > b + .22 ? Math.exp(-(t - b - .22) * 8) * .055 : 0) : 0), 0), swell = t > 4.95 ? (t - 4.95) * .18 : 0;
+          if (t < pop) {
+            const Q = K * grow * (1 + beat + swell), jolt = t > hit ? sin((t - hit) * 42) * Math.exp(-(t - hit) * 7) * 9 : 0;
+            halo(cx, cy, K * 40 * (.8 + beat * 3), '#ff5d8f', .7 * seg(t, .8, 2.4));
+            for (const b of [3.25, 4.05, 4.95]) { const u = seg(t, b, b + .9); if (u > 0 && u < 1) alpha((1 - u) * .5, () => at(cx, cy, 0, 1, 1, () => { const q = K * (1 + u * .9); c.save(); c.scale(q, q); shape(HEART, null, '#ff9ab8', 1.4 / q * 2); c.restore(); })); }
+            if (grow > .01) at(cx + jolt, cy, jolt * .004, Q, Q, () => heart('#ec1f57'));
+            ring.forEach(([x, y, col, k, w], i) => { const u = E.io(seg(t, .1 + i / n * .9, 1.4 + i / n * .9)); if (!u) return; const far = max(W, H) * .56, px = lerp(cx + cos(w) * far, cx + x * K * 1.09 * (1 + beat + swell), u), py = lerp(cy + sin(w) * far, cy + (y + 2) * K * 1.06 * (1 + beat + swell), u) + sin(u * PI) * 60 * sin(w * 3); at(px, py, (1 - u) * 5 + sin(t * 3 + i) * .15, k * U * 1.1, k * U * 1.1, () => heart(col)); });
+            // the arrow
+            const a = E.in(seg(t, 4.1, hit)); if (t > 4.1) { const x = lerp(-140, cx - 4 + jolt, a), q = t > hit ? sin((t - hit) * 38) * Math.exp(-(t - hit) * 5) * .05 : 0; at(x, cy + 2, -.12 + q, U * 1.5, U * 1.5, () => {
+              const arrow = () => { line(-150, 0, 150, 0, '#7a4a1e', 5); line(-150, -1, 150, -1, '#e0a55a', 2.4); shape('M172 0L142 -13L150 0L142 13Z', lin(142, -13, 172, 10, '#fff6cf', '#ffc93c', '#c98a12')); for (const k of [-1, 1]) for (let i = 0; i < 3; i++) shape(`M${-118 - i * 13} 0L${-130 - i * 13} ${k * 15}L${-142 - i * 13} ${k * 15}L${-131 - i * 13} 0Z`, i % 2 ? '#ffffff' : '#ff9ab8'); };
+              if (t < hit) arrow(); else { c.save(); c.beginPath(); c.rect(-260, -40, 260 - K * 9 / U, 80); c.rect(K * 9 / U, -40, 300, 80); c.clip(); arrow(); c.restore(); } }); }
+          }
+          all(s);
+        };
+      },
+
+      spring(s) {
+        const {W, H, U, ox, oy, big} = s, cols = big ? ['#ffd3e4', '#ffffff', '#fff0a8', '#ffb8d2', '#ffe3c2'] : ['#ff9dc0', '#ffc0d6', '#ffd75a', '#ff86b0', '#ffb98a'];
+        s.icon.animate([{transform: 'rotate(0) scale(1)'}, {transform: 'rotate(-24deg) scale(1.12)', offset: .1}, {transform: 'rotate(250deg) scale(.92)', offset: .4}, {transform: 'rotate(1turn) scale(1.12)', offset: .62}, {transform: 'rotate(1turn) scale(1)'}], {duration: 1700, easing: 'ease-out'});
+        // the wind, drawn: a long curl that runs across and lets go
+        const wisp = (t, t0, x, y, k, dir = 1) => { const u = seg(t, t0, t0 + 1.5); if (u <= 0 || u >= 1) return; at(x, y, 0, k * dir, k, () => { c.save(); const L = 760, a = E.io(clamp(u * 1.5)) * L, b = E.io(clamp(u * 1.5 - .5)) * L; c.setLineDash([max(.1, a - b), L * 2]); c.lineDashOffset = -b; for (const [w, o] of [[7, .18], [2.6, .8]]) shape('M0 0C120 -46 210 40 340 4C430 -20 480 -78 430 -96C392 -106 384 -58 426 -52C500 -44 560 -34 640 -60', null, `rgba(255,255,255,${o})`, w); shape('M0 1C120 -45 210 41 340 5C430 -19 480 -77 430 -95C392 -105 384 -57 426 -51C500 -43 560 -33 640 -59', null, 'rgba(110,160,190,.35)', 1.2); c.restore(); }); };
+        const blow = (x, y, dir, k = 1) => { const col = pick(cols), q = rnd(.7, 1.45) * U * k * (big ? 1 : 1.25), w = rnd(0, 6), f = rnd(1.6, 3); throwOne(s, {x, y, vx: dir * rnd(60, 190), vy: rnd(-90, 60), g: big ? 38 : 62, drag: .35, wind: dir * rnd(60, 190), rot: rnd(0, 6), spin: rnd(-2.6, 2.6), flip: rnd(2.5, 6), life: rnd(3, 4.6), soft: .06, sx: q, sy: q, each: (p) => { p.y += sin(p.t * f + w) * 1.1; }, paint: () => petal(col)}); };
+        const seed = (x, y, dir) => { const q = rnd(.7, 1.2) * U, w = rnd(0, 6); throwOne(s, {x, y, vx: dir * rnd(50, 120), vy: -rnd(20, 60), wind: dir * 50, g: 8, drag: .4, life: rnd(4, 5.4), soft: .1, sx: q, sy: q, each: (p) => { p.rot = sin(p.t * 1.7 + w) * .4; p.y += cos(p.t * 1.5 + w) * .5; }, paint: () => { line(0, 0, 0, 13, '#a58a5a', 1); oval(0, 14, 1.3, 2.6, '#7b5a34'); for (let i = -4; i <= 4; i++) curve(0, 0, i * 1.3, -5, i * 2.7, -9 + abs(i) * .9, 'rgba(255,255,255,.95)', .8); }}); };
+        if (!big) {
+          s.end = 5.4; const dir = ox > W / 2 ? -1 : 1;
+          for (let i = 0; i < s.many(52); i++) s.on(.18 + (i / 52) ** 1.5 * 1.5, () => blow(ox + rnd(-10, 10), oy + rnd(-8, 8), dir));
+          for (let i = 0; i < 7; i++) s.on(.4 + i * .2, () => seed(ox, oy, dir));
+          return (t) => { wisp(t, .1, ox, oy + 20, U * .95, dir); wisp(t, .75, ox + dir * W * .16, oy + 110 * U, U * 1.15, dir); wisp(t, 1.5, ox + dir * W * .3, oy + 30 * U, U * .8, dir); all(s); };
+        }
+        s.end = 10.6; s.back = ['#bfe9ff', '#f7ffe0', .78];
+        // a meadow grows along the bottom, opens, and a breeze runs through it
+        const F = [['#ff7fae', '#ffd23f', 7], ['#ffffff', '#ffc02e', 10], ['#ffd94a', '#e07a1b', 8], ['#b58cff', '#ffe27a', 6], ['#ff9d6b', '#fff0a8', 7], ['#7cc4ff', '#ffe27a', 6]];
+        const N = round(clamp(W / 34, 14, 46)), plants = Array.from({length: N}, (_, i) => { const d = hash(i, 9); return {x: (i + .5 + (hash(i, 1) - .5) * 1.3) / N * W, h: H * (.16 + .24 * hash(i, 2)) * (.75 + .5 * d), d, f: F[floor(hash(i, 3) * 6)], r: (13 + 9 * hash(i, 4)) * U * (.7 + .6 * d), t0: .2 + hash(i, 5) * 1.3, k: hash(i, 6)}; }).sort((a, b) => a.d - b.d);
+        const flies = [0, 1, 2].map((i) => ({w: WINGS[[0, 1, 4][i]], x: W * (.2 + .3 * i), p: rnd(0, 6)}));
+        for (let i = 0; i < s.many(90); i++) s.on(4.2 + i / 90 * 3.4, () => { const p = pick(plants); blow(rnd(-W * .15, W * .7), H - rnd(.2, 1) * H * .75, 1, 1.05); if (Math.random() < .25) seed(p.x, H - p.h, 1); });
+        return (t) => {
+          const sun = E.out(seg(t, 0, 1.6)) * (1 - seg(t, s.end - 1.4, s.end - .2)); alpha(sun, () => { glow(W * .84, H * .16, 300 * U, '#ffe680', .8); at(W * .84, H * .16, t * .12, U, U, () => { for (let i = 0; i < 14; i++) { c.save(); c.rotate(i / 14 * TAU); shape(`M-7 -62L0 ${-92 - 8 * sin(t * 2 + i * 2)}L7 -62Z`, 'rgba(255,205,70,.85)'); c.restore(); } sunny(0, 0, 52); }); });
+          const gust = (x) => { const u = t - 4.1 - x / W * .9; return u > 0 ? sin(min(1, u / .8) * PI / 2) * Math.exp(-max(0, u - 3) * 1.2) : 0; }, down = E.in(seg(t, s.end - 1.3, s.end - .1));
+          for (const [y, a, b, o] of [[.12, '#a9dd7d', '#79bf55', 0], [.07, '#84cb5a', '#4e9f3d', 2]]) { const g = E.out(seg(t, 0, 1)) - down; c.beginPath(); c.moveTo(0, H + 2); for (let i = 0; i <= 12; i++) c.lineTo(i / 12 * W, H + 20 - (H * y + sin(i * .9 + o) * 14 * U + 20) * g); c.lineTo(W, H + 2); c.closePath(); c.fillStyle = lin(0, H * (1 - y) - 20, 0, H, a, b); c.fill(); }
+          for (const p of plants) {
+            const g = E.back(seg(t, p.t0, p.t0 + 1.5)) * (1 - down), open = seg(t, p.t0 + 1.05, p.t0 + 2.3); if (g <= 0) continue;
+            const b = gust(p.x), lean = (sin(t * 1.6 + p.k * 6) * .035 + b * .32 + b * sin(t * 7 + p.x * .02) * .06) * p.h, x = p.x + lean, y = H + 6 - p.h * g + b * p.h * .06, mx = p.x + lean * .22, my = H - p.h * g * .55, tw = (2.2 + p.d * 2.4) * U;
+            curve(p.x, H + 8, mx, my, x, y, lin(p.x, H, x, y, '#2f7d32', '#7cc35a'), tw);
+            for (const k of [-1, 1]) { const u = E.back(seg(t, p.t0 + .5 + (k > 0 ? .15 : 0), p.t0 + 1.4)) * (1 - down), q = k > 0 ? .32 : .5; if (u > 0) at(lerp(p.x, x, q * q) , H - p.h * g * q, k * .5 + b * .5, k * u * U * (.7 + p.d * .6), u * U * (.7 + p.d * .6), () => art('stemleaf', 40, () => { shape('M0 0C8 -14 26 -18 38 -10C28 2 12 6 0 0Z', lin(0, -12, 30, 4, '#8fd468', '#3b8d3a')); shape('M2 -1Q18 -8 34 -9', null, 'rgba(255,255,255,.35)', 1); })); }
+            at(x, y, b * .5 + sin(t * 1.6 + p.k * 6) * .08, p.r / 13, p.r / 13 * (.86 + .1 * p.k), () => { if (open < .35) oval(0, -4, 5 * (1 - open), 8 * (1 - open), ball(0, -4, 7, '#6cb84f')); flower(p.f[0], p.f[1], open * 1.05, p.f[2]); });
+          }
+          wisp(t, 4, -80, H * .42, U * 1.5); wisp(t, 4.7, W * .2, H * .62, U * 1.7); wisp(t, 5.6, W * .02, H * .3, U * 1.3);
+          flies.forEach((q, i) => { const u = t - 2.4 - i * .5; if (u < 0) return; const x = q.x + sin(u * .9 + q.p) * W * .13 + max(0, u - 5) ** 2 * 60, y = H * .48 + sin(u * 1.7 + q.p) * H * .11 - max(0, u - 5) ** 2 * 28; alpha(min(1, u), () => at(x, y, cos(u * .9 + q.p) * .5, U * 1.5, U * 1.5, () => butterfly(q.w, .62 + .38 * cos(u * 14 + i)))); });
+          all(s);
+        };
+      },
+
+      easter(s) {
+        const {W, H, U, ox, oy, big, n} = s;
+        nod(s.icon);
+        /* One egg, from tm (its own clock, 0..5.2) at (x, y), size k: springs in, listens, wobbles, cracks with
+         * light inside, bursts open; a chick shakes itself, looks about, cheeps, and hops off */
+        const hatch = (E0) => {
+          const q = E0.cols, tm = s.t - E0.t0, k = E0.k, {x, y} = E0, crackAt = 1.75, off = 4.05; if (tm < 0) return;
+          const inn = E.spring(seg(tm, 0, .75)), wob = [[.8, .1], [1.15, .16], [1.5, .22]].reduce((v, [a, m]) => v + (tm > a && tm < a + .4 ? sin((tm - a) / .4 * TAU * 1.5) * m * (1 - (tm - a) / .4) : 0), 0) + (tm > 1.62 && tm < crackAt ? sin(tm * 110) * .05 : 0);
+          const hopT = tm - off, hop = hopT > 0 ? hopT % .36 / .36 : 0, hx = hopT > 0 ? E0.dir * (floor(hopT / .36) + hop) * 62 * k : 0, hy = hopT > 0 ? -sin(hop * PI) * 40 * k : 0, sq = hopT > 0 ? 1 - .16 * max(0, 1 - sin(hop * PI) * 3) : 1;
+          const fadeEgg = 1 - seg(tm, 4.7, 5.3), burst = tm > crackAt;
+          if (inn > 0) alpha(fadeEgg, () => shadow(x, y + 39 * k, 36 * k * inn));
+          if (tm >= crackAt && !E0.done) {
+            E0.done = true;
+            for (let i = 0; i < 13; i++) { const a = rnd(-PI, 0), v = rnd(140, 340), w = rnd(3, 8), col = pick([q[0], q[0], q[1], '#ffffff']); throwOne(s, {x: x + rnd(-24, 24) * k, y: y - 4, vx: cos(a) * v * k, vy: sin(a) * v * k, g: 800, rot: rnd(0, 6), spin: rnd(-12, 12), flip: rnd(4, 11), life: rnd(1.1, 1.9), floor: y + 38 * k, sx: k, sy: k, r: 6, paint: () => shape(`M${-w} ${w * .5}L${-w * .3} ${-w}L${w} ${-w * .2}L${w * .3} ${w * .7}Z`, col, dark(col, .2), .6)}); }
+            confetti(s, x, y - 14 * k, E0.gold ? 90 : 16, ['#ff8fb8', '#ffd75a', '#8fd3ff', '#a5e88f', '#c9a0ff'], E0.gold ? 760 : 330);
+            throwOne(s, {x, y: y - 10 * k, r: 46 * k, life: .4, col: '#fff0a8'});
+          }
+          if (burst && tm < 4.9 && tm > 1.9) for (const m of [2.75, 3.1]) { const u = seg(tm, m, m + .7); if (u > 0 && u < 1) alpha(1 - u, () => at(x + (22 + u * 20) * k * E0.dir, y - (38 + u * 26) * k, E0.dir * .2, k, k, () => { oval(0, 0, 3.6, 2.7, '#5b4a8a', -.4); line(3.2, -1, 3.2, -14, '#5b4a8a', 1.6); shape('M3 -14Q9 -12 8 -6', null, '#5b4a8a', 1.8); })); }
+          const bounce = 1 + (tm > crackAt ? Math.exp(-(tm - crackAt) * 6) * sin((tm - crackAt) * 30) * .12 : 0);
+          const back = () => { if (burst) alpha(fadeEgg, () => at(x, y, 0, k * bounce, k / bounce, () => { oval(0, 3, 29, 8, lin(0, -4, 0, 10, dark(q[0], .45), dark(q[0], .2))); })); };
+          const chk = () => {
+            if (!burst) return; const rise = key(tm, [[crackAt + .05, 34], [2.15, -20, 'out'], [2.45, -8], [2.7, -10], [3.9, -10], [off, -4]]), shake = tm > 2.25 && tm < 2.65 ? sin(tm * 70) * .13 : 0;
+            const cheep = [2.8, 3.15].some((m) => tm > m && tm < m + .18) ? 1 : 0, look = key(tm, [[2.65, 0], [2.8, -.24], [3.1, -.24], [3.25, .26], [3.7, .26], [3.85, 0]]), blink = [2.6, 3.45, 3.62].some((m) => tm > m && tm < m + .09) ? 1 : 0;
+            const draw = () => at(x + hx, y + rise * k * (hopT > 0 ? max(0, 1 - hopT * 3) : 1) + hy + (hopT > 0 ? 14 * k * min(1, hopT * 3) : 0), shake + E0.dir * hop * .1, k * 1.06 / sqrt(sq), k * 1.06 * sq, () => chick({flap: hopT > 0 ? sin(hop * PI) : tm < 2.3 ? .7 : cheep * .5, blink, beak: cheep, tilt: look, legs: hopT > 0}));
+            if (hopT > 0) { shadow(x + hx, y + 39 * k, 18 * k, .22); draw(); } else { c.save(); c.beginPath(); c.rect(x - 90 * k, y - 160 * k, 180 * k, 160 * k); c.clip(); draw(); c.restore(); c.save(); c.beginPath(); c.ellipse(x, y, 27 * k, 32 * k, 0, 0, PI); c.clip(); draw(); c.restore(); }
+          };
+          back(); if (hopT <= 0) chk();
+          const shell = () => alpha(fadeEgg, () => at(x, y + 38 * k, wob, k * inn * bounce, k * inn / bounce, () => { c.translate(0, -38);
+            if (!burst) { eggHalf(LOW, q); eggHalf(TOP, q); if (E0.gold) add(() => glow(0, 0, 60, '#ffd75a', .25 + .15 * sin(tm * 5)));
+              const cr = E.out(seg(tm, 1.12, 1.68)); if (cr) { c.save(); c.setLineDash([cr * 90, 200]); add(() => shape(`M${zig()}`, null, `rgba(255,225,120,${.5 * cr})`, 6)); shape(`M${zig()}`, null, '#5a3d2a', 1.7); c.restore(); }
+            } else eggHalf(LOW, q); }));
+          shell();
+          if (burst) { const u = tm - crackAt, vy = -330, py = min(vy * u + 560 * u * u, 40), land = u > .75, a = land ? 2.6 : u * 3.6; alpha(1 - seg(tm, 3.6, 4.3), () => at(x - E0.dir * min(u, .8) * 95 * k, y + (land ? 26 : py) * k + (land ? 0 : 0), -E0.dir * a, k, k, () => { c.translate(0, 18); eggHalf(TOP, q); })); }
+          if (hopT > 0) chk();
+        };
+        if (!big) {
+          s.end = 5.9; const k = 1.25 * U * (n > 1 ? rnd(.85, 1.15) : 1), any = n > 1;
+          const x = any ? rnd(110, W - 110) : clamp(ox - 60, min(W / 2, 130), max(W / 2, W - 130)), y = any ? rnd(130, H - 90) : clamp(oy + 95 * U, 110, H - 70), e = {t0: .1, x, y, k, cols: pick(EGGS), dir: x > W / 2 ? -1 : 1};
+          return () => { hatch(e); all(s); };
+        }
+        s.end = 9.8; s.back = ['#cdeeff', '#f4ffe2', .74];
+        const m = W < 640 ? 5 : 7, G = H * .83, eggs = Array.from({length: m}, (_, i) => { const mid = i === (m - 1) / 2; return {mid, i, x: W * (i + .5) / m, y: G - (mid ? 46 : 30) * U + abs(i - (m - 1) / 2) * 5, k: (mid ? 2 : 1.15) * min(U, W / m / 90), t0: mid ? 3.1 : 2.1 + i * .22, cols: mid ? ['#ffd75a', '#fff3c4', '#ff8f3c'] : EGGS[i % 5], dir: i < m / 2 ? -1 : 1, gold: mid}; });
+        s.on(7.05, () => { confetti(s, W * .1, H, 70, ['#ff8fb8', '#ffd75a', '#8fd3ff', '#a5e88f'], 900, 1.6); confetti(s, W * .9, H, 70, ['#ff8fb8', '#ffd75a', '#8fd3ff', '#c9a0ff'], 900, 1.6); });
+        return (t) => {
+          const g = E.out(seg(t, 0, .9)) - E.in(seg(t, s.end - 1, s.end)), hill = (y, a, b, o) => { c.beginPath(); c.moveTo(0, H + 2); for (let i = 0; i <= 24; i++) c.lineTo(i / 24 * W, H + 30 - (H - y + 30 + sin(i * .42 + o) * 12 * U) * g); c.lineTo(W, H + 2); c.closePath(); c.fillStyle = lin(0, y - 12, 0, H, a, b); c.fill(); };
+          hill(G - 26 * U, '#b9e88e', '#8bcf66', 1.5); hill(G + 6 * U, '#93d767', '#4faa45', 0);
+          for (let i = 0; i < W / 16; i++) { const x = hash(i, 1) * W, y = H - (H - G - 8) * hash(i, 2) * g + (1 - g) * 40; if (hash(i, 3) > .82) at(x, y, 0, U * .4, U * .4, () => flower(hash(i, 4) > .5 ? '#ffffff' : '#ffd0e2', '#ffc02e', g, 6)); else { const l = 8 + hash(i, 4) * 9; for (const k of [-1, 0, 1]) curve(x, y, x + k * 2, y - l * .6, x + k * 5 + sin(t * 2 + i) * 1.5, y - l, k ? '#5fb04b' : '#7cc95c', 1.7); } }
+          // a rabbit lollops through, leaving the eggs behind it
+          const bx = lerp(-90, W + 110, seg(t, .55, 2.75)), hp = (t * 2.7) % 1, hy = sin(hp * PI);
+          eggs.slice().sort((a, b) => a.mid - b.mid).forEach((e) => { const land = .55 + 2.2 * (e.x + 90) / (W + 200); if (t < land) return; const q = {...e, t0: land}; if (t - land < e.t0 - land + .8) { const tt = t - land; const hold = e.t0; if (t < hold) { const p = E.spring(seg(tt, 0, .7)); shadow(e.x, e.y + 39 * e.k, 36 * e.k * p); at(e.x, e.y + 38 * e.k - sin(min(1, tt / .35) * PI) * 26 * U, sin(tt * 9) * .1 * Math.exp(-tt * 3), e.k * p, e.k * p, () => { c.translate(0, -38); eggHalf(LOW, e.cols); eggHalf(TOP, e.cols); }); return; } }
+            e.t1 = e.t1 || e.t0 - .8; const keep = e.t0; e.t0 = e.t1; hatch(e); e.t0 = keep; });
+          if (bx < W + 100) { shadow(bx, G + 24 * U, 30 * U * (1 - hy * .4)); at(bx, G + 4 * U - hy * 46 * U, lerp(-.28, .3, hp) * (hy > .05 ? 1 : 0), U * 1.5, U * 1.5 * (1 - .14 * max(0, 1 - hy * 4)), () => bunny(t, hy)); }
+          all(s);
+        };
+      },
+      bluebells(s) {
+        const {W, H, U, ox, oy, big} = s;
+        // a bee's way through some points: a smooth curve (Catmull-Rom), its trail a line of dots
+        const way = (P) => (u) => { const n = P.length - 1, i = min(n - 1, floor(u * n)), f = u * n - i, g = (k) => P[clamp(i + k, 0, n)], q = (j) => { const [a, b, d, e] = [g(-1)[j], g(0)[j], g(1)[j], g(2)[j]]; return .5 * (2 * b + (d - a) * f + (2 * a - 5 * b + 4 * d - e) * f * f + (3 * b - a - 3 * d + e) * f * f * f); }; return [q(0), q(1)]; };
+        const fly = (t, p, t0, T, k, dots = true) => {
+          const u = (t - t0) / T; if (u <= 0) return; const v = clamp(E.sm(clamp(u)) * .55 + clamp(u) * .45), [x, y] = p(v), [x2, y2] = p(min(1, v + .012)), [x0] = p(max(0, v - .012));
+          if (dots) for (let i = 1; i < 30; i++) { const w = v - i * .011; if (w <= 0) break; const [a, b] = p(w); alpha((1 - i / 30) * .85 * (1 - seg(u, 1, 1.15)), () => { oval(a, b, 2.5 * k, 2.5 * k, 'rgba(70,50,20,.35)'); oval(a, b, 1.7 * k, 1.7 * k, '#ffe08a'); }); }
+          if (u >= 1) return; const dx = x2 - x0, dir = abs(dx) < .4 ? (s.dir || 1) : sign(dx); s.dir = dir;
+          at(x, y + sin(t * 23) * 1.6, clamp(atan2(y2 - y, abs(x2 - x) + .01), -.6, .6) * dir * .6, dir * k, k, () => bee(t));
+        };
+        const sign = (v) => (v < 0 ? -1 : 1), pollen = (x, y, n = 14) => { for (let i = 0; i < n; i++) { const a = rnd(0, TAU); throwOne(s, {x, y, vx: cos(a) * rnd(20, 120), vy: sin(a) * rnd(20, 120) - 30, g: 90, drag: 2.4, kind: 'glow', r: rnd(1.3, 2.6), life: rnd(.7, 1.5), col: '#ffd23f'}); } };
+        if (!big) {
+          s.end = 6.2; const cx = W * .5, cy = clamp(H * .5, 160, H - 120), A = W * .3, B = min(H * .2, 160), hx = ox + 2, hy = oy - 24 * U;
+          const P = [[ox, oy], [ox + (cx + A - ox) * .3, oy + 50]]; for (let i = 0; i <= 14; i++) { const a = i / 14 * TAU + PI * .3; P.push([cx + A * sin(a), cy + B * sin(2 * a)]); }
+          P.push([lerp(cx, hx, .6), lerp(cy, hy, .4)], [hx - 60, hy - 20], [hx, hy]); const p = way(P), q = way([[hx, hy], [hx + 40, hy - 26], [hx - 60, hy - 60], [W * .35, -60]]);
+          s.on(4.3, () => { pollen(ox, oy - 8); s.icon.animate([{transform: 'rotate(0)'}, {transform: 'rotate(15deg) translateY(3px)', offset: .25}, {transform: 'rotate(-9deg)', offset: .55}, {transform: 'rotate(0)'}], {duration: 700, easing: 'ease-out'}); });
+          return (t) => { const k = 1.5 * U; if (t < 4.35) fly(t, p, .05, 4.3, k * min(1, .4 + t * 2)); else if (t < 4.85) at(hx, hy + sin((t - 4.35) * 26) * 2, sin((t - 4.35) * 34) * .12, -k, k, () => bee(t)); else fly(t, q, 4.85, 1.2, k); all(s); };
+        }
+        s.end = 11; s.back = ['#0f2f3d', '#1f4a3a', .84];
+        // a wood at dawn: trunks, slanting light, and bluebells coming up and opening
+        const N = round(clamp(W / 46, 11, 32)), stems = Array.from({length: N}, (_, i) => { const d = hash(i, 9); return {x: (i + .5 + (hash(i, 1) - .5)) / N * W, h: H * (.24 + .2 * hash(i, 2)) * (.7 + .5 * d), d, dir: hash(i, 3) > .5 ? 1 : -1, t0: .5 + hash(i, 4) * 1.4, w: hash(i, 5) * 6, k: (.75 + .7 * d) * U}; }).sort((a, b) => a.d - b.d);
+        const tip = (p, t, u) => { const sway = sin(t * 1.2 + p.w) * 8 + (p.push || 0), x = p.x + (p.dir * 62 * u * u + sway * u * u) * p.k, y = H + 8 - p.h * (1.5 * u - .62 * u * u * u) * .98; return [x, y]; };
+        const bells = Array.from({length: 7}, (_, b) => { const P = [[b % 2 ? W + 60 : -60, H * rnd(.3, .6)]]; for (let i = 0; i < 6; i++) { const p = stems[floor(rnd(0, N))], u = .55 + .1 * floor(rnd(0, 4)), [x, y] = tip(p, 3, u); P.push([x + rnd(-60, 60), y - rnd(30, 120)], [x, y + 18]); } P.push([W * rnd(.2, .8), -80]); return {p: way(P), t0: 2.6 + b * .35, k: rnd(.7, 1.05) * U}; });
+        const bell = (open, col) => { const o = .55 + .45 * open; c.scale(o, .7 + .3 * open); shape('M-3 0C-9 3 -9 12 -9 18C-9 23 -14 24 -15 21C-14 28 -8 28 -6 24C-5 28 -2 30 0 26C2 30 5 28 6 24C8 28 14 28 15 21C14 24 9 23 9 18C9 12 9 3 3 0Z', lin(-10, 0, 11, 24, light(col, .5), col, dark(col, .3))); shape('M-3 6Q-5 13 -4 20M3 6Q5 13 4 20', null, 'rgba(255,255,255,.3)', 1.1); oval(0, 25, 2, 1.6, '#fff3b0'); shape('M-4 1Q0 -5 4 1Z', '#6d8f4a'); };
+        return (t) => {
+          const g = E.out(seg(t, 0, 1.3)), away = E.in(seg(t, s.end - 1.2, s.end - .1));
+          for (const lay of [0, 1]) for (let i = 0; i < 7; i++) { const x = (i + .2 + hash(i, 20 + lay) * .8) / 7 * W, w = (lay ? 34 : 20) * U * (.7 + hash(i, 22 + lay) * .8); alpha(g * (lay ? .9 : .5), () => { c.fillStyle = lin(x - w, 0, x + w, 0, lay ? '#1c3f3c' : '#2f5f58', lay ? '#0a1f22' : '#234b48'); c.beginPath(); c.moveTo(x - w * .5, -5); c.quadraticCurveTo(x - w * .4, H * .7, x - w, H + 5); c.lineTo(x + w, H + 5); c.quadraticCurveTo(x + w * .4, H * .7, x + w * .5, -5); c.fill(); }); }
+          add(() => { for (let i = 0; i < 5; i++) { const x = W * (.05 + i * .24) + sin(t * .3 + i) * 20, w = (50 + 40 * hash(i, 30)) * U; alpha(seg(t, .6, 2.4) * (.5 + .3 * sin(t * .8 + i * 2)), () => { c.fillStyle = lin(x - w * .5, H * .1, x + w * 1.4, H * .1 + w * .55, 'rgba(255,240,170,0)', 'rgba(255,240,170,.3)', 'rgba(255,240,170,0)'); c.beginPath(); c.moveTo(x, -5); c.lineTo(x + w, -5); c.lineTo(x + w * 2.4 - H * .3, H); c.lineTo(x - H * .3, H); c.fill(); }); } });
+          c.fillStyle = lin(0, H - 90 * U, 0, H, 'rgba(50,110,70,0)', 'rgba(28,84,56,.95)'); c.fillRect(0, H - 90 * U * g, W, 90 * U);
+          for (const p of stems) {
+            const q = E.out(seg(t, p.t0, p.t0 + 1.7)) * (1 - away); if (q <= 0) continue; p.push = (p.push || 0) * Math.exp(-2 * s.dt);
+            for (const k of [-1, 0, 1]) { const a = k * .55 + sin(t + p.w) * .03; at(p.x, H + 6, a, p.k * q, p.k * q, () => shape('M-5 0C-7 -50 -3 -90 4 -122C7 -90 7 -50 5 0Z', lin(-5, 0, 6, -90, mix('#1f5e3c', '#4f9b55', p.d), mix('#3f8f4f', '#8fd07a', p.d)))); }
+            c.beginPath(); for (let i = 0; i <= 14; i++) { const [x, y] = tip(p, t, i / 14 * q); if (i) c.lineTo(x, y); else c.moveTo(x, y); } c.strokeStyle = mix('#4f8f4a', '#9ad07c', p.d); c.lineWidth = 3.6 * p.k; c.stroke();
+            for (let i = 0; i < 7; i++) { const u = .5 + i * .083, o = E.back(seg(t, p.t0 + .9 + i * .14, p.t0 + 1.7 + i * .14)); if (u > q || o <= 0) continue; const [x, y] = tip(p, t, u), side = p.dir * (i % 2 ? .1 : .45); at(x, y, -side + sin(t * 1.9 + p.w + i) * .09 + (p.push || 0) * .012, p.k * .92 * o, p.k * .92 * o, () => { curve(0, -1, 3, -4, 0, 1, '#7fb868', 1.8); const op = seg(t, p.t0 + 1.5 + i * .16, p.t0 + 2.6 + i * .16), bc = mix('#4a55c9', '#7f8cff', round(p.d * 4) / 4); if (op < 1) bell(op, bc); else art('bell' + bc, 32, () => bell(1, bc)); }); }
+          }
+          bells.forEach((b) => { const u = clamp((t - b.t0) / 6.4); fly(t, b.p, b.t0, 6.4, b.k, true); if (u > 0 && u < 1 && s.rate(3)) { const [x, y] = b.p(clamp(E.sm(u) * .55 + u * .45)); pollen(x, y, 2); for (const p of stems) if (abs(p.x + p.dir * 50 * p.k - x) < 40 && y > H * .4) p.push = (p.push || 0) + rnd(-7, 7); } });
+          if (s.rate(12)) throwOne(s, {x: rnd(0, W), y: H * rnd(.3, .95), vx: rnd(-8, 12), vy: -rnd(4, 18), r: rnd(1, 2.4), life: rnd(2, 4), soft: .3, col: '#fff0a8', twk: 3});
+          all(s);
+        };
+      },
+
+      midsummer(s) {
+        const {W, H, U, ox, oy, big} = s;
+        s.icon.animate([{transform: 'rotate(0)', filter: 'none'}, {transform: 'rotate(.5turn) scale(1.2)', filter: 'drop-shadow(0 0 10px #ffd75a) brightness(1.3)', offset: .5}, {transform: 'rotate(1turn)', filter: 'none'}], {duration: 1500, easing: 'ease-in-out'});
+        // flap, flap, glide
+        const flap = (t) => { const q = t % 1.25; return q < .72 ? .6 + .4 * cos(q / .72 * TAU * 3) : 1 - .12 * sin((q - .72) / .53 * PI); };
+        const dust = (x, y, col) => { if (s.rate(34)) throwOne(s, {x: x + rnd(-10, 10), y: y + rnd(-6, 10), vx: rnd(-14, 14), vy: rnd(4, 30), g: 20, r: rnd(1.2, 2.6), life: rnd(.7, 1.5), col, twk: 16}); };
+        const rays = (x, y, r, t, a, n = 16) => { for (const [k, sp, o] of [[1, .13, .5], [.72, -.19, .75]]) at(x, y, t * sp, r * k, r * k, () => { for (let i = 0; i < n; i++) { c.save(); c.rotate(i / n * TAU); const l = 1 + .14 * sin(t * 2.4 + i * 2.3); shape(`M-.045 -.24L-.02 ${(-l).toFixed(3)}L.02 ${(-l).toFixed(3)}L.045 -.24Z`, lin(0, -.24, 0, -l, 'rgba(255,200,70,0)', [.3, `rgba(255,205,80,${a * o})`], 'rgba(255,190,60,0)')); c.restore(); } }); };
+        if (!big) {
+          s.end = 5.6; const dir = ox > W / 2 ? -1 : 1, w = pick(WINGS), y1 = H * rnd(.35, .6);
+          return (t) => {
+            const a = sin(clamp(t / 2.4) * PI); if (a > 0) { add(() => glow(ox, oy, 170 * U * a, '#ffd75a', .7 * a)); rays(ox, oy, 150 * U * E.out(clamp(t / .9)), t * 3, a); }
+            const u = seg(t, .35, 5.3), pos = (v) => [ox + dir * (v * v * .35 + v * .65) * (dir < 0 ? ox + 90 : W - ox + 90) + sin(v * 13) * 42 * min(1, v * 6), lerp(oy, y1, E.sm(min(1, v * 1.5))) - sin(v * 8.5) * 70 * U * v];
+            if (u > 0) { const [x, y] = pos(u), [x2, y2] = pos(u + .01), f = flap(t); dust(x, y, w[1]); at(x, y - f * 5, clamp(atan2(y2 - y, abs(x2 - x) + 2), -.7, .7) * dir * .5 + dir * .35, U * 1.55 * E.back(min(1, u * 9)), U * 1.55 * E.back(min(1, u * 9)), () => butterfly(w, f)); }
+            all(s);
+          };
+        }
+        s.end = 10.4; s.back = ['#ffb347', '#ff6a5c', .8];
+        const cx = W / 2, R = min(W, H) * .17, rings = [[8, 1.15, 0], [12, 1.9, 1], [16, 2.7, 2]].map(([n, r, i]) => [W < 640 ? n * .75 : n, r, i]), out = [];
+        for (const [n, r, i] of rings) for (let k = 0; k < n; k++) out.push({a: k / n * TAU, r: r * R + 40 * U, i, w: WINGS[(k + i * 2) % WINGS.length], p: k * .21, k: rnd(.95, 1.25) * U});
+        return (t) => {
+          // the sun comes up; butterflies wheel round it like a turning flower, then are away on the breeze
+          const up = E.out(seg(t, 0, 1.9)), set = E.in(seg(t, 8.4, 10)), cy = lerp(H + R * 1.3, H * .47, up) + set * (H * .5 + R), hot = 1 + .02 * sin(t * 3);
+          add(() => { glow(cx, cy, R * 5.4, '#ffb52e', .75); glow(cx, cy, R * 2.7, '#fff0a8', .8); }); rays(cx, cy, R * 3.7 * hot, t, .75, 22);
+          for (const r of [1.32, 1.17]) alpha(.2, () => oval(cx, cy, R * r * hot, R * r * hot, '#fff3c4')); oval(cx, cy, R * hot, R * hot, rad(cx - R * .2, cy - R * .25, R * 1.25, '#fffdf0', '#ffec9a', '#ffc53a', '#ff9f2e'));
+          add(() => { const d = (t - 3) * 26; for (const [q, r, col, a] of [[.35, 34, '#ffcf7a', .35], [.62, 18, '#ff9fd0', .35], [.86, 54, '#9fd8ff', .18], [1.15, 26, '#b8ffcf', .25]]) alpha(up * (1 - set) * a, () => oval(cx + (W * .34 - d) * q, cy + (H * .3) * q, r * U, r * U, col)); });
+          for (const [y, col, sp, o, a] of [[.17, '#e8604f', 1, 0, .85], [.11, '#b83f63', 1.5, 2, .95], [.055, '#6e2a63', 2.1, 4, 1]]) { c.beginPath(); c.moveTo(0, H + 2); for (let i = 0; i <= 30; i++) { const x = i / 30 * W; c.lineTo(x, H - (H * y + sin(x / W * 5 * sp + o) * H * .03) * E.out(seg(t, .1, 1.3)) * (1 - set) + 2); } c.lineTo(W, H + 2); c.fillStyle = fade(col, a); c.fill(); }
+          for (const b of out) {
+            const q = E.back(seg(t, 1.5 + b.i * .55 + b.p * .35, 2.7 + b.i * .55 + b.p * .35)), go = max(0, t - 6.7 - b.p * .25 - b.i * .1); if (q <= 0) continue;
+            const a = b.a + (b.i % 2 ? -1 : 1) * (t * .33 + E.sm(seg(t, 3.6, 5.4)) * PI / 2), rr = b.r * q * (1 + .1 * sin(t * 1.8 + b.i * 1.4)), x = cx + cos(a) * rr + go * go * (50 + 80 * sin(b.a * 3)) + sin(go * 4 + b.a) * 20 * min(1, go), y = cy + sin(a) * rr * .92 - go * go * (90 + 60 * cos(b.a * 5)) - set * 0;
+            if (y < -60 || x > W + 60) continue; at(x, y, a + PI / 2 - min(1, go) * (a + PI / 2) % TAU * .6, b.k, b.k, () => butterfly(b.w, flap(t * (go ? 1.5 : 1) + b.p * 2))); if (go > 0 && go < 2 && Math.random() < .25) dust(x, y, b.w[1]);
+          }
+          if (s.rate(16)) throwOne(s, {x: rnd(0, W), y: H, vx: rnd(-14, 14), vy: -rnd(30, 90), r: rnd(1.4, 3), life: rnd(2.4, 4), soft: .2, col: '#fff0a8', twk: 5});
+          all(s);
+        };
+      },
+
+      seaside(s) {
+        const {W, H, U, ox, oy, big} = s; nod(s.icon, 12);
+        s.end = big ? 10.8 : 6.2; if (big) s.back = ['#bfeaff', '#fff4d6', .7];
+        const D = (big ? 92 : 74) * U, up = (t) => (E.out(seg(t, 0, .7)) - E.in(seg(t, s.end - .9, s.end - .1)));
+        const K = 1.15 * U, sandY = (t) => H - D * up(t), foot = (t) => sandY(t) + D * .56, feet = [];
+        const lap = (t) => .5 + .5 * sin(t * 1.5 - 1);
+        const beach = (t) => {
+          const y = sandY(t), w = (x) => sin(x * .011 + 1) * 5 * U + sin(x * .027) * 2.4 * U;
+          // (the sea behind, its edge lapping up the sand and drawing back)
+          const q = y + 10 * U + lap(t) * 11 * U, edge = (x, o = 0) => q + o + sin(x * .02 + t * 1.3) * 3 * U + sin(x * .047 - t * .8) * 2 * U;
+          const strip = (f, fill) => { c.beginPath(); c.moveTo(-4, H + 4); for (let x = -4; x <= W + 12; x += 12) c.lineTo(x, f(x)); c.lineTo(W + 12, H + 4); c.closePath(); c.fillStyle = fill; c.fill(); };
+          strip((x) => y + w(x) - 3 * U, lin(0, y - 6, 0, y + 30 * U, 'rgba(70,195,225,.95)', '#37b0d8')); strip((x) => y + w(x) + 20 * U, '#cfa56c'); strip((x) => edge(x, 5 * U), '#d9b27a'); strip((x) => y + 25 * U + w(x) * .7, lin(0, y + 14 * U, 0, H, '#f8dfab', '#eec98a', '#d8a964'));
+          c.beginPath(); for (let x = -4; x <= W + 12; x += 12) { const v = min(edge(x), y + 27 * U + w(x) * .7); if (x < 0) c.moveTo(x, v); else c.lineTo(x, v); } c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = 4 * U; c.stroke(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 9 * U; c.stroke();
+          for (let i = 0; i < W / 9; i++) { const x = hash(i, 1) * W, v = y + D * (.45 + .55 * hash(i, 2)); c.fillStyle = hash(i, 3) > .5 ? 'rgba(160,110,60,.35)' : 'rgba(255,248,225,.7)'; c.fillRect(x, v, 1.6, 1.6); }
+          for (let i = 0; i < W / 190; i++) { const x = (i + .3 + hash(i, 4) * .5) * 190, v = y + D * (.62 + .25 * hash(i, 5)); if (i % 3 === 0) at(x, v, hash(i, 6) - .5, U * .8, U * .6, () => { let d = ''; for (let k = 0; k < 10; k++) { const a = k / 10 * TAU - PI / 2, r = k % 2 ? 6 : 14; d += `${k ? 'L' : 'M'}${(cos(a) * r).toFixed(1)} ${(sin(a) * r).toFixed(1)}`; } shape(d + 'Z', rad(0, 0, 14, '#ffb37a', '#ee7a4a'), '#d9653a', 3); }); else if (i % 3 === 1) at(x, v, 0, U * .8, U * .8, () => { shape('M-9 4C-11 -8 11 -8 9 4Q0 8 -9 4Z', lin(0, -7, 0, 6, '#fff3ea', '#f3b8a8')); shape('M0 5L-6 -3M0 5L-2 -5M0 5L2 -5M0 5L6 -3', null, 'rgba(200,120,110,.6)', 1); }); }
+          feet.forEach(([x, dy, t0], i) => alpha(.4 * (1 - seg(t, t0 + 1.4, t0 + 3)), () => { oval(x, y + D * .56 + 17 * K + dy, 2.4 * U, 1.3 * U, '#a97a45'); }));
+        };
+        const stand = (x, o, t, dy = 0) => { shadow(x, foot(t) + 17 * K + dy, 34 * K, .3); at(x, foot(t) + dy + (o.hop || 0), o.r || 0, K, K, () => crab({t, ...o})); };
+        if (!big) {
+          // sidles on, stops, looks round, sees you and waves; something startles it, and it's off
+          const L = Math.random() < .5 ? 1 : -1, m = clamp(W * rnd(.35, .65), 90, W - 90), x0 = L > 0 ? -70 : W + 70, x1 = L > 0 ? W + 90 : -90;
+          return (t) => {
+            beach(t); const x = key(t, [[.35, x0, 'lin'], [2.05, m, 'out'], [4.3, m], [5.5, x1, 'in']]), v = abs(x - (s.px ?? x)); s.px = x; s.w = (s.w || 0) + v * .16;
+            if (v > .5 && s.rate(14)) feet.push([x + rnd(-22, 22) * K, rnd(-2, 3), t]);
+            const fright = seg(t, 3.95, 4.05) * (1 - seg(t, 4.3, 4.5)), hop = t > 3.95 && t < 4.3 ? -sin((t - 3.95) / .35 * PI) * 26 * U : 0;
+            if (t > 3.95 && t < 4.7) at(x, foot(t) - 58 * K, 0, U, U, () => alpha(1 - seg(t, 4.4, 4.7), () => { for (const a of [-.5, 0, .5]) { c.save(); c.rotate(a); line(0, -4, 0, -17, '#ff8a3c', 3.4); c.restore(); } }));
+            if (v > 3 && t > 4.4 && s.rate(40)) throwOne(s, {x: x - L * 20, y: foot(t) + 14 * K, vx: -L * rnd(30, 120), vy: -rnd(30, 120), g: 420, kind: 'puff', r: rnd(4, 9), life: .5, col: '#e6c48a', a: .8});
+            stand(x, {walk: s.w, look: key(t, [[2.1, 0], [2.3, -1], [2.6, -1], [2.8, 1], [3.05, 0]]), wave: key(t, [[2.9, 0], [3.1, 1], [3.75, 1], [3.95, 0]]), up: 1 + fright * .5, snap: v > 1 ? .4 : 0, hop, r: v > .5 ? sin(s.w * 2) * .05 : 0}, t); all(s);
+          };
+        }
+        // a great wave comes in, curling; it carries the crabs off, but for the one that brought a board
+        const hits = 3.1, front = (t) => lerp(-W * .35, W * 1.55, E.lin(seg(t, hits, 7.6))), HT = min(H * .6, 430, W * .85), others = [.3, .5, .69, .86].map((x, i) => ({x: x * W, i, w: 0}));
+        const wx = (t) => E.sm(seg(t, 2, 3.6)) * (1 - E.sm(seg(t, 8.1, 9.6)));
+        const surface = (x, t, f) => { const d = (x - f) / HT, tail = d < 0 ? Math.exp(d * .75) : Math.exp(-d * d * 7), lev = d < 0 ? .3 * E.sm(clamp(-d / 1.2)) * wx(t) : 0; return max(tail, lev) * HT * E.sm(seg(t, hits - .3, hits + .7)) * (1 - E.sm(seg(t, 7.7, 9.2))) + sin(x * .013 + t * 2.4) * 6 * U * wx(t); };
+        const gulls = [0, 1, 2].map((i) => [W * (.2 + .22 * i), H * (.16 + .06 * (i % 2)), i]);
+        return (t) => {
+          alpha(up(t), () => { const x = W * .82, y = H * .2; glow(x, y, 240 * U, '#ffe08a', .8); sunny(x, y, 46 * U); for (const [a, b, i] of gulls) { const f = sin(t * 5 + i * 2) * .5 + .3, X = a + t * 34; at(X, b + sin(t + i) * 8, 0, U * 1.2, U * 1.2, () => { shape(`M0 2Q-12 ${-13 * f - 4} -26 ${-6 * f}Q-12 ${-5 * f + 1} 0 6Q12 ${-5 * f + 1} 26 ${-6 * f}Q12 ${-13 * f - 4} 0 2Z`, '#ffffff', '#8aa4b5', .8); oval(0, 4, 5, 3.2, '#ffffff'); }); } });
+          // (a sail far out)
+          const bx = lerp(W * .1, W * .5, t / s.end), by = sandY(t) + 2 * U; alpha(up(t), () => at(bx, by, sin(t * 1.6) * .05, U * .8, U * .8, () => { shape('M2 -70L2 -8L34 -8Z', lin(0, -70, 34, 0, '#ffffff', '#dfe8f2')); shape('M-2 -60L-2 -8L-24 -8Z', lin(-24, 0, 0, -60, '#ff8f7a', '#e8503f')); shape('M-28 -5H36L26 7H-18Z', lin(0, -5, 0, 7, '#8a5a34', '#5a3820')); }));
+          beach(t);
+          const f = front(t), base = foot(t) + 22 * K, crash = t > hits;
+          others.forEach((o) => { const gone = f > o.x - 20; const run = t > 2.2 ? min(1, (t - 2.2)) * 26 : 0; if (!gone) { const x = o.x + sin(t * 1.3 + o.i) * 24 + run; o.w += .25; stand(x, {walk: o.w, look: t > 2.4 ? -1 : sin(t + o.i), up: 1 + seg(t, 2.4, 2.6) * .5, wave: 0, snap: .5}, t, (o.i % 2) * 12 * U); o.at = x; } });
+          if (crash && t < 9.3) {
+            const h = E.sm(seg(t, hits - .1, hits + .8)) * (1 - E.sm(seg(t, 7.3, 8.4))), top = (x) => base - surface(x, t, f), cr = HT * h;
+            // the back of the water, the body with light through it, then the crest curling over
+            for (const [dy, dx, a, b, o] of [[14, 40, '#1f86c4', '#0f5f98', .75], [0, 0, '#5fd8ea', '#1277b8', .93]]) { c.beginPath(); c.moveTo(-10, H + 5); for (let x = -10; x <= min(W + 10, f + HT * .02 - dx); x += 10) c.lineTo(x, top(x + dx) - dy * h); const X = min(W + 10, f - dx); if (X > -10) { if (f - dx < W + 10) { c.lineTo(X, top(f) - dy * h); c.bezierCurveTo(X + cr * .1, base - cr * .55, X - cr * .16, base - cr * .1, X + cr * .3, H + 5); } else c.lineTo(X, H + 5); } c.closePath(); c.globalAlpha = s.out * o; c.fillStyle = lin(0, base - cr, 0, H, a, b); c.fill(); c.globalAlpha = s.out; }
+            c.save(); for (let i = 0; i < 6; i++) { const y0 = .18 + i * .13; c.beginPath(); for (let x = max(-10, f - HT * 5); x < f; x += 14) { const q = (x - f) / HT, y = lerp(top(x), H, y0 + .1 * q * q * .3) + sin(x * .03 + i * 2 - t * 5) * 3; if (x === max(-10, f - HT * 5)) c.moveTo(x, y); else c.lineTo(x, y); } c.strokeStyle = `rgba(210,250,255,${.34 - i * .04})`; c.lineWidth = (4 - i * .4) * U; c.stroke(); } c.restore();
+            if (f > -60 && f < W + HT && cr > 20) {
+              const tY = base - cr; at(f, tY, 0, cr / 300, cr / 300, () => {
+                shape('M-120 24C-60 -34 40 -52 104 -10C146 20 150 74 118 104C124 66 100 34 62 30C24 28 6 56 10 108C-6 70 -40 40 -120 24Z', lin(-60, -40, 80, 110, '#bff4fa', '#3fb8dd', '#1680bd')); shape('M62 30C24 28 6 56 10 108C24 74 52 56 90 62C86 46 78 34 62 30Z', 'rgba(8,70,120,.38)');
+                for (let i = 0; i < 26; i++) { const u = i / 25, a = lerp(-2.5, .95, u), x = lerp(-110, 0, min(1, u * 2.2)) * (1 - min(1, u * 1.1)) + 58 + cos(a) * 72 * min(1, u * 1.6), y = 42 + sin(a) * 78, r = 9 + 9 * hash(i, 7) + 3 * sin(t * 9 + i); oval(x, y, r, r, 'rgba(255,255,255,.95)'); }
+                for (let i = 0; i < 12; i++) { const u = i / 11, x = lerp(-150, 20, u), y = lerp(34, -34, E.sm(u)) + sin(t * 7 + i) * 3; oval(x, y, 8 + 4 * hash(i, 8), 6, 'rgba(255,255,255,.85)'); }
+              });
+              for (let i = 0; i < s.rate(120); i++) throwOne(s, {x: f + rnd(.1, .48) * cr, y: tY + rnd(-.12, .36) * cr, vx: rnd(40, 330), vy: -rnd(-40, 260), g: 620, kind: 'snow', r: rnd(1.4, 4.4) * U, life: rnd(.5, 1.2), col: pick(['#ffffff', '#dff8ff', '#9fe4f4'])});
+              for (let i = 0; i < s.rate(50); i++) throwOne(s, {x: f + rnd(.1, .6) * cr, y: base + rnd(-10, 16), vx: rnd(60, 260), vy: -rnd(20, 120), g: 200, kind: 'puff', r: rnd(14, 34) * U, life: rnd(.5, 1), col: '#ffffff', a: .8});
+            }
+            // the crabs it's picked up, tumbling along in it; the surfer up on its face
+            others.forEach((o) => { if (f <= o.x - 20) return; const u = (f - (o.at || o.x)) / W, x = f - HT * (.95 + .36 * o.i) - sin(t * 2 + o.i) * 14, X = lerp(o.at, x, E.sm(clamp(u * 3.4))), y = top(X) + 20 * U + sin(t * 4 + o.i) * 7; if (X < W + 60) at(X, y, sin(t * 3.2 + o.i * 2) * .55, K * .85, K * .85, () => crab({t, walk: t * 14, up: 1.4, look: sin(t * 6), wave: .8, snap: 1})); });
+          }
+          const su = seg(t, hits + .45, 7.6); if (su > 0 && t < 8.4 && f < W + HT * 2) { const x = f - HT * (.3 - .1 * sin(t * 1.5)), y = base - surface(x, t, f) - 10 * U, tilt = .16 + sin(t * 2.6) * .12 + .12; at(x, y, tilt, K * 1.15 * E.back(seg(t, hits + .45, hits + 1)), K * 1.15 * E.back(seg(t, hits + .45, hits + 1)), () => { shape('M-52 18C-40 27 36 28 60 10C40 14 -34 15 -52 18Z', lin(-50, 14, 50, 26, '#ffdf5a', '#ff8a3c')); shape('M-46 19.5Q8 23 52 12.5', null, '#ffffff', 2.2); at(0, 0, -tilt * .5, 1, 1, () => crab({t, walk: sin(t * 5) * .4, wave: 1, shades: true, up: .9, snap: 1})); }); if (s.rate(60)) throwOne(s, {x: x - 50 * U, y: y + 20 * U, vx: -rnd(60, 220), vy: -rnd(40, 200), g: 520, kind: 'snow', r: rnd(1.2, 3.4), life: .7, col: '#ffffff'}); }
+          all(s);
+        };
+      },
+      meteors(s) {
+        const {W, H, U, ox, oy, big} = s; nod(s.icon, 25);
+        s.back = ['#03061c', '#1a1748', big ? .93 : .88]; s.end = big ? 11 : 5.2;
+        const ang = .4, met = [], from = (o) => { met.push({t0: 0, v: rnd(900, 1500) * clamp(W / 900, .55, 1), k: 1, len: rnd(170, 300), col: pick(['#a9d0ff', '#ffffff', '#bfe8ff', '#ffe3b8']), ...o}); };
+        // (each right across the page: from off the top or the left, till it's off the other side)
+        const launch = (t0, k = 1, o = {}) => { const top = Math.random() < .55; from({t0, x: top ? rnd(-W * .15, W * .8) : -40, y: top ? -40 : rnd(-20, H * .5), k: k * rnd(.6, 1.2), a: ang + rnd(-.05, .05), ...o}); };
+        for (let i = 0; i < (big ? 46 : 13); i++) launch(big ? .8 + 5.4 * (i / 46) ** .8 : .25 + i * .24, U * (big ? 1 : 1.35));
+        const paintMet = (t) => add(() => { for (const m of met) {
+          const u = t - m.t0; if (u < 0 || m.gone) continue; const d = m.v * u * (.55 + u * .45), dx = cos(m.a), dy = sin(m.a), x = m.x + dx * d, y = m.y + dy * d, L = m.len * m.k * min(1, u * 3), a = min(1, u * 5);
+          if (x - L > W + 60 || y - L > H + 60) { m.gone = true; continue; }
+          const g = c.createLinearGradient(x, y, x - dx * L, y - dy * L); g.addColorStop(0, fade('#ffffff', a)); g.addColorStop(.12, fade(m.col, a * .8)); g.addColorStop(.5, fade(mix(m.col, '#5b7bff', .5), a * .25)); g.addColorStop(1, fade('#5b7bff', 0));
+          const w = 3.2 * m.k * (m.fire ? 3 : 1); c.beginPath(); c.moveTo(x - dy * w * .5, y + dx * w * .5); c.lineTo(x - dx * L, y - dy * L); c.lineTo(x + dy * w * .5, y - dx * w * .5); c.fillStyle = g; c.fill(); glow(x, y, 13 * m.k * (m.fire ? 3.4 : 1), m.col, a); glow(x, y, 5 * m.k * (m.fire ? 3 : 1), '#ffffff', a);
+          if (s.rate(m.fire ? 150 : 16)) throwOne(s, {x: x - dx * rnd(0, L * .3), y: y - dy * rnd(0, L * .3), vx: dx * 60 + rnd(-24, 24), vy: dy * 60 + rnd(-24, 24), r: rnd(1, 2.4) * (m.fire ? 1.6 : 1), life: rnd(.4, 1.1), col: m.fire ? pick(['#ffb347', '#ffe3b8', '#ff7a4a']) : m.col, twk: 20});
+          if (m.fire && x > W * .55 && !m.burst) { m.burst = true; throwOne(s, {x, y, r: 260 * U, life: .8, col: '#ffe3b8', a: .9}); for (let i = 0; i < 9; i++) from({t0: t, x, y, a: m.a + rnd(-.35, .35), v: rnd(500, 1000), k: rnd(.5, 1), len: 130, col: '#ffcf8a'}); m.gone = true; }
+        } });
+        if (!big) return (t) => { stars(s, 80, seg(t, .1, 1)); paintMet(t); all(s); };
+        launch(3.6, 1.1 * U, {fire: true, x: -60, y: H * .06, a: .26, v: 620, len: 560, col: '#ffd29a'});
+        // a car, plugged in, among the stars: they brighten one by one and are joined up
+        const Q = min(W * .72, H * 1.05, 720) / 100, X = W / 2 - 50 * Q, Y = H * .3, P = [[6, 34], [10, 22], [26, 18], [38, 6], [62, 5], [75, 18], [90, 22], [94, 34], [84, 35], [76, 29], [68, 35], [36, 35], [28, 29], [20, 35]], bolt = [[54, 11], [46, 22], [53, 22], [48, 31]];
+        const lead = [[6, 28], [-4, 27], [-7, 40], [-14, 42]];
+        const joined = (pts, t0, each, shut, t, off) => { pts.forEach(([x, y], i) => { const q = pts[(i + 1) % pts.length], u = E.io(seg(t, t0 + i * each, t0 + (i + 1.2) * each)); if (u > 0 && (shut || i < pts.length - 1)) { const a = [X + x * Q, Y + y * Q], b = [lerp(a[0], X + q[0] * Q, u), lerp(a[1], Y + q[1] * Q, u)]; line(...a, ...b, `rgba(150,195,255,${.18 * off})`, 6); line(...a, ...b, `rgba(205,228,255,${.85 * off})`, 1.5); } }); pts.forEach(([x, y], i) => { const u = E.back(seg(t, t0 + i * each - .15, t0 + i * each + .3)); if (u > 0) { add(() => glow(X + x * Q, Y + y * Q, 15 * U * u, '#9cc4ff', off)); twinkle(X + x * Q, Y + y * Q, (9 + 2.5 * sin(t * 4 + i)) * U * u, '#cfe4ff', off, sin(t + i) * .2); } }); };
+        s.on(8.35, () => { for (const [x, y] of bolt) for (let i = 0; i < s.many(12); i++) { const a = rnd(0, TAU); throwOne(s, {x: X + x * Q, y: Y + y * Q, vx: cos(a) * rnd(40, 260), vy: sin(a) * rnd(40, 260), drag: 2.4, kind: 'spark', r: 2.4, life: rnd(.5, 1.2), col: '#ffe08a'}); } });
+        return (t) => {
+          // the milky way, turning very slowly
+          alpha(seg(t, .2, 1.8), () => at(W / 2, H * .45, -.5 + t * .008, 1, 1, () => { for (let i = 0; i < 26; i++) { const x = (i / 25 - .5) * hypot(W, H) * 1.1; puff(x, sin(i * 1.7) * 26 * U, (90 + 70 * hash(i, 1)) * U, pick2(['#6d7bff', '#a26dff', '#4fa8ff', '#ff8fd0'], i), .24 + .1 * sin(t * .5 + i)); } for (let i = 0; i < 260 * s.few; i++) { const g = (hash(i, 5) + hash(i, 6) + hash(i, 7) - 1.5) * 130 * U; oval((hash(i, 4) - .5) * hypot(W, H) * 1.1, g, .5 + hash(i, 8) * .8, .5 + hash(i, 8) * .8, 'rgba(255,255,255,.6)'); } }));
+          stars(s, 170, seg(t, .1, 1.4)); paintMet(t);
+          const off = 1 - seg(t, 9.6, 10.4); if (t > 5.7) { joined(P, 5.9, .13, true, t, off); joined(lead, 7.6, .16, false, t, off); const z = seg(t, 8.35, 8.7) * off; if (z > 0) { const d = bolt.map(([x, y], i) => `${i ? 'L' : 'M'}${(X + x * Q).toFixed(1)} ${(Y + y * Q).toFixed(1)}`).join(''); add(() => { shape(d, null, `rgba(255,200,70,${.35 * z})`, 16 * U); }); shape(d, null, `rgba(255,232,150,${z})`, 4.4 * U); add(() => glow(X + 50 * Q, Y + 21 * Q, 120 * U, '#ffc94a', z * (.4 + .15 * sin(t * 9)))); } }
+          // (its wheels)
+          for (const [i, x] of [[0, 28], [1, 76]]) { const u = E.io(seg(t, 7.3 + i * .2, 8.1 + i * .2)); if (u > 0) for (const [w, a] of [[6, .18], [1.5, .85]]) { c.beginPath(); c.arc(X + x * Q, Y + 36.5 * Q, 5.6 * Q, -PI / 2, -PI / 2 + u * TAU); c.strokeStyle = `rgba(205,228,255,${a * off})`; c.lineWidth = w; c.stroke(); } }
+          all(s);
+        };
+      },
+
+      harvest(s) {
+        const {W, H, U, ox, oy, big} = s, floorY = H - 10;
+        s.icon.animate([{transform: 'rotate(0)'}, {transform: 'rotate(-18deg)', offset: .15}, {transform: 'rotate(15deg)', offset: .35}, {transform: 'rotate(-10deg)', offset: .55}, {transform: 'rotate(6deg)', offset: .75}, {transform: 'rotate(0)'}], {duration: 850, easing: 'ease-out'});
+        const appleAt = (x, y, o = {}) => { const k = rnd(1.05, 1.5) * U, col = pick(['#e0322b', '#e0322b', '#d9542b', '#9cc23c']); throwOne(s, {x, y, vx: rnd(-130, 130), vy: -rnd(40, 240), g: 1150, rot: rnd(-1, 1), spin: rnd(-4, 4), floor: floorY - 13 * k, bounce: .42, r: 14 * k, life: rnd(3.4, 4.2), sx: k, sy: k, paint: () => apple(col), ...o}); };
+        // a leaf rocks from side to side as it falls, tipping the way it slides, and lies where it lands
+        const leafAt = (x, y, o = {}) => { const k = rnd(.75, 1.4) * U, col = pick(LEAVES), kind = Math.random() < .55 ? 1 : 0, f = rnd(1.9, 2.8), w = rnd(0, 6), A = rnd(70, 150) * U, v = rnd(80, 130) * (.7 + .3 * k) * max(1, H / 480), g = floorY - rnd(2, 12); throwOne(s, {x, y, bx: x, by: y, soft: .04, life: rnd(4.2, 5.4), sx: k, sy: k, drift: rnd(-50, 30), each: (p, dt) => { if (p.by < g) { p.bx += p.drift * dt; p.by += v * dt * (.7 + .6 * abs(cos(p.t * f + w))); p.x = p.bx + (sin(p.t * f + w) - sin(w)) * A * min(1, p.t); p.y = p.by - abs(sin(p.t * f + w)) * 16; p.rot = cos(p.t * f + w) * 1.1; p.sy = k * (.55 + .45 * abs(cos(p.t * f * .5 + w))); } else p.sy = max(.35 * k, p.sy - dt * 2); }, paint: () => leaf(col, kind), ...o}); };
+        const land = () => { for (const p of s.parts) if (p.floor && p.wait <= 0) shadow(p.x, floorY + 1, p.r * 1.25 * clamp(1 - (floorY - p.y) / 500), .34 * clamp(1 - (floorY - p.y) / 420) * min(1, (p.life - p.t) * 1.5)); };
+        if (!big) {
+          s.end = 6; for (let i = 0; i < 9; i++) s.on(.3 + i * .13, () => appleAt(ox + rnd(-22, 22), oy)); for (let i = 0; i < s.many(20); i++) s.on(.2 + i * .1, () => leafAt(ox + rnd(-40, 40), oy + rnd(-6, 10)));
+          return () => { land(); all(s); };
+        }
+        s.end = 11; s.back = ['#2b1a4a', '#d9682e', .84];
+        // dusk over a wheat field: the harvest moon, geese going south; the wind gathers the leaves into a
+        // whirl, and lets go; and it rains apples and pumpkins
+        const cx = W / 2, swirl = Array.from({length: s.many(90)}, (_, i) => ({a: hash(i, 1) * TAU, h: hash(i, 2), sp: 2.6 + hash(i, 3) * 1.8, col: LEAVES[floor(hash(i, 4) * 5)], kind: hash(i, 5) > .45 ? 1 : 0, k: (.6 + hash(i, 6) * .7) * U, x: hash(i, 7) * W, w: hash(i, 8) * 6})), burst = 6.4;
+        s.on(burst, () => { for (const l of swirl) { const r = (30 + l.h * 230) * U, a = l.a, y = H * .88 - l.h * H * .62; throwOne(s, {x: cx + cos(a) * r, y, vx: cos(a) * rnd(260, 720), vy: rnd(-420, 60), g: 130, drag: 1, rot: a * 3, spin: rnd(-6, 6), flip: rnd(2, 5), life: rnd(2.6, 4), sx: l.k, sy: l.k, paint: () => leaf(l.col, l.kind)}); } });
+        for (let i = 0; i < s.many(20); i++) s.on(burst + .2 + i * .09, () => { if (i % 4 === 1) { const k = rnd(1.1, 1.8) * U; throwOne(s, {x: rnd(.05, .95) * W, y: -50, vx: rnd(-80, 80), vy: rnd(0, 200), g: 1250, rot: rnd(-.4, .4), spin: rnd(-1.5, 1.5), floor: floorY - 15 * k, bounce: .3, r: 24 * k, life: 4, sx: k, sy: k, paint: () => pumpkin()}); } else appleAt(rnd(.03, .97) * W, -40, {vy: rnd(0, 200), vx: rnd(-90, 90), life: 4}); });
+        return (t) => {
+          const g = E.out(seg(t, 0, 1.4)) - E.in(seg(t, s.end - 1.2, s.end - .1)), my = lerp(H * 1.1, H * .36, E.out(seg(t, .1, 2.6)));
+          alpha(g, () => moon(W * .68, my, min(W, H) * .17, '#ffd08a'));
+          alpha(g, () => { const x = lerp(W * 1.1, -W * .35, seg(t, 1, 8.5)), y = H * .2; for (let i = -4; i <= 4; i++) { const X = x + abs(i) * 34 * U, Y = y + i * 17 * U + sin(t * 2 + i) * 3, f = sin(t * 7 - abs(i) * .7); at(X, Y, 0, U * 1.1, U * 1.1, () => { shape(`M-13 0Q-6 -2 0 -2.5Q8 -3 12 1Q4 4 -4 2.5Q-9 1 -13 0Z`, '#2a1836'); shape(`M-3 -1Q2 ${-15 * f} 11 ${-19 * f}Q8 ${-7 * f} 6 0Z`, '#2a1836'); }); } });
+          for (const [y, a, b, o] of [[.2, '#8a4a2e', '#6a3524', 0], [.13, '#c9822e', '#8f5520', 3]]) { c.beginPath(); c.moveTo(0, H + 2); for (let i = 0; i <= 20; i++) c.lineTo(i / 20 * W, H + 4 - (H * y + sin(i * .5 + o) * 12 * U) * g); c.lineTo(W, H + 2); c.fillStyle = lin(0, H * (1 - y), 0, H, a, b); c.fill(); }
+          const wind = seg(t, 2.6, 4.6) * (1 - seg(t, burst, burst + 1.4)), n = round(clamp(W / 13, 26, 110)); for (let i = 0; i < n; i++) { const d = hash(i, 11), x = (i + hash(i, 12)) / n * W, h = H * (.13 + .08 * d) * g, l = sin(t * 1.7 - x * .012) * 9 + wind * (cx - x > 0 ? 1 : -1) * 26 + sin(t * 9 + i) * wind * 5, X = x + l * U, Y = H - h; curve(x, H + 4, x, H - h * .5, X, Y, mix('#a8691f', '#f0c05a', d), 1.9 * U); at(X, Y, atan2(l, 60), U, U, () => art('wheat', 36, () => { for (let k = 0; k < 5; k++) for (const q of [-1, 1]) oval(q * 2.7, -k * 4.6 + 2, 2.1, 3.8, k % 2 ? '#f6d078' : '#e0a53c', q * .5); oval(0, -21, 1.8, 3.6, '#f6d078'); for (const q of [-1, 0, 1]) line(0, -20, q * 5, -34, 'rgba(246,208,120,.7)', .8); })); }
+          if (t > .8 && t < burst) for (const l of swirl) { const u = E.io(seg(t, 1.4 + l.h * 1.3, 3.8 + l.h * 1.1)); l.a += (l.sp * (.35 + u * 1.3) + (t > 5 ? (t - 5) * 3.4 : 0)) * s.dt; const r = (30 + l.h * 230) * U * (1 + .12 * sin(t * 2 + l.w)) * (t > 5.6 ? 1 - .6 * E.sm(seg(t, 5.6, burst)) : 1), y1 = H * .88 - l.h * H * .62 + sin(l.a) * r * .2, fx = l.x + sin(t * 1.6 + l.w) * 40, fy = lerp(-40, H * .8, seg(t, .5 + l.h, 3.4 + l.h)); l.z = sin(l.a); at(lerp(fx, cx + cos(l.a) * r + sin(t * 1.4 + l.h * 4) * 26 * U, u), lerp(fy, y1, u), l.a * 1.6 + l.w, l.k * (.85 + .3 * l.z * u), l.k * (.35 + .65 * abs(cos(t * 3 + l.w))), () => leaf(l.col, l.kind)); }
+          if (wind > 0) for (let i = 0; i < 5; i++) { const y = H * (.82 - i * .13), r = (60 + i * 46) * U, a = t * 3.6 + i; alpha(wind * .4, () => { c.beginPath(); c.ellipse(cx + sin(t * 1.4 + i * .8) * 26 * U, y, r, r * .2, 0, a, a + 2.4); c.strokeStyle = '#fff0d0'; c.lineWidth = 2.4 * U; c.stroke(); }); }
+          land(); all(s);
+        };
+      },
+
+      halloween(s) {
+        const {W, H, U, ox, oy, big} = s;
+        s.icon.animate([{filter: 'none'}, {filter: 'drop-shadow(0 0 12px #ffb300) brightness(1.6)', offset: .2}, {filter: 'drop-shadow(0 0 5px #ff9800) brightness(1.1)', offset: .4}, {filter: 'drop-shadow(0 0 13px #ffb300) brightness(1.5)', offset: .6}, {filter: 'none'}], {duration: 2000});
+        const wing = (t) => sin(t * 17) * .8 + .2 * sin(t * 8.5);
+        const mist = (t, y, a, n = 9) => { for (let i = 0; i < n; i++) { const x = ((hash(i, 1) * W * 1.5 + t * (14 + 22 * hash(i, 2))) % (W * 1.5)) - W * .25; puff(x, y + sin(t * .7 + i * 2) * 14, (130 + 90 * hash(i, 3)) * U, '#a99be0', a * (.6 + .4 * sin(t * .8 + i))); } };
+        if (!big) {
+          s.end = 5.6; s.back = ['#0d0724', '#331450', .84]; const dir = ox > W / 2 ? -1 : 1, gx = clamp(ox + dir * W * .27, 90, W - 90), gy = clamp(H * .46, 120, H - 120);
+          const bats = Array.from({length: s.many(9)}, (_, i) => ({t0: 1.1 + i * .16, a: rnd(-.7, .7), v: rnd(260, 420) * clamp(W / 900, .5, 1), k: rnd(.6, 1.15) * U, w: rnd(0, 6), z: rnd(3, 5.5)}));
+          s.on(.35, () => { for (let i = 0; i < s.many(16); i++) throwOne(s, {x: ox, y: oy, vx: rnd(-80, 80), vy: rnd(-80, 80), drag: 1.6, kind: 'puff', r: rnd(10, 24), life: rnd(.8, 1.6), col: '#c9b8ff', a: .6}); });
+          return (t) => {
+            mist(t, H - 20, .35 * seg(t, .2, 1.4) * (1 - seg(t, 4.4, 5.4)));
+            for (const b of bats) { const u = t - b.t0; if (u < 0) continue; const x = ox + dir * cos(b.a) * b.v * u + sin(u * b.z + b.w) * 34, y = oy + sin(b.a) * b.v * u * .7 + abs(sin(u * b.z * .8 + b.w)) * 50 + u * 26; at(x, y, sin(u * b.z + b.w) * .3, b.k * min(1, u * 3), b.k * min(1, u * 3), () => bat(wing(t + b.w), '#120a22')); }
+            // out of the pumpkin, across, a pause... boo!
+            const u = E.sm(seg(t, .35, 2.6)), boo = E.back(seg(t, 3.1, 3.45)) * (1 - seg(t, 4.2, 4.4) * .2), crouch = seg(t, 2.75, 3.1) * (1 - seg(t, 3.1, 3.2)), a = 1 - seg(t, 4.1, 4.9);
+            const x = lerp(ox, gx, u) + sin(t * 2.2) * 18 * u + (boo > 0 ? sin(t * 48) * 5 * (1 - seg(t, 3.3, 3.9)) : 0), y = lerp(oy, gy, u) - sin(u * PI) * 70 * U + sin(t * 3) * 10 - seg(t, 4.1, 4.9) * 60, k = (lerp(.2, 1.7, u) + boo * 1.9 - crouch * .3) * U;
+            all(s); if (t > .35 && a > 0) alpha(a, () => at(x, y, sin(t * 2.2) * .1 * (1 - boo), k * (1 + crouch * .12), k * (1 - crouch * .12), () => ghost(t, {mouth: boo, arms: boo * .9 + .1}))); if (u > .02 && u < .98 && s.rate(26)) throwOne(s, {x: x + rnd(-14, 14), y: y + 34 * k, vx: rnd(-10, 10), vy: rnd(0, 30), r: rnd(1.4, 2.8), life: rnd(.6, 1.2), col: '#a9c4ff', twk: 12});
+          };
+        }
+        s.end = 11.4; s.back = ['#0a0520', '#3b1650', .93];
+        const mx = W * .5, mr = min(W, H) * .23, swarm = Array.from({length: s.many(46)}, (_, i) => ({t0: 2.1 + i * .045, a: rnd(0, TAU), v: rnd(130, 330), k: rnd(.4, 1.3) * U, w: rnd(0, 6), z: rnd(2.5, 5)})), GH = s.many(5), jacks = [.1, .24, .77, .9];
+        const house = (t, g) => at(mx, H + 6, 0, U * 1.3 * clamp(W / 700, .8, 1), U * 1.3 * clamp(W / 700, .8, 1) * g, () => {
+          const col = '#0b0618', lit = (i) => { const q = hash(i, floor(t * 7)) > .12 ? 1 : .55; return t > 1.5 + i * .22 ? `rgba(255,${170 + 30 * q | 0},60,${.95 * q})` : '#1a1030'; };
+          shape('M-230 0C-160 -34 -90 -44 0 -46C90 -44 160 -34 230 0Z', col); shape('M-78 -40V-120H-88L-52 -172L-16 -120H-24V-150H34V-196H24L52 -262L80 -196H70V-110H92V-40Z', col); shape('M-16 -150L5 -186L34 -150Z', col); line(52, -262, 52, -280, col, 2); shape('M52 -280l12 4l-12 5z', col); for (const x of [-100, 104]) { line(x, -40, x, -74, col, 3); }
+          [[-60, -104, 15, 22], [-62, -70, 15, 20], [-8, -132, 13, 17], [-8, -98, 13, 18], [44, -180, 15, 24], [44, -136, 14, 20], [68, -92, 13, 18], [44, -92, 13, 18]].forEach(([x, y, w, h], i) => { if (t > 1.5 + i * .22) add(() => glow(x + w / 2, y + h / 2, 34, '#ff9a2e', .4)); shape(`M${x} ${y + h}V${y + 5}Q${x + w / 2} ${y - 6} ${x + w} ${y + 5}V${y + h}Z`, lit(i)); line(x + w / 2, y - 1, x + w / 2, y + h, col, 1.6); line(x, y + h * .55, x + w, y + h * .55, col, 1.6); });
+          shape('M10 -44V-66Q19 -78 28 -66V-44Z', '#2a1030'); for (let i = -6; i <= 6; i++) if (abs(i) > 0) { const x = i * 34; line(x, -4, x + 1, -30 + abs(i) * 2.4, col, 3); shape(`M${x - 3} ${-28 + abs(i) * 2.4}l4 -9l4 9z`, col); } line(-206, -10, -20, -26, col, 2); line(20, -26, 206, -10, col, 2);
+          for (const k of [-1, 1]) { const x = k * 178; shape(`M${x} -6C${x + k * 4} -60 ${x - k * 8} -90 ${x + k * 6} -128M${x} -66Q${x + k * 26} -84 ${x + k * 34} -118M${x + k * 2} -88Q${x - k * 28} -100 ${x - k * 40} -130M${x + k * 20} -88Q${x + k * 38} -90 ${x + k * 50} -104M${x - k * 24} -106Q${x - k * 36} -104 ${x - k * 52} -110`, null, col, 5); }
+        });
+        return (t) => {
+          const g = E.out(seg(t, 0, 1.5)) - E.in(seg(t, s.end - 1.2, s.end - .1)), my = lerp(H * .95, H * .36, E.out(seg(t, .1, 2.4))); stars(s, 100, g, .8); alpha(g, () => moon(mx, my, mr, '#ffe9a8'));
+          alpha(g, () => { for (let i = 0; i < 4; i++) { const x = ((hash(i, 40) * W * 1.4 + t * 20) % (W * 1.4)) - W * .2; at(x, my + (hash(i, 41) - .4) * mr * 1.6, 0, 1, .28, () => puff(0, 0, 170 * U, '#4a2a72', .8)); } });
+          // bats pour out of the moon
+          for (const b of swarm) { const u = t - b.t0; if (u < 0) continue; const r = b.v * u * (.4 + u * .5), k = b.k * clamp(u * .55, .12, 1.5), x = mx + cos(b.a) * r + sin(u * b.z + b.w) * 26, y = my + sin(b.a) * r * .8 + cos(u * b.z + b.w) * 20; if (x < -60 || x > W + 60 || y < -60 || y > H + 60) continue; at(x, y, sin(u * b.z + b.w) * .35, k, k, () => bat(wing(t + b.w), '#0c0618')); }
+          mist(t, H * .8, .3 * g); house(t, g); jacks.forEach((x, i) => { const q = E.back(seg(t, 1.1 + i * .18, 1.8 + i * .18)) * (g > 0 ? min(1, g * 1.4) : 0), f = .72 + .28 * hash(i, floor(t * 11)), k = (1.2 + .5 * hash(i, 50)) * U; if (q <= 0) return; const X = x * W, Y = H - 20 * k; add(() => glow(X, Y + 6, 120 * k * f, '#ff8a1c', .5 * seg(t, 2, 2.4))); shadow(X, H - 2, 34 * k, .5); at(X, Y, 0, k * q, k * q, () => pumpkin(seg(t, 1.9 + i * .15, 2.2 + i * .15), f)); });
+          for (let i = 0; i < GH; i++) { const u = seg(t, 3 + i * .45, 7.4 + i * .3); if (u <= 0 || u >= 1) continue; const L = i % 2 ? 1 : -1, x = lerp(L > 0 ? -60 : W + 60, L > 0 ? W + 60 : -60, u), y = H * (.62 - .1 * (i % 3)) + sin(u * 11 + i) * 40 * U; alpha(.85, () => at(x, y, L * .16 + sin(t * 2 + i) * .08, L * U * (1 + .2 * (i % 2)), U * (1 + .2 * (i % 2)), () => ghost(t + i, {arms: .3 + .3 * sin(t * 2 + i), mouth: .15}))); }
+          mist(t + 20, H - 6, .3 * g, 11);
+          // it goes dark; two eyes open; and then...
+          const dk = E.sm(seg(t, 7.7, 8.2)) * (1 - seg(t, 8.75, 8.85)); if (dk > 0) { alpha(dk * .92, () => { c.fillStyle = '#05020f'; c.fillRect(0, 0, W, H); }); const o = E.out(seg(t, 8.15, 8.35)) * (hash(3, floor(t * 14)) > .08 ? 1 : .2); for (const k of [-1, 1]) at(W / 2 + k * 46 * U, H * .44, k * .16, U, U * o, () => { add(() => glow(0, 0, 60, '#ffb02e', .6)); oval(0, 0, 21, 14, rad(0, 0, 21, '#fff6c0', '#ffb02e', '#ff6a12')); oval(0, 0, 4, 12, '#140a00'); }); }
+          const bo = t - 8.78; if (bo > 0) { const k = E.back(clamp(bo / .28)) * min(W, H) * .0125 * (1 + bo * .05), a = 1 - seg(bo, .95, 1.5); if (a > 0) { alpha(.35 * a * (1 - seg(bo, 0, .3)), () => { c.fillStyle = '#ffffff'; c.fillRect(0, 0, W, H); }); alpha(a, () => at(W / 2 + sin(bo * 70) * 9 * max(0, 1 - bo * 2), H * .5, sin(bo * 5) * .05, k, k, () => ghost(t, {mouth: 1, arms: .95}))); } }
+          all(s);
+        };
+      },
+
+      bonfire(s) {
+        const {W, H, U, ox, oy, big} = s, cols = ['#ff7a3c', '#ffd23f', '#ff4f6d', '#7fd8ff', '#c58cff', '#8dff9a'], R = 140 * U;
+        // a Catherine wheel: spins up on its pin, throwing sparks off its rim, slows, sputters, goes out
+        const wheel = (x, y, t0, k, col, post) => { const w = {a: 0}, T = 3.4; return (t) => { const u = (t - t0) / T; if (u < 0 || u > 1.25) return; const v = sin(clamp(u) * PI) ** .7 * 19, r = 25 * k; w.a += v * s.dt; if (post) { line(x, y, x, H + 4, '#3a2418', 6 * k); line(x - 1.5, y, x - 1.5, H + 4, '#6a452e', 1.6 * k); }
+          if (u < 1) { const fire = v / 19; add(() => { puff(x, y, r * 5, col, .75 * fire); for (let i = 0; i < 3; i++) for (let j = 0; j < 9; j++) { const a = w.a + i / 3 * TAU - j * .13; glow(x + cos(a) * r, y + sin(a) * r, (9 - j * .75) * k, j < 3 ? '#fff0b0' : col, fire * (1 - j / 10)); } });
+            for (let i = 0; i < s.rate(230 * fire * (u > .85 ? .4 * (Math.random() < .5 ? 2 : 0) : 1)); i++) { const a = w.a + floor(rnd(0, 3)) / 3 * TAU + rnd(-.1, .1), q = rnd(150, 330) * (.45 + fire * .55) * k, d = a + PI / 2 + rnd(-.16, .3); throwOne(s, {x: x + cos(a) * r, y: y + sin(a) * r, vx: cos(d) * q, vy: sin(d) * q, g: 260, drag: 1.5, kind: 'spark', tail: .06, r: rnd(1.8, 3.2), life: rnd(.45, 1.05), col: pick([col, '#ffd98a', '#ffffff']), to: '#ff6a2a'}); }
+            if (s.rate(9)) throwOne(s, {x, y, vx: rnd(-12, 22), vy: -rnd(10, 40), kind: 'puff', r: 20 * k, life: 1.7, col: '#8d86a8', a: .22, soft: .2}); }
+          alpha(1 - seg(u, 1, 1.25), () => at(x, y, w.a, k * E.back(seg(u, 0, .08)), k * E.back(seg(u, 0, .08)), () => { for (let i = 0; i < 3; i++) { c.save(); c.rotate(i / 3 * TAU); line(0, 0, 24, 0, '#8a5a36', 3.4); shape('M24 -2A24 24 0 0 1 12 20.8', null, i ? '#d8433b' : '#e9b73c', 5); c.restore(); } oval(0, 0, 4.6, 4.6, ball(0, 0, 4.6, '#d9d9e6')); })); }; };
+        if (!big) {
+          s.end = 5.8; s.back = ['#070618', '#2c1230', .86]; const L = ox > W / 2 ? -1 : 1, y = clamp(oy + 130 * U, 110, H - 90), W1 = [wheel(clamp(ox + L * 40, 60, W - 60), y, .8, 1.1 * U, '#ffb02e'), wheel(clamp(ox + L * 230 * U, 60, W - 60), y + 46 * U, 1.15, 1.35 * U, '#ff5f6d')];
+          rocket(s, .1, ox, oy, clamp(ox + L * W * .28, R, W - R), max(R * .8, H * .24), 'peony', '#ff7a3c', R, '#ffe08a'); rocket(s, 1.2, ox, oy, clamp(ox + L * W * .5, R, W - R), max(R * .8, H * .34), 'willow', '#ffcf4a', R * 1.15);
+          return (t) => { all(s); W1.forEach((f) => f(t)); };
+        }
+        s.end = 12; s.back = ['#050616', '#2a0f26', .93];
+        const fx = W / 2, fy = H - 24 * U, K = 1.5 * U * min(1, W / 520), wheels = [[.14, .56], [.86, .56]].concat(W > 760 ? [[.28, .66], [.72, .66]] : []).map(([x, y], i) => wheel(x * W, y * H, 2.4 + i * .5, (i < 2 ? 1.7 : 1.35) * U, cols[i], true));
+        for (let i = 0; i < 15; i++) { const last = i > 10, x = last ? .14 + .18 * (i - 11) * 1.33 : .1 + .8 * hash(i, 61); rocket(s, last ? 8.1 + (i - 11) * .1 : 2 + i * .52, W * lerp(.5, x, .5), H, W * x, H * (last ? .2 : rnd(.14, .36)), last ? 'willow' : ['peony', 'ring', 'crackle', 'palm'][i % 4], last ? '#ffc94a' : cols[i % 6], R * (last ? 1.6 : rnd(.95, 1.4)), last ? 0 : cols[(i + 2) % 6]); }
+        const crowd = Array.from({length: round(W / 44)}, (_, i) => ({x: (i + .5 + (hash(i, 70) - .5) * .7) / round(W / 44) * W, h: (38 + 24 * hash(i, 71)) * U, sp: hash(i, 72) > .72, w: hash(i, 73) * 6})).filter((p) => abs(p.x - fx) > 120 * K);
+        // fire: soft lights rising and thinning, hot in the middle, over licking tongues
+        const tongue = (t, i, w, h, col) => { const l = sin(t * 5 + i * 1.9) * 9, q = h * (.82 + .18 * sin(t * 8.3 + i * 2.7)); c.beginPath(); c.moveTo(-w, 0); c.bezierCurveTo(-w * 1.25, -q * .4, -w * .1 + l, -q * .55, l * 1.6, -q); c.bezierCurveTo(w * .4 + l, -q * .6, w * 1.3, -q * .35, w, 0); c.closePath(); c.fillStyle = col; c.fill(); };
+        return (t) => {
+          stars(s, 80, seg(t, .3, 1.4), .7);
+          const lit = E.out(seg(t, .9, 2.2)) * (1 - E.sm(seg(t, 10.2, 11.6))), g = E.out(seg(t, 0, 1)) - E.in(seg(t, s.end - .9, s.end)), fl = .88 + .12 * sin(t * 13) * sin(t * 7.1);
+          all(s); halo(fx, fy - 60 * K, 560 * K * lit * fl, '#ff6a1c', .85); wheels.forEach((f) => f(t));
+          c.fillStyle = lin(0, H - 40 * U, 0, H, mix('#0c0a18', '#6a2c14', lit * .5), '#07050f'); c.beginPath(); c.moveTo(0, H + 2); for (let i = 0; i <= 16; i++) c.lineTo(i / 16 * W, H + 4 - (30 + sin(i * .8) * 7) * U * g); c.lineTo(W, H + 2); c.fill();
+          at(fx, fy + (1 - g) * 120, 0, K, K, () => {
+            for (const [x, r] of [[-34, .62], [34, -.62], [-16, .28], [16, -.28], [0, 0]]) at(x, 6, r, 1, 1, () => { c.fillStyle = lin(-7, 0, 7, 0, mix('#5a3520', '#ff8a3c', lit * .35), '#2c170c'); c.fillRect(-7, -86, 14, 92); oval(0, -86, 7, 3, mix('#a8744a', '#ffb347', lit * .5)); });
+            if (lit > 0) { c.save(); c.scale(lit, lit * fl); add(() => { for (const [i, x, w, h] of [[0, -30, 26, 120], [1, 28, 26, 112], [2, 0, 40, 176]]) { c.save(); c.translate(x, 6); tongue(t, i, w, h, lin(0, 0, 0, -h, 'rgba(255,90,20,.6)', 'rgba(255,60,10,.4)', 'rgba(255,40,0,0)')); c.restore(); } for (const [i, x, w, h] of [[3, -16, 19, 92], [4, 15, 19, 100], [5, 0, 24, 128]]) { c.save(); c.translate(x, 6); tongue(t * 1.2, i, w, h, lin(0, 0, 0, -h, 'rgba(255,225,120,.95)', 'rgba(255,170,40,.6)', 'rgba(255,110,10,0)')); c.restore(); } c.save(); c.translate(0, 6); tongue(t * 1.4, 6, 15, 64, lin(0, 0, 0, -64, 'rgba(255,255,235,.95)', 'rgba(255,235,150,.2)')); c.restore(); }); c.restore(); }
+            for (const [x, r] of [[-26, 1.35], [26, -1.35]]) at(x, 8, r, 1, 1, () => { c.fillStyle = lin(-6, 0, 6, 0, mix('#6a4028', '#ff9a4a', lit * .4), '#2a150b'); c.fillRect(-6, -40, 12, 62); });
+          });
+          if (lit > .1) { for (let i = 0; i < s.rate(120 * lit); i++) { const q = rnd(-1, 1); throwOne(s, {x: fx + q * 42 * K, y: fy - rnd(0, 34) * K, vx: -q * rnd(20, 60), vy: -rnd(110, 250) * K * (1.2 - abs(q) * .6), kind: 'puff', add: 1, r: rnd(13, 26) * K, grow: -.7, life: rnd(.4, .85), soft: .2, col: pick(['#ff8a1c', '#ff5a14', '#ffb52e']), a: .95}); } for (let i = 0; i < s.rate(44 * lit); i++) throwOne(s, {x: fx + rnd(-40, 40) * K, y: fy - rnd(20, 90) * K, vx: rnd(-26, 26), vy: -rnd(110, 300), wind: rnd(-30, 60), drag: .5, kind: 'spark', tail: .03, r: rnd(1.2, 2.6), life: rnd(1.2, 2.8), col: '#ffb347', to: '#ff5a1c', twk: 14}); if (s.rate(7)) throwOne(s, {x: fx + rnd(-20, 20) * K, y: fy - 150 * K, vx: rnd(-10, 30), vy: -rnd(40, 80), kind: 'puff', r: rnd(30, 50) * K, grow: 2.4, life: 3, col: '#6b5a70', a: .2, soft: .25}); }
+          // the people watching, lit from the fire; some with sparklers, drawing in the air
+          for (const p of crowd) { const y = H + 10 - p.h * g, b = abs(sin(t * 2 + p.w)) * 3, side = sign2(fx - p.x), rim = `rgba(255,150,60,${.75 * lit * fl * clamp(1.2 - abs(fx - p.x) / W * 1.6, .15, 1)})`; oval(p.x, y - b, 9 * U, 10 * U, '#0a0714'); shape(new Path2D(`M${p.x - 14 * U} ${H + 10}Q${p.x - 15 * U} ${y + 12 * U - b} ${p.x} ${y + 9 * U - b}Q${p.x + 15 * U} ${y + 12 * U - b} ${p.x + 14 * U} ${H + 10}Z`), '#0a0714'); c.beginPath(); c.arc(p.x, y - b, 9.4 * U, side > 0 ? -1.2 : PI - 1, side > 0 ? 1 : PI + 1.2); c.strokeStyle = rim; c.lineWidth = 2 * U; c.stroke();
+            if (p.sp && t > 2.8 && t < 10.2) { const a = t * 5 + p.w, X = p.x + (26 + cos(a) * 24) * U, Y = y - (40 + sin(a * 2) * 18) * U; line(p.x + 10 * U, y + 16 * U, X, Y, '#0a0714', 4 * U); add(() => { for (let i = 0; i < 12; i++) { const q = a - i * .16; glow(p.x + (26 + cos(q) * 24) * U, y - (40 + sin(q * 2) * 18) * U, (9.5 - i * .6) * U, i ? '#ffd98a' : '#ffffff', 1 - i / 12); } }); for (let i = 0; i < s.rate(22); i++) { const z = rnd(0, TAU); throwOne(s, {x: X, y: Y, vx: cos(z) * rnd(40, 130), vy: sin(z) * rnd(40, 130), g: 140, drag: 3, kind: 'spark', tail: .04, r: 1.5, life: rnd(.15, .4), col: '#fff0b0'}); } } }
+        };
+      },
+
+      christmas(s) {
+        const {W, H, U, ox, oy, big} = s; nod(s.icon);
+        const snow = (n) => { for (let i = 0; i < s.rate(n); i++) { const z = rnd(.4, 1), w = rnd(0, 6), f = rnd(.8, 1.8); throwOne(s, {x: rnd(-40, W + 40), y: -8, vx: rnd(-14, 14), vy: (42 + 70 * z) * (H / 800 + .3), kind: 'snow', r: (1 + 2.4 * z * z) * U, a: .4 + .55 * z, life: H / (42 + 70 * z) / (H / 800 + .3) * 1.05, col: '#ffffff', each: (p) => { p.x += sin(p.t * f + w) * .5; }}); } };
+        // (the first flakes already on their way down)
+        const already = (n) => { for (let i = 0; i < s.many(n); i++) { const z = rnd(.3, 1); throwOne(s, {x: rnd(0, W), y: rnd(-20, H), vx: rnd(-10, 10), vy: 40 + 70 * z, kind: 'snow', soft: .15, r: (1 + 2.4 * z * z) * U, a: .4 + .5 * z, life: rnd(3, 6), col: '#ffffff'}); } };
+        const team = (p, t, k, m = 4) => { // p(d): the sleigh's way, d px behind the leader
+          const gap = 62 * k; for (let i = m; i >= 0; i--) { const d = i * gap + (i === m ? 34 * k : 0), [x, y, r] = p(d), [x2, y2] = p(d + gap * .8); if (i < m) curve(x - 20 * k, y - 6 * k, (x + x2) / 2, (y + y2) / 2 + 7 * k, x2 + (i === m - 1 ? 0 : 18) * k, y2 - 6 * k, '#c9983a', 1.6 * k); if (i === m) at(x, y, r, k, k, () => sleigh(t)); else at(x, y + sin(t * 11 + i) * 2.4, r, k, k, () => reindeer(t, i * 1.3, i === 0)); } };
+        const trail = (x, y, k) => { for (let i = 0; i < s.rate(110); i++) throwOne(s, {x: x + rnd(-24, 14) * k, y: y + rnd(-10, 18) * k, vx: rnd(-50, 10), vy: rnd(-16, 34), g: 26, drag: .8, r: rnd(1.1, 3.2) * k, life: rnd(.9, 2.2), col: pick(['#ffd75a', '#fff3c4', '#ffffff', '#ffe08a']), twk: 15}); };
+        if (!big) {
+          s.end = 6; s.back = ['#060a26', '#1b2250', .84]; already(50);
+          const k = .95 * U, hy = rnd(max(110, H * .16), max(150, H * .62)), T = 4.7, len = W + 620 * k, tilt = rnd(.05, .09) * H, path = (x) => hy - sin(clamp((x + 100) / (W + 200)) * PI) * tilt + sin(x * .006) * 14 * U, drops = [.24, .42, .6, .78].map((f) => f * W);
+          return (t) => {
+            snow(26); stars(s, 60, seg(t, .1, .9) * .8, .8); const lead = -40 + len * (t - .25) / T, p = (d) => { const x = lead - d, y = path(x); return [x, y, atan2(path(x + 6) - path(x - 6), 12)]; }, [sx, sy] = p(4 * 62 * k + 34 * k);
+            if (sx > -80 && sx < W + 80) trail(sx - 34 * k, sy, k);
+            while (drops.length && sx > drops[0] + 20) { drops.shift(); const a = pick([['#e03a3a', '#ffe08a'], ['#2f8fe0', '#ffffff'], ['#2f9e5b', '#ff5f6d'], ['#8e4fd0', '#ffd75a']]), q = rnd(1, 1.35) * U; throwOne(s, {x: sx - 40 * k, y: sy, vx: rnd(-40, 60), vy: -rnd(120, 220), g: 880, spin: rnd(-6, 6), floor: H - 15 * q, bounce: .36, r: 34, life: 3, sx: q, sy: q, paint: () => present(...a)}); }
+            all(s); if (t > .2) team(p, t, k);
+          };
+        }
+        s.end = 12.4; s.back = ['#050a24', '#1d2a58', .92]; already(110);
+        const th = min(H * .7, W * .95), Z = th / 400, cx = W / 2, G = H - 34 * U, burst = 9, starY = G - 372 * Z, LT = ['#ff4f4f', '#ffd23f', '#4fd17a', '#54b8ff', '#ff7be0'];
+        // tiers, bottom first: [y of its foot, half its width, its height]; each a skirt of boughs
+        const TI = [[-46, 132, 118], [-116, 108, 108], [-182, 84, 98], [-244, 60, 88], [-300, 38, 74]];
+        const skirt = TI.map(([y, w, h], i) => { let d = `M0 ${-h}`, m = 5 + (4 - i); d += `C${w * .18} ${-h * .55} ${w * .5} ${-h * .3} ${w} 0`; for (let k = 0; k < m; k++) { const a = w - (k + .5) * 2 * w / m, b = w - (k + 1) * 2 * w / m, sag = 9 * (1 - ((k + .5) / m * 2 - 1) ** 2); d += `Q${a.toFixed(1)} ${(13 + sag).toFixed(1)} ${b.toFixed(1)} ${(sag * (k < m - 1 ? 1 : 0)).toFixed(1)}`; } return d + `C${-w * .5} ${-h * .3} ${-w * .18} ${-h * .55} 0 ${-h}Z`; });
+        const lights = [], balls = []; TI.forEach(([y, w, h], i) => { const m = 8 - i; for (let k = 0; k < m; k++) { const u = (k + .5) / m * 2 - 1; lights.push({x: u * w * .84, y: y - 13 + 13 * (1 - u * u) - u * 9, i: lights.length, t: 3.5 + i * .3 + k * .04}); if (k < m - 2) { const v = (k + .5) / (m - 2) * 2 - 1; balls.push({x: v * w * .58, y: y - h * .33 + 6 * (1 - v * v), t: 3 + i * .26 + k * .09, col: ['#e0322b', '#ffc93c', '#3f8fe0', '#b45cff', '#f0f3ff'][(k + i * 2) % 5], r: 6.4 - i * .5}); } } });
+        const gifts = [[-150, 1.5, '#e03a3a', '#ffe08a'], [-98, 1.15, '#2f8fe0', '#ffffff'], [104, 1.25, '#8e4fd0', '#ffd75a'], [156, 1.55, '#2f9e5b', '#ff6f7d'], [58, .95, '#ffb02e', '#e0322b']];
+        gifts.forEach(([x, k, a, b], i) => s.on(5.2 + i * .2, () => throwOne(s, {x: cx + x * Z, y: G - 330 * Z, vx: rnd(-20, 20), g: 1300, rot: rnd(-.3, .3), floor: G + 14 * U - 13 * k * Z, bounce: .32, r: 1e4, life: 5.9 - i * .2, sx: k * Z, sy: k * Z, paint: () => present(a, b), gift: 1})));
+        s.on(burst, () => {
+          throwOne(s, {x: cx, y: starY, r: min(W, H) * .8, life: .8, col: '#ffe9a8'}); throwOne(s, {x: cx, y: starY, r: 160 * U, life: .5, col: '#ffffff'});
+          for (let i = 0; i < s.many(190); i++) { const a = i / 190 * TAU * 7, v = rnd(.25, 1.1) * min(W, H) * .95; throwOne(s, {x: cx, y: starY, vx: cos(a) * v, vy: sin(a) * v - 90, g: 150, drag: 1.3, kind: 'spark', tail: .12, r: rnd(2, 3.6), life: rnd(1.7, 3), col: pick(GOLD), twk: 22}); }
+          for (let i = 0; i < s.many(150); i++) { const l = pick(balls), a = rnd(0, TAU), v = rnd(30, 260); throwOne(s, {x: cx + (l.x + rnd(-30, 30)) * Z, y: G + (l.y + rnd(-30, 30)) * Z, vx: cos(a) * v, vy: sin(a) * v - 60, g: 70, drag: 1.6, r: rnd(1.6, 3.4), life: rnd(1.2, 3), col: pick(['#ffd75a', '#fff3c4', '#8fffb0', '#ffffff']), twk: 14}); }
+          for (let i = 0; i < 10; i++) throwOne(s, {x: rnd(.06, .94) * W, y: rnd(.1, .5) * H, wait: rnd(.2, 1.2), r: rnd(20, 34), life: .7, col: '#ffe9a8'});
+        });
+        return (t) => {
+          stars(s, 120, seg(t, .1, 1.2), .85); const g = E.out(seg(t, 0, 1.1)) - E.in(seg(t, s.end - .9, s.end)), mR = min(W, H) * .1, mX = W * .82, mY = H * .2; alpha(g, () => moon(mX, mY, mR, '#fdf6df'));
+          // the sleigh goes by behind, small, across the moon
+          const k = .42 * U, X0 = -60 + (W + 460 * k + 120) * seg(t, 5.7, 9.6), way = (x) => lerp(H * .34, H * .15, clamp(x / W)) + sin(x * .008) * 10; if (t > 5.7 && t < 9.7) { const p = (d) => { const x = X0 - d; return [x, way(x), atan2(way(x + 5) - way(x - 5), 10)]; }, [a, b] = p(4 * 62 * k + 34 * k); trail(a - 30 * k, b, .6); team(p, t, k); }
+          for (const [y, o, a, b] of [[52, 1, '#8fa8d8', '#5c74ad'], [30, 0, '#f4f8ff', '#a9bfe6']]) { c.beginPath(); c.moveTo(0, H + 2); for (let i = 0; i <= 24; i++) c.lineTo(i / 24 * W, H + 6 - (y + 10 * sin(i * .45 + o * 2) + (o ? 0 : 12 * Math.exp(-(((i / 24 - .5) * 5) ** 2)))) * U * g); c.lineTo(W, H + 2); c.fillStyle = lin(0, H - 62 * U, 0, H, a, b); c.fill(); }
+          if (t < burst + .1) {
+            // it sprouts, shoots up and unfolds from the bottom, then sways as it settles
+            const gone = 1 - seg(t, burst - .02, burst + .1), swell = 1 + .035 * E.in(seg(t, 8, burst)), sway = sin((t - 2.4) * 5) * .035 * Math.exp(-max(0, t - 2.4) * 1.3) * seg(t, .6, 1.5) + sin(t * .9) * .004, hum = t > 8 ? sin(t * 95) * 1.6 * seg(t, 8, burst) : 0;
+            alpha(gone, () => { shadow(cx, G + 12 * U, 120 * Z * seg(t, .7, 2), .4); halo(cx, G - 170 * Z, 380 * Z, '#ffb45a', .5 * seg(t, 3.6, 5.4));
+              at(cx + hum, G + 10 * U, sway, Z * swell, Z * swell, () => {
+                const tr = E.back(seg(t, .5, 1.2)); shape(`M-15 0L-10 ${-60 * tr}H10L15 0Q0 6 -15 0Z`, lin(-14, 0, 14, 0, '#8a5a3a', '#5f3a22', '#3c2314'));
+                TI.forEach(([y, w, h], i) => { const t0 = .75 + i * .27, u = E.spring(seg(t, t0, t0 + 1.5)), lift = E.back(seg(t, t0, t0 + .6)); if (u <= 0) return; at(0, y * lerp(.5, 1, lift), sin(t * 1.2 + i) * .006 + sway * i * .3, max(.02, u), lerp(.3, 1, lift) * (1 + .06 * sin(u * PI)), () => {
+                  c.save(); c.translate(0, 9); shape(skirt[i], 'rgba(4,28,22,.45)'); c.restore(); shape(skirt[i], stops(c.createRadialGradient(-w * .4, -h * .55, 4, 0, -h * .2, w * 1.25), [mix('#5cc46a', '#8fe08a', i / 5), [.45, mix('#1f8446', '#36a257', i / 5)], '#0b4a30']));
+                  for (let q = 0; q < 26 - i * 3; q++) { const a = hash(q, i + 80) * 2 - 1, b = .15 + .82 * hash(q, i + 90), x = a * w * b * .94, yy = -h * (1 - b) + 6; curve(x, yy, x + a * 6, yy + 5, x + a * 13, yy + 7, hash(q, 95) > .5 ? 'rgba(150,235,150,.4)' : 'rgba(3,40,28,.4)', 1.7); }
+                  const sn = seg(t, 4.2 + i * .2, 7.5); if (sn) alpha(sn, () => { for (let q = 0; q < 7 - i; q++) { const a = (q + .5) / (7 - i) * 2 - 1; oval(a * w * .8, 3 + 7 * (1 - a * a), w * .1, 3.2, 'rgba(255,255,255,.92)'); } }); }); });
+                // garland, lights and baubles
+                TI.forEach(([y, w, h], i) => { const u = E.io(seg(t, 2.7 + i * .22, 3.7 + i * .22)); if (!u) return; const p = new Path2D(); for (let q = 0; q <= 20 * u; q++) { const a = q / 20 * 2 - 1, X = a * w * .84, Y = y - 13 + 13 * (1 - a * a) - a * 9; if (q) p.lineTo(X, Y); else p.moveTo(X, Y); } shape(p, null, 'rgba(120,80,20,.5)', 5); shape(p, null, '#f2c14a', 3); shape(p, null, 'rgba(255,248,215,.9)', 1); });
+                for (const b of balls) { const u = E.spring(seg(t, b.t, b.t + 1)); if (u <= 0) continue; at(b.x, b.y - b.r, sin(t * 2.2 + b.x) * .09, u, u, () => { line(0, -2, 0, 2, '#caa24a', 1.4); oval(0, b.r + 2, b.r, b.r, ball(0, b.r + 2, b.r, b.col)); oval(-b.r * .35, b.r * .6 + 1.4, b.r * .24, b.r * .34, 'rgba(255,255,255,.85)', .5); }); }
+                for (const l of lights) { const u = seg(t, l.t, l.t + .25); if (!u) continue; const a = u * (.55 + .45 * sin(t * 3.4 + l.i * 1.9) ** 2), col = LT[l.i % 5]; halo(l.x, l.y + 4, 21, col, a); oval(l.x, l.y + 4, 3.1, 4.2, mix(dark(col, .25), light(col, .45), a)); oval(l.x - .8, l.y + 2.8, .9, 1.3, 'rgba(255,255,255,.85)'); }
+                // the star: lands on top, then swells and quickens until it bursts
+                const u = E.spring(seg(t, 5, 6)), q = seg(t, 7.2, burst), pul = 1 + q * q * 1.5 + sin(q * q * 70) * .16 * q; if (u > 0) at(0, -372, sin(t * 2) * .05 + q * sin(t * 40) * .05, u * pul, u * pul, () => { add(() => { glow(0, 0, 60 + q * 90, '#ffd75a', .7 + .3 * q); for (let i = 0; i < 8; i++) { c.save(); c.rotate(i / 8 * TAU + t * .5); shape(`M-1.6 0L0 ${-44 - 46 * q - 8 * sin(t * 5 + i * 2)}L1.6 0Z`, lin(0, 0, 0, -70, 'rgba(255,240,180,.8)', 'rgba(255,220,120,0)')); c.restore(); } }); let d = ''; for (let i = 0; i < 10; i++) { const a = i / 10 * TAU - PI / 2, r = i % 2 ? 10 : 24; d += `${i ? 'L' : 'M'}${(cos(a) * r).toFixed(2)} ${(sin(a) * r).toFixed(2)}`; } shape(d + 'Z', stops(c.createRadialGradient(-6, -8, 1, 0, 0, 25), ['#fffbe0', [.5, '#ffd23f'], '#e89a12']), '#fff3c4', 1.4); for (let i = 0; i < 5; i++) { const a = i / 5 * TAU - PI / 2; line(0, 0, cos(a) * 21, sin(a) * 21, 'rgba(255,255,255,.55)', 1.2); } });
+              }); });
+          }
+          if (t > .45 && t < 2.2 && s.rate(60)) throwOne(s, {x: cx + rnd(-50, 50) * Z, y: G, vx: rnd(-60, 60), vy: -rnd(60, 260), g: 130, r: rnd(1.6, 3.4), life: rnd(.6, 1.4), col: pick(['#fff3c4', '#8fffb0', '#ffd75a']), twk: 18});
+          snow(48); all(s);
+        };
       },
     };
+    const pick2 = (a, i) => a[i % a.length], sign2 = (v) => (v < 0 ? -1 : 1);
+
+    // --- setting one off ---
     const reduce = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let clicks = [], pending = false;  // (pending: a big one about to start)
-    function play(icon, s) {
-      if (!s || !PLAY[s.id]) return;
+    function play(icon, season) {
+      if (!season || !PLAY[season.id]) return;
       if (reduce()) { nod(icon, 10, 400); return; }
       const now = Date.now();
       clicks = clicks.filter((t) => now - t < 2500).concat(now);
       // 5 quick clicks: the big one, unless one is still going (then just the usual one)
-      const big = clicks.length >= 5 && !bigLive && !pending, n = big ? 5 : Math.min(clicks.length, 4);
+      const big = clicks.length >= 5 && !pending && !scenes.some((s) => s.big), n = big ? 5 : min(clicks.length, 4);
       if (clicks.length >= 5) clicks = [];
-      if (!big && live > 140) return;  // (enough going on already)
+      if (!big && scenes.length > 4) return;  // (enough going on already)
       if (big) pending = true;
-      const r = icon.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
-      // anticipation: the icon dips as it's pressed, and the effect goes off as it springs back
+      const r = icon.getBoundingClientRect(), o = {icon, ox: r.left + r.width / 2, oy: r.top + r.height / 2, big, n};
+      // anticipation: the icon dips as it's pressed, and the scene goes off as it springs back
       icon.animate([{transform: 'scale(1)'}, {transform: 'scale(.82)', offset: .25}, {transform: 'scale(1.14)', offset: .6}, {transform: 'scale(1)'}], {duration: 340, easing: 'ease-out'});
       setTimeout(() => {
-        making = big;
-        try { PLAY[s.id](icon, r.left + r.width / 2, r.top + r.height / 2, W, H, big, n); } finally { making = false; if (big) pending = false; }
+        try {
+          // (the big one takes the stage: what the clicks before it set off bows out)
+          if (big) for (const s of scenes) s.end = min(s.end, s.t + .7);
+          start(season.id, o); run();
+        } finally { if (big) pending = false; }
       }, 85);
     }
     return {play};
@@ -4029,23 +4530,7 @@ pollStatus();
   eggStyle.textContent = `
   .season-sprig { cursor: pointer; border-radius: 50%; }
   .season-sprig:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-  .egg-layer { position: fixed; inset: 0; pointer-events: none; z-index: 10000; overflow: hidden; }
-  .egg-sp { position: absolute; left: 0; top: 0; will-change: transform, opacity; opacity: 0; }  /* (until its animation starts) */
-  .egg-sp > svg { display: block; width: 100%; height: 100%; overflow: visible; }
-  .egg-sp > i { display: block; width: 100%; height: 100%; border-radius: 50%; }
-  .egg-sp .mt { position: absolute; left: 0; right: 4px; top: 50%; height: 2px; margin-top: -1px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.35) 40%, #fff); }
-  .egg-sp .mh { position: absolute; right: 0; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: radial-gradient(circle, #fff 0 28%, rgba(255,250,220,.7) 48%, transparent 72%); }
-  .egg-sp .pt, .egg-sp .wings { transform-box: fill-box; transform-origin: center; }
-  .egg-sp .hat { transform-origin: center bottom; }
-  .egg-sp .flap { transform-box: fill-box; transform-origin: center bottom; animation: egg-flap .12s ease-in-out infinite alternate; }
-  .egg-sp .leg { transform-box: fill-box; transform-origin: center top; animation: egg-leg .15s ease-in-out infinite alternate; }
-  .egg-sp .claws { transform-box: fill-box; transform-origin: center bottom; animation: egg-claw .38s ease-in-out infinite alternate; }
-  .egg-beach { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; opacity: 0; transition: opacity .45s ease; }
-  .egg-beach.on { opacity: 1; }
-  .egg-beach > svg { display: block; width: 100%; height: 100%; }
-  @keyframes egg-flap { to { transform: scaleY(.3); } }
-  @keyframes egg-leg { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
-  @keyframes egg-claw { from { transform: rotate(-9deg); } to { transform: rotate(9deg) translateY(-2px); } }`;
+  .egg-layer { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 10000; }`;
   document.head.appendChild(eggStyle);
   document.addEventListener('click', (e) => { const ic = e.target.closest('.season-sprig'); if (ic) { e.preventDefault(); EGG.play(ic, shown); } });
   document.addEventListener('keydown', (e) => {

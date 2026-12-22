@@ -179,10 +179,14 @@ a chip in the title bar (it opens the setting) and lights under it for some.
 Two extras, each with its own switch: a picture on each card's top edge (at Christmas, a garland of coloured
 lights with a wreath in the middle) and a scene at the bottom of the page.
 Click the seasonal icon on a banner for a little animation, and click it 5 times
-quickly for a bigger one: New Year fireworks, Valentine's hearts floating up,
-Spring petals blowing away, an Easter egg hatching, a Bluebells bee flying a
-figure of eight, a Midsummer butterfly, a crab on a Summer holidays beach (and a big wave), shooting stars, Harvest apples and leaves falling, a
-Halloween ghost and bat, Bonfire Night rockets and Catherine wheels, and Santa's sleigh throwing presents out of the back. With reduced motion on the device, the icon just nods. Each one's month
+quickly for a bigger one: New Year fireworks (and midnight over a city, with the year in lights), Valentine's hearts
+(and an arrow), Spring petals on the wind (and a meadow in flower), an Easter egg hatching
+(and a rabbit leaving a row of them), a Bluebells bee (and a bluebell wood), a Midsummer
+butterfly (and a sunrise full of them), a crab on a Summer holidays beach (and a great wave),
+shooting stars (and a constellation), Harvest apples and leaves (and a whirlwind under the
+harvest moon), a Halloween ghost and bats (and a haunted house), Bonfire Night rockets and
+Catherine wheels (and the bonfire), and Santa's sleigh dropping presents (and a Christmas
+tree). Some dim the page while they play; the page can still be used meanwhile. With reduced motion on the device, the icon just nods. Each one's month
 can be changed, or turned Off; **Preview** shows one now in
 this browser. Saved with the add-on, so every browser shows the same. Static
 pictures, nothing moves. A banner showing an alarm keeps its red; with Basic

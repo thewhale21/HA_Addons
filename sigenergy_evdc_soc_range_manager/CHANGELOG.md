@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.73.0 — Seasonal surprises, redrawn
+
+- **Improvement:** the seasonal surprises have been redrawn from scratch: all twelve, and
+  their big versions, which are now little shows of their own. (What they are is
+  still for you to find.) They adjust themselves to phones and slower devices, and
+  with **Reduce motion** on, the page still keeps still.
+
 ## 0.72.0 — Easier to start with, and calmer when a sensor drops out
 
 - **Fix:** the charger's sensor going unavailable for a moment (e.g. the Sigenergy
