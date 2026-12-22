@@ -13,6 +13,17 @@ updates its state so Home Assistant automations can respond.
 - OCPP connection credentials (server hostname, chargepoint ID, password)
   from your supplier
 
+## Getting started
+
+The Overview starts with a **Getting started** card: your supplier's details
+(on the add-on's Configuration tab in Home Assistant, below), the connection,
+your supplier's integration if you'd like to see the slots it plans, and when
+to plug in. It goes once those are done, or with **Hide**. Until the details
+are entered the add-on doesn't try to connect.
+
+It's a pretend charger: "plugged in" and "charging" on its page are what your
+supplier is told, not your car's real cable.
+
 ## Configuration
 
 ### Required options
@@ -1216,6 +1227,21 @@ and 30 seconds, then every minute.
     `Unknown` when nothing matched
   - `GetCompositeSchedule` answers what the charger will allow from now, all
     profiles combined and never over what it can do (amps or watts)
+
+### When the server answers with an error
+
+- A **start or stop** it answers with an error is sent again, up to 3 times in
+  all, 60 seconds then 120 seconds later (`TransactionMessageAttempts` and
+  `TransactionMessageRetryInterval`, which your supplier can set), in order. An
+  error saying the message itself is wrong isn't repeated. A session whose start
+  is never accepted is ended.
+- A **meter reading** answered with an error isn't sent again: the next one has
+  the same register.
+- **BootNotification** refused, or answered with an error: tried again after the
+  interval the server gives (60 seconds if none) on the same connection. The page
+  says your supplier hasn't accepted the charger yet. The add-on keeps running.
+- **Reset**: answered, then done. A hard reset stops the session and connects
+  again, still plugged in.
 
 ### While offline
 

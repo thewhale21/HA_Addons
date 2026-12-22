@@ -44,7 +44,8 @@ def valid_seasons(value) -> dict:
         parts[k] = v
     return {"on": on, "months": out, **parts}
 
-DEFAULTS = {"log_level": "info", "continue_session": True, "seasons": valid_seasons({})}
+DEFAULTS = {"log_level": "info", "continue_session": True, "seasons": valid_seasons({}),
+            "setup_done": False}  # the Overview's Getting started card is finished with (or hidden)
 
 
 class AppSettings:
@@ -82,6 +83,10 @@ class AppSettings:
             if not isinstance(body["continue_session"], bool):
                 raise ValueError("continue_session must be true or false")
             out["continue_session"] = body["continue_session"]
+        if "setup_done" in body:
+            if not isinstance(body["setup_done"], bool):
+                raise ValueError("setup_done must be true or false")
+            out["setup_done"] = body["setup_done"]
         if "seasons" in body:
             out["seasons"] = valid_seasons(body["seasons"])
         return out
@@ -91,7 +96,7 @@ class AppSettings:
             raise ValueError("Send a JSON object")
         changes = self._valid(body)
         if not changes:
-            raise ValueError("Nothing to change: log_level, continue_session or seasons")
+            raise ValueError("Nothing to change: log_level, continue_session, seasons or setup_done")
         self.data.update(changes)
         if self._persistence is not None:
             self._persistence.save_app_settings(self.data)

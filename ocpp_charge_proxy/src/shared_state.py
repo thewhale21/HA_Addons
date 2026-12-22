@@ -21,6 +21,8 @@ class SharedState:
     current_amps_provider_limit: Optional[float] = None  # chargingALimitConn1
     transaction_id: Optional[int] = None
     connected_to_server: bool = False
+    # Connected, but the server hasn't accepted the charger: its answer ("Rejected", "Pending", "error ...")
+    registration: Optional[str] = None
     meter_interval: int = 60
     power_source: str = "simulated"
     power_entity_value: Optional[float] = None

@@ -80,3 +80,14 @@ def test_seasonal_extras_each_switch_off_and_older_settings_keep_them_on(tmp_pat
         def load_app_settings(self):
             return {"seasons": {"on": True, "months": {"christmas": 12}}}
     assert AppSettings(Old()).data["seasons"]["now"] is True
+
+
+def test_setup_done_is_kept(tmp_path):
+    """2.144.0: the Overview's Getting started card, finished with or hidden."""
+    import pytest
+    s = AppSettings(Persistence(data_dir=str(tmp_path)))
+    assert s.data["setup_done"] is False
+    s.update({"setup_done": True})
+    assert AppSettings(Persistence(data_dir=str(tmp_path))).data["setup_done"] is True
+    with pytest.raises(ValueError):
+        s.update({"setup_done": 1})

@@ -317,6 +317,11 @@
   .week .xrate { position: absolute; top: 1px; height: 5px; border-radius: 1px; pointer-events: auto; z-index: 3; }
   #w-rates-legend .grad { display: inline-block; width: 60px; height: 6px; border-radius: 3px; vertical-align: middle; margin: 0 6px; background: linear-gradient(90deg, hsl(120,65%,42%), hsl(60,75%,45%), hsl(0,70%,50%)); }
   /* Overview: what happens next (steps, and a strip of the next 16 hours) */
+  /* Getting started: shown until it's set up (drawSetup) */
+  .setup ol { list-style: none; margin: 10px 0 0; padding: 0; } .setup li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--divider); }
+  .setup .n { flex: 0 0 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 500; border: 1.5px solid var(--divider); color: var(--text2); box-sizing: border-box; }
+  .setup li.now .n { border-color: var(--primary); background: var(--primary); color: #fff; } .setup li.done .n { border-color: var(--ok); background: var(--ok); color: #fff; }
+  .setup li b { font-weight: 500; } .setup li.done b { color: var(--text2); } .setup li .note { margin: 2px 0 0; } .setup li .fix { margin: 8px 0 0; }
   .upnext h2 { display: flex; align-items: center; }
   /* Each thing at its time on the strip (its line meets the strip there): above it, or below it
      where it would overlap the one before; wider than the card (a phone): it scrolls sideways */
@@ -696,6 +701,7 @@
   .row-item[data-dot] > summary .ri { overflow: visible; }
   .row-item[data-dot] > summary::after { content: ''; position: absolute; left: 30px; top: 50%; margin-top: -13px; width: 9px; height: 9px; border-radius: 50%;
     border: 2px solid var(--card); background: var(--ok); }
+  .row-item[data-dot="none"] > summary::after { background: var(--text2); }
   .row-item[data-dot="warn"] > summary::after { background: var(--warn); }
   .row-item[data-dot="err"] > summary::after { background: var(--err); }
   .btn.fix { margin: 4px 0 0 6px; padding: 2px 10px; font-size: 12px; font-weight: 500; color: var(--link); text-decoration: none;
@@ -783,6 +789,7 @@
   </div>
   <!-- ============ Overview ============ -->
   <section id="tab-overview" class="stack">
+    <div class="card setup" id="o-setup" hidden></div>
     <div class="bnr solo ov" id="o-bnr" data-season-hero>
       <div class="hero-top"><span class="hero-title"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21Z"/></svg>Charger</span><span class="spacer"></span><span id="o-chips"></span></div>
       <div class="hero-main">
@@ -795,7 +802,7 @@
             <div class="conn">
               <span><span class="dot" id="o-conn-dot"></span><span id="o-conn">—</span></span>
               <span><span class="sm">Transaction</span> <span id="o-tx">—</span></span>
-              <button class="btn small" id="o-plug" title="The add-on's virtual Plugged In: what your supplier sees, not your car's real cable">Plug in</button>
+              <span class="sm" title="What your supplier sees, not your car's real cable">Virtual car</span> <button class="btn small" id="o-plug" title="The add-on's virtual Plugged In: what your supplier sees, not your car's real cable">Plug in</button>
             </div>
           </div>
         </div>
@@ -1673,7 +1680,10 @@ async function pollStatus() {
 }
 function currentIssues() {
   const out = [];  // [level, text]
-  if (state && !state.connected_to_server) out.push(['err', `Not connected to ${sup('your supplier')}'s OCPP server`]);
+  const missing = (statusInfo.health && statusInfo.health.missing) || [];
+  if (missing.length) out.push(['err', `Not set up yet: enter your supplier's ${andList(missing)} on this add-on's Configuration tab in Home Assistant, then restart it`]);
+  else if (state && state.registration) out.push(['err', `Connected, but ${sup('your supplier')}'s server hasn't accepted the charger yet (${state.registration}): it keeps trying`]);
+  else if (state && !state.connected_to_server) out.push(['err', `Not connected to ${sup('your supplier')}'s OCPP server`]);
   if (state && state.held_messages) out.push(['warn', `${state.held_messages} message${state.held_messages === 1 ? '' : 's'} waiting to be sent to ${sup('your supplier')}`]);
   const ha = statusInfo.health && statusInfo.health.home_assistant;
   if (ha && ha.available && !ha.connected) out.push(['warn', 'Home Assistant link down: your sensors and entities aren\'t updating' + (ha.error ? ` (${ha.error})` : '')]);
@@ -1683,7 +1693,43 @@ function currentIssues() {
   if (rp && rp.status === 'gave_up') out.push(['warn', `Auto re-plug gave up: no session from ${sup('your supplier')}`]);
   return out;
 }
+// The Overview's Getting started card, for a new install: gone for good once the steps are done (or hidden)
+const andList = (a) => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a.join('');
+function drawSetup() {
+  const h = statusInfo.health, box = $('o-setup');
+  if (!h || !state || h.setup_done !== false) { box.hidden = true; return; }
+  const missing = h.missing || [], found = !!(h.smart_charging && h.smart_charging.found);
+  const plan = !!(state.schedule_enabled || state.schedule_next || state.plugged_in);
+  const steps = [
+    {done: !missing.length, t: 'Enter your supplier\'s details',
+      note: missing.length ? `In Home Assistant, open this add-on's <b>Configuration</b> tab, enter the ${esc(andList(missing))} your supplier gave you for an OCPP charger, save, and restart the add-on.` : 'Entered.'},
+    {done: !!state.connected_to_server, t: 'Connect to your supplier',
+      note: state.connected_to_server ? 'Connected.' : missing.length ? 'It connects by itself once they\'re entered.'
+        : state.registration ? `Its server answers, but hasn't accepted the charger yet (${esc(state.registration)}). Check the chargepoint ID with your supplier; it keeps trying.`
+        : 'Not connected yet. If it stays like this, check the details for typing mistakes: the reason is under Diagnostics.', fix: {label: 'Diagnostics', go: 'health:conn'}},
+    {done: found, opt: true, t: 'See the charge slots it plans',
+      note: found ? `Found ${esc(h.smart_charging.provider)}.` : `Optional: install your supplier's own integration in Home Assistant (${esc(knownSuppliers())}) and its slots show here.`},
+    {done: plan, t: 'Say when it plugs in',
+      note: plan ? 'Set.' : 'Your supplier only charges while the virtual car is plugged in. Add a slot on the Automations tab and turn the schedule on, or press <b>Plug in</b> below.', fix: {label: 'Add a slot', go: 'automation:'}},
+  ];
+  if (steps.every((s) => s.done || s.opt)) {
+    box.hidden = true; h.setup_done = true;
+    post('settings', {setup_done: true}); return;
+  }
+  const now = steps.findIndex((s) => !s.done && !s.opt);
+  const html = '<h2>Getting started<span class="spacer"></span><button class="btn small" id="o-setup-hide">Hide</button></h2>'
+    + '<div class="note" style="margin:0">This add-on is a <b>pretend charger</b>: your supplier sees it as a real one and sends it charging times, for Home Assistant to act on. "Plugged in" and "charging" here are what your supplier is told, not your real cable.</div><ol>'
+    + steps.map((s, k) => `<li class="${s.done ? 'done' : k === now ? 'now' : ''}"><span class="n">${s.done ? '✓' : k + 1}</span><div><b>${s.t}</b><div class="note">${s.note}</div>${!s.done && k === now && s.fix ? fixButton(s.fix) : ''}</div></li>`).join('') + '</ol>';
+  if (box._html !== html) { box._html = html; box.innerHTML = html; }
+  box.hidden = false;
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id !== 'o-setup-hide') return;
+  $('o-setup').hidden = true; if (statusInfo.health) statusInfo.health.setup_done = true;
+  post('settings', {setup_done: true});
+});
 function updateStatus() {
+  drawSetup();
   const issues = currentIssues();
   const level = issues.some((i) => i[0] === 'err') ? 'err' : issues.length ? 'warn' : 'ok';
   $('status-btn').className = 'status-btn ' + (level === 'ok' ? '' : level);
@@ -1977,7 +2023,10 @@ function renderState(s) {
   // running now ("Waiting for supplier": it should be charging) or planned for later ("Scheduled")
   const st = s.state === 'Preparing' && s.slot_now ? 'Waiting for supplier'
     : s.state === 'Preparing' && s.scheduled ? 'Scheduled' : (s.state || 'Unknown');
-  $('o-state').textContent = st === 'Waiting for supplier' && supName() ? `Waiting for ${supName()}` : st;
+  // ("Available" is how a charger says there's no car plugged in: only once a supplier can see it)
+  const unset = !!(statusInfo.health && (statusInfo.health.missing || []).length);
+  $('o-state').textContent = unset ? 'Not set up yet' : st === 'Waiting for supplier' && supName() ? `Waiting for ${supName()}`
+    : st === 'Available' ? 'Not plugged in' : st === 'Preparing' ? 'Plugged in, not charging' : st;
   $('o-state').className = 'state ' + stateClass(st);
   drawStateSub();
   $('o-conn-dot').className = 'dot ' + (s.connected_to_server ? 'ok' : 'err');
@@ -2011,7 +2060,7 @@ function renderState(s) {
   if (activeTab === 'overview') drawNext();
 
   $('o-power').textContent = num(s.power_kw, 1) + ' kW';
-  $('o-power-sub').textContent = [s.power_source === 'entity' ? 'From your power sensor' : 'Simulated',
+  $('o-power-sub').textContent = [s.power_source === 'entity' ? 'From your power sensor' : 'Simulated (no power sensor)',
     s.power_offered_kw ? `offered ${num(s.power_offered_kw, 1)} kW` : null].filter(Boolean).join(' · ');
   const eff = s.current_amps_effective ?? s.current_amps_setting, max = s.current_amps_setting;
   $('o-amps').textContent = num(s.current_a, 1) + ' A';
@@ -3884,14 +3933,15 @@ function drawHeroNext(d) {
   $('a-hero').classList.toggle('off', !on);
   const until = (iso) => { const m = Math.max(0, Math.round((new Date(iso) - Date.now()) / 60000)); return m < 1 ? 'now' : 'in ' + hmDur(m * 60); };
   const last = lr ? `Last: ${lr.action === 'plug' ? 'plugged in' : 'unplugged'} ${ago(lr.timestamp)}${lr.startup ? ' (when the add-on started)' : ''}` : '';
-  const what = !on && !n ? ['none', 'Schedule', 'Paused', 'Turn it on to run your slots below. Car slots (auto plug-in, Charge now) still run']
+  const what = !on && !n && !(d.schedule.entries || []).length ? ['none', 'Schedule', 'No schedule yet', 'Add the times to plug in below, then turn it on']
+    : !on && !n ? ['none', 'Schedule', 'Off', 'Turn it on to run your slots below. Car slots (auto plug-in, Charge now) still run']
     : !n ? ['none', 'Next', 'Nothing scheduled', 'Add a slot below'] : null;
   $('a-next').innerHTML = what
     ? `<div class="ring">${HERO_ICON[what[0]]}</div><div style="min-width:0"><div class="k">${what[1]}</div><div class="big">${what[2]}</div><div class="sm">${what[3]}${last ? ' · ' + last : ''}</div></div>`
     : `<div class="ring">${HERO_ICON[n.action === 'plug' ? 'plug' : 'unplug']}</div><div style="min-width:0">`
-      + `<div class="k">${on ? 'Next' : 'Schedule paused · next car slot'}<b>${until(n.time)}</b></div>`
+      + `<div class="k">${on ? 'Next' : 'Schedule off · next car slot'}<b>${until(n.time)}</b></div>`
       + `<div class="big">${n.action === 'plug' ? 'Plug in' : 'Unplug'} ${esc(whenText(n.time))}</div>`
-      + `<div class="sm">${n.delayed ? 'After a random start delay, so it isn\'t the same time every day' : !on ? 'Your slots are paused; car slots still run' + (last ? ' · ' + last : '') : last || 'Nothing run yet'}</div></div>`;
+      + `<div class="sm">${n.delayed ? 'After a random start delay, so it isn\'t the same time every day' : !on ? 'Your slots are off; car slots still run' + (last ? ' · ' + last : '') : last || 'Nothing run yet'}</div></div>`;
 }
 function whenText(iso) {
   if (!iso) return '';
@@ -5965,7 +6015,7 @@ function drawRowSums() {
     const el = d.querySelector('.rs');
     if (el && el.innerHTML !== html) el.innerHTML = html;
     if (d.dataset.dot !== undefined) {
-      const lvl = /(chip|pill) err\b|class="err\b/.test(html) ? 'err' : /(chip|pill) warn\b/.test(html) ? 'warn' : 'ok';
+      const lvl = /None yet/.test(html) ? 'none' : /(chip|pill) err\b|class="err\b/.test(html) ? 'err' : /(chip|pill) warn\b/.test(html) ? 'warn' : 'ok';
       if (d.dataset.dot !== lvl) d.dataset.dot = lvl;
     }
   }
@@ -6000,25 +6050,26 @@ function setupRows() {
     }]);
   }
   rowList('tab-automation', 'Automations', [
-    {t: 'Automatic schedule', group: 'Planning', id: 'auto-schedule', icon: 'sched', sum: () => (chk('as-on') ? onOff(true) : onOff(false))
-      + [({before: 'Before the high exports', value: 'Where it earns the most'})[sim.edit && sim.edit.auto_sched_mode] || '',
+    {t: 'Automatic schedule', group: 'Planning', id: 'auto-schedule', icon: 'sched', sum: () => onOff(chk('as-on')) + [chk('as-on') ? '' : 'plugs in for the cheapest times', ({before: 'Before the high exports', value: 'Where it earns the most'})[sim.edit && sim.edit.auto_sched_mode] || '',
         esc(($('as-sum').textContent || '').replace(/^Plan( if it were on)?: /, chk('as-on') ? '' : 'If on: ').replace(/^Plan$/, ''))]
         .filter(Boolean).join(' · ')},
     {t: 'Populate schedule from load', id: 'populate-schedule', icon: 'list', sum: () => {
       const s = sim.edit || {};
+      if (!s.populate_auto && !s.populate_power_entity) return onOff(false) + 'works out your slots from when the house has used power';
       return (s.populate_auto ? 'Daily · ' : '') + (s.populate_power_entity ? esc(s.populate_power_entity) : 'No house load sensor') + ` · ${esc(String(s.populate_weeks ?? 4))} wk · ${esc(String(s.populate_slots ?? 12))} slots/day`;
     }},
-    {t: 'Saving sessions', group: 'Your supplier\'s events', id: 'saving', icon: 'bolt', sum: () => !chk('save-on') ? onOff(false)
+    {t: 'Saving sessions', group: 'Your supplier\'s events', id: 'saving', icon: 'bolt', sum: () => !chk('save-on') ? onOff(false) + 'keeps the schedule clear of paid saving sessions'
       : onOff(true) + (($('save-list').textContent || '').trim() ? esc($('save-list').querySelector('div') ? 'Next: ' + $('save-list').querySelector('div').textContent.trim() : $('save-list').textContent.trim()) : '')},
-    {t: 'Free electricity sessions', id: 'free', icon: 'bolt', sum: () => !chk('free-on') ? onOff(false)
+    {t: 'Free electricity sessions', id: 'free', icon: 'bolt', sum: () => !chk('free-on') ? onOff(false) + 'stays unplugged during them, so your supplier\'s slots aren\'t used up'
       : onOff(true) + (($('free-list').textContent || '').trim() ? esc($('free-list').querySelector('div') ? 'Next: ' + $('free-list').querySelector('div').textContent.trim() : $('free-list').textContent.trim()) : '')},
-    {t: 'Axle Energy', id: 'axle', icon: 'bolt', sum: () => !chk('axle-on') ? onOff(false)
+    {t: 'Axle Energy', id: 'axle', icon: 'bolt', sum: () => !chk('axle-on') ? onOff(false) + 'works around Axle\'s export and import events'
       : onOff(true) + (($('axle-list').textContent || '').trim() ? esc($('axle-list').querySelector('div') ? 'Next: ' + $('axle-list').querySelector('div').textContent.trim() : $('axle-list').textContent.trim()) : '')},
     {t: 'Auto plug-in', group: 'Plugging in', id: 'auto-plug', icon: 'plug', sum: () => { const s = kvLine('sim-monitor', 'Status'), soc = kvLine('sim-monitor', 'Monitored SoC');
+      if (!chk('sim-auto')) return onOff(false) + 'plugs in when the car\'s charge gets low';
       return (s || onOff(chk('sim-auto'))) + (chk('sim-auto') && soc ? ` · now ${soc.replace(/<[^>]+>/g, '')}` : '')
         + (chk('sim-auto-ready') && sim.edit && sim.edit.trim_from === 'end' ? ' · over the limit: from the end' : ''); }},
-    {t: 'Car plugged in', id: 'car-plugged', icon: 'car', sum: () => kvLine('sim-plug', 'Status')},
-    {t: 'Auto re-plug', id: 'replug', icon: 'replug', sum: () => !chk('a-rp-on') ? onOff(false)
+    {t: 'Car plugged in', id: 'car-plugged', icon: 'car', sum: () => (sim.edit && !sim.edit.plug_entity) ? '<span class="chip">No sensor picked</span>plugs in when your real car does' : kvLine('sim-plug', 'Status')},
+    {t: 'Auto re-plug', id: 'replug', icon: 'replug', sum: () => !chk('a-rp-on') ? onOff(false) + 'unplugs and plugs in again if no session starts'
       : (($('a-rp-status').firstChild ? oneLine($('a-rp-status').innerHTML) : '') + ` · after ${esc(val('a-rp-after'))} min, ${esc(val('a-rp-tries'))} tries`)},
   ]);
   // Settings
@@ -6031,9 +6082,10 @@ function setupRows() {
         lg.l === 'warning' && 'warnings and errors', lg.l === 'error' && 'errors'].filter(Boolean);
       return what.length ? `${what.join(', ')} · to ${esc(val('n-service') || 'nowhere yet')}` : onOff(false);
     }},
-    {t: 'Ready time', id: 'ready', icon: 'clock', sum: () => kvLine('sup-ready', 'Using') + (/^—?$/.test(kvLine('sup-ready', 'Accepts')) ? '' : ' · accepts ' + kvLine('sup-ready', 'Accepts'))},
+    {t: 'Ready time', id: 'ready', icon: 'clock', sum: () => /^—?$/.test(kvLine('sup-ready', 'Using')) ? 'Needs your supplier\'s integration in Home Assistant' : kvLine('sup-ready', 'Using') + (/^—?$/.test(kvLine('sup-ready', 'Accepts')) ? '' : ' · accepts ' + kvLine('sup-ready', 'Accepts'))},
     {t: 'Daily limit', id: 'limit', icon: 'limit', sum: () => {
       const lim = $('sup-limit-note').textContent.trim(), rs = $('sup-reset-note').textContent.replace(/\s*More$/, '').trim();
+      if (/no limit/.test(lim)) return esc(`No limit${/^Automatic/.test(lim) ? ' (automatic)' : ''}`);
       return esc(`${lim.replace(/^(Automatic|Set): /, '')} a day${/^Automatic/.test(lim) ? ' (automatic)' : ''}` + (rs ? ' · resets ' + rs.replace(/^(Automatic|Set): /, '') : ''));
     }},
     {t: 'Move the ready time after a stop', id: 'ready-nudge', icon: 'clock', sum: () => chk('rn-on') ? 'On: 30 min later after a mid-plan stop, until your supplier replans' : onOff(false)},
@@ -6055,8 +6107,8 @@ function setupRows() {
   // Diagnostics › Health
   rowList('tab-health', 'Status', [
     {t: 'Add-on', id: 'addon', icon: 'info', sum: () => `Version ${kvLine('h-addon', 'Version')} · running for ${kvLine('h-addon', 'Running for')}`},
-    {t: 'OCPP connection', id: 'conn', icon: 'link', sum: () => `${kvLine('h-conn', 'Status')}${kvLine('h-conn', 'Server')} · ${kvLine('h-conn', 'Connected for')}`},
-    {t: 'Heartbeat', id: 'heartbeat', icon: 'heart', sum: () => `${kvLine('h-hb', 'Last')} · every ${kvLine('h-hb', 'Interval')} · ${kvLine('h-hb', 'Server clock')}`},
+    {t: 'OCPP connection', id: 'conn', icon: 'link', sum: () => [kvLine('h-conn', 'Status') + kvLine('h-conn', 'Server'), kvLine('h-conn', 'Connected for').replace(/^—$/, '')].filter(Boolean).join(' · ')},
+    {t: 'Heartbeat', id: 'heartbeat', icon: 'heart', sum: () => !kvLine('h-hb', 'Last') ? '<span class="chip">None yet</span>starts once it\'s connected' : `${kvLine('h-hb', 'Last')} · every ${kvLine('h-hb', 'Interval')} · ${kvLine('h-hb', 'Server clock')}`},
     {t: 'Home Assistant', id: 'ha', icon: 'home', sum: () => `${kvLine('h-ha', 'Sensor link')}${kvLine('h-ha', 'Smart charging').replace(/\s*·?\s*<code[\s\S]*$/, '')}`},
     {t: 'Held messages', id: 'held', icon: 'queue', sum: () => $('h-held').querySelector('.empty') ? 'None' : esc($('h-held').querySelectorAll('.row').length + ' waiting to be sent')},
     {t: 'Home Assistant entities', id: 'entities', icon: 'list', sum: () => `${$('sim-entities').querySelectorAll('code').length} entities ${kvLine('sim-entities', 'Sensors').replace(/^[\s\S]*(<span class="chip)/, '$1')}`},

@@ -17,7 +17,7 @@ from aiohttp import web
 
 from src.api import create_api_app
 from src.auth_key import AuthKey, refused_status
-from src.client import ChargePoint
+from src.client import ChargePoint, ChargePointOffline
 from src.debug_tools import DebugTools, install_log_buffer
 from src.app_settings import AppSettings
 from src.config import load_config, starting_current_amps
@@ -127,6 +127,8 @@ async def run() -> None:
     persistence = Persistence(data_dir=data_dir)
     # Log level and continue session: set on the web page, no longer add-on options
     app_settings = AppSettings(persistence)
+    if not app_settings.data["setup_done"] and persistence.load_energy_register_wh() > 0:
+        app_settings.data["setup_done"] = True  # it's charged before: not new, so no Getting started card
 
     log_level = getattr(logging, app_settings.log_level.upper(), logging.INFO)
     log_format = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
@@ -144,7 +146,11 @@ async def run() -> None:
     log_notifier = log_notify.LogNotifier()
     logging.getLogger().addHandler(log_notify.LogNotifyHandler(log_notifier, time.monotonic))
 
-    logger.info("Starting OCPP Charge Proxy, connecting to %s", config.redacted_url)
+    if config.missing:
+        logger.warning("Not set up yet: enter your supplier's %s on the add-on's Configuration tab in Home "
+                       "Assistant, then restart it", ", ".join(config.missing))
+    else:
+        logger.info("Starting OCPP Charge Proxy, connecting to %s", config.redacted_url)
     # What it did and why (src/activity.py): the Overview's and Sessions tab's list; warnings too
     activity = ActivityLog(data_dir)
     logging.getLogger().addHandler(LogEvents(activity))
@@ -472,6 +478,8 @@ async def run() -> None:
         info["connected_to_server"] = shared_state.connected_to_server
         info["server"] = config.server_hostname
         info["chargepoint_id"] = config.chargepoint_id
+        info["missing"] = config.missing  # (your supplier's details not entered yet)
+        info["setup_done"] = app_settings.data["setup_done"]
         info["home_assistant"] = {"available": ha_link.available, "connected": ha_link.connected, "error": ha_link.error}
         info["smart_charging"] = ha_link.smart_charging_health()
         return info
@@ -934,6 +942,8 @@ async def run() -> None:
 
     attempt = 0
     try:
+      if config.missing:
+          await stop_task  # nothing to connect to: the page says what to enter
       while not stop_event.is_set():
         try:
             async with websockets.connect(
@@ -941,7 +951,6 @@ async def run() -> None:
                 subprotocols=["ocpp1.6"],
                 **_NO_USER_AGENT,
             ) as ws:
-                attempt = 0
                 auth.connected()
                 logger.info("Connected to OCPP server")
                 health.connected()
@@ -951,6 +960,8 @@ async def run() -> None:
                         cp, config, persistence, stop_task,
                     )
                 finally:
+                    if cp.is_online:  # (accepted, not just connected: a server closing each one is left longer)
+                        attempt = 0
                     cp.detach()
                 if stop_event.is_set():
                     notified_server = True
@@ -959,11 +970,12 @@ async def run() -> None:
                 # Treat as a lost connection and reconnect.
                 raise websockets.exceptions.ConnectionClosedOK(None, None)
 
-        except (
-            websockets.exceptions.ConnectionClosed,
-            websockets.exceptions.WebSocketException,
-            OSError,
-        ) as e:
+        except _BootCancelled:
+            break
+        except Exception as e:
+            if not isinstance(e, (websockets.exceptions.WebSocketException, OSError, ChargePointOffline)):
+                # Never the end of the add-on (and of a session): connect again, as for a lost connection
+                logger.warning("The connection to your supplier's server failed unexpectedly", exc_info=True)
             shared_state.connected_to_server = False
             if refused_status(e):
                 auth.refused()  # (the password your supplier set: back to yours next time)
@@ -979,12 +991,6 @@ async def run() -> None:
                 await asyncio.wait_for(asyncio.shield(stop_task), backoff)
             except asyncio.TimeoutError:
                 pass
-        except _BootCancelled:
-            break
-        except SystemExit as e:
-            # e.g. BootNotification rejected by the server
-            logger.info("Shutting down: %s", e)
-            break
       if stop_event.is_set() and not notified_server:
           # Stopped while offline: hold the StopTransaction for next time
           await _graceful_shutdown(cp)
@@ -1020,9 +1026,14 @@ async def _run_connection(cp, config, persistence, stop_task) -> None:
         serial_number=serial,
         firmware_version=config.firmware_version,
     ))
+    # (the message loop too: a connection closed while waiting to try a refused boot again)
     await asyncio.wait(
-        {boot_task, stop_task}, return_when=asyncio.FIRST_COMPLETED,
+        {boot_task, stop_task, start_task}, return_when=asyncio.FIRST_COMPLETED,
     )
+    if not boot_task.done() and not stop_task.done():
+        await _cancel_all([boot_task])
+        start_task.result()  # raises why it ended
+        raise websockets.exceptions.ConnectionClosedOK(None, None)
     if not boot_task.done():
         # Shutdown requested while still booting
         await _cancel_all([boot_task, start_task])

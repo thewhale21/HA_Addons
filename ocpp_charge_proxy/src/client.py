@@ -75,6 +75,23 @@ _KNOWN_ASKED_KEYS = {"V2GCapabilities"}
 _LIST_KEYS = {"MeterValuesSampledData", "MeterValuesAlignedData", "StopTxnSampledData", "StopTxnAlignedData"}
 
 
+# A BootNotification refused, or answered with an error: again after the interval the server gives (at
+# least the minimum), else this long
+BOOT_RETRY_S = 60
+BOOT_RETRY_MIN_S = 10
+BOOT_RETRY_MAX_S = 3600
+HARD_RESET_S = 2  # after answering a hard Reset, this long before the connection's closed to start again
+
+# A CALLERROR that says the message itself is the trouble: sending the same one again can't help
+_PERMANENT_ERRORS = {"NotImplemented", "NotSupported", "ProtocolError", "FormationViolation", "FormatViolation",
+                     "PropertyConstraintViolation", "OccurrenceConstraintViolation", "OccurenceConstraintViolation",
+                     "TypeConstraintViolation", "SecurityError"}
+
+
+class ServerError(Exception):
+    """The server answered a message with an error (CALLERROR); str() is its code."""
+
+
 class ChargePointOffline(Exception):
     """Raised by ChargePoint.call when there is no live server connection."""
 
@@ -285,6 +302,7 @@ class ChargePoint(BaseChargePoint):
         self.message_log = MessageLog(data_dir=data_dir)
         self.sessions = SessionLog(data_dir)
         self._inflight_calls: set[asyncio.Future] = set()
+        self._last_call_error: Optional[str] = None  # the code of the last CALLERROR received
         self._drain_lock = asyncio.Lock()
         loaded = persistence.load_offline_queue()
         self._offline_queue: list[dict] = [
@@ -409,6 +427,7 @@ class ChargePoint(BaseChargePoint):
         self._registered = False
         self._connection = None
         self._shared_state.connected_to_server = False
+        self._shared_state.registration = None
         for task in list(self._inflight_calls):
             task.cancel()
         if self._transaction_id is not None:
@@ -452,6 +471,7 @@ class ChargePoint(BaseChargePoint):
         if msg[0] == 2 and len(msg) > 2 and str(msg[2]) not in type(self).handled_actions():
             self.news.note("message", str(msg[2]), "answered NotImplemented")
         elif msg[0] == 4 and len(msg) > 2:
+            self._last_call_error = str(msg[2])  # (the library only gives None for it: _drain_queue)
             self.news.note("error", str(msg[2]), str(msg[3]) if len(msg) > 3 else "")
 
     async def _send(self, message):
@@ -593,6 +613,34 @@ class ChargePoint(BaseChargePoint):
                 "Dropped %d held message(s) for a transaction the server never accepted",
                 before - len(self._offline_queue),
             )
+        if self._transaction_id == local_tx_id:
+            self._abandon_transaction(local_tx_id)
+
+    def _abandon_transaction(self, local_tx_id: int) -> None:
+        """The session under way was started while its StartTransaction waited, and the server's
+        never going to take it: end it here, with nothing to tell the server (it never knew of
+        it). Still plugged in, so the supplier can start another."""
+        self._checkpoint_energy()
+        self._charger_sim.stop_charging()
+        self._profile_scheduler.transaction_ended()
+        self.sessions.stop(self._energy_register_wh, Reason.other, _now_iso(), local_tx_id)
+        logger.warning("Session ended: your supplier's server never accepted its start")
+        self._clear_transaction()
+        self.state = ChargePointStatus.preparing if self._plugged_in else ChargePointStatus.available
+        self._shared_state.state = self.state
+        asyncio.create_task(self.send_status())
+
+    def _clear_transaction(self) -> None:
+        self._transaction_id = None
+        self._transaction_id_tag = None
+        self._pending_id_tag = None
+        self._deauthorized = None
+        self._stop_txn_data = []
+        self._tx_profile = None
+        self._resumed = False
+        self._shared_state.transaction_id = None
+        self._save_active_transaction()
+        self._zero_power_state()
 
     def _config_int(self, key: str, default: int, least: int = 0) -> int:
         try:
@@ -621,6 +669,8 @@ class ChargePoint(BaseChargePoint):
                     entry = self._offline_queue[0]
                     try:
                         response = await self.call(self._request_from_entry(entry))
+                        if response is None:  # a CALLERROR: not taken, whatever the library's None looks like
+                            raise ServerError(self._last_call_error or "error")
                     except _CONNECTION_ERRORS as e:
                         for queued in self._offline_queue:
                             queued["_held"] = True
@@ -629,23 +679,28 @@ class ChargePoint(BaseChargePoint):
                             len(self._offline_queue), e or type(e).__name__,
                         )
                         return
-                    except Exception:
+                    except Exception as err:
                         # The server failed to process it: tried again (in order: nothing
                         # after it goes first), TransactionMessageAttempts times in all,
                         # waiting TransactionMessageRetryInterval x the tries so far
                         tries = entry["_tries"] = entry.get("_tries", 0) + 1
                         attempts = self._config_int("TransactionMessageAttempts", 3, 1)
+                        known = isinstance(err, ServerError)
+                        # (a reading isn't worth holding a stop up for, and some errors can't change)
+                        if known and (str(err) in _PERMANENT_ERRORS or entry["action"] == "MeterValuesPayload"):
+                            attempts = tries
                         if tries < attempts:
                             wait = self._config_int("TransactionMessageRetryInterval", 60, 0) * tries
-                            logger.warning("Server failed to process %s (try %d of %d): sending it again in %d s",
-                                           entry["action"].removesuffix("Payload"), tries, attempts, wait,
-                                           exc_info=True)
+                            logger.warning("Server failed to process %s%s (try %d of %d): sending it again in %d s",
+                                           entry["action"].removesuffix("Payload"), f" ({err})" if known else "",
+                                           tries, attempts, wait, exc_info=not known)
                             entry["_held"] = True
                             self._schedule_retry(wait)
                             return
                         logger.warning(
-                            "Server rejected %s (%d tr%s); dropping it",
-                            entry["action"], tries, "y" if tries == 1 else "ies", exc_info=True,
+                            "Server rejected %s%s (%d tr%s); dropping it",
+                            entry["action"].removesuffix("Payload"), f" ({err})" if known else "", tries,
+                            "y" if tries == 1 else "ies", exc_info=not known,
                         )
                         self._offline_queue.pop(0)
                         if "local_tx_id" in entry:
@@ -936,8 +991,9 @@ class ChargePoint(BaseChargePoint):
         while True:
             response: call_result.BootNotificationPayload = await self.call(request)
 
-            if response.status == RegistrationStatus.accepted:
+            if response is not None and response.status == RegistrationStatus.accepted:
                 self._registered = True
+                self._shared_state.registration = None
                 self._shared_state.connected_to_server = True
                 # Messages held while offline go first, oldest first
                 await self._drain_queue()
@@ -948,13 +1004,18 @@ class ChargePoint(BaseChargePoint):
                 # heartbeat interval the CP must use (and report).
                 self._set_heartbeat_interval(interval)
                 return interval
-            elif response.status == RegistrationStatus.pending:
-                wait = response.interval if response.interval and response.interval > 0 else 30
-                logger.info("BootNotification pending, retrying in %ds", wait)
-                await asyncio.sleep(wait)
-            else:
-                logger.error("BootNotification rejected")
-                raise SystemExit("BootNotification rejected by server")
+            # Pending or Rejected: again on this connection after the interval the server gives, as
+            # OCPP 1.6 has a charger do (4.2)
+            given = response.interval if response is not None else None
+            status = str(getattr(response.status, "value", response.status)) if response is not None \
+                else f"error {self._last_call_error}" if self._last_call_error else "error"
+            wait = min(max(given, BOOT_RETRY_MIN_S), BOOT_RETRY_MAX_S) if given and given > 0 else BOOT_RETRY_S
+            if self._shared_state.registration != status:
+                (logger.info if status == "Pending" else logger.warning)(
+                    "Your supplier's server hasn't accepted the charger yet (BootNotification: %s): "
+                    "trying again every %g s", status, wait)
+            self._shared_state.registration = status
+            await asyncio.sleep(wait)
 
     async def heartbeat_loop(self, interval: int | None = None) -> None:
         if interval is not None and interval > 0 and interval != self._heartbeat_interval:
@@ -1558,6 +1619,16 @@ class ChargePoint(BaseChargePoint):
             self._transaction_id_tag = id_tag
             self._stop_txn_data = []
             response = await self._send_tx(request, local_tx_id=local_tx_id)
+            if response is None and self._transaction_id is None \
+                    and not any(e.get("local_tx_id") == local_tx_id for e in self._offline_queue):
+                # Not held either: the server refused it for good (logged as it was dropped)
+                logger.warning("The server refused the session's start: not charging")
+                self._charger_sim.stop_charging()
+                self._profile_scheduler.transaction_ended()
+                self._clear_transaction()
+                self.state = ChargePointStatus.preparing
+                self._shared_state.state = self.state
+                return
             if response is None:
                 if self._transaction_id is None:
                     self._transaction_id = local_tx_id
@@ -2107,7 +2178,7 @@ class ChargePoint(BaseChargePoint):
                 # status sequence — just adopt the interval if accepted.
                 response = await self.call(self._boot_request)
                 if (
-                    response.status == RegistrationStatus.accepted
+                    response is not None and response.status == RegistrationStatus.accepted
                     and response.interval and response.interval > 0
                 ):
                     self._set_heartbeat_interval(response.interval)
@@ -2127,12 +2198,13 @@ class ChargePoint(BaseChargePoint):
                 )
             self.state = ChargePointStatus.unavailable
             self._shared_state.state = self.state
-            await self.send_status()
+            # (as a task, here and below: its reply can't be read until this message's been answered)
+            asyncio.create_task(self._send_status_quietly())
         else:
             if self.state == ChargePointStatus.unavailable:
                 self.state = ChargePointStatus.available
                 self._shared_state.state = self.state
-                await self.send_status()
+                asyncio.create_task(self._send_status_quietly())
 
         return call_result.ChangeAvailabilityPayload(
             status=AvailabilityStatus.accepted
@@ -2171,29 +2243,40 @@ class ChargePoint(BaseChargePoint):
         """Handle Reset: server requests a hard or soft reset."""
         logger.info("Reset requested: type=%s", type)
 
-        if self._transaction_id is not None:
-            await self._do_stop_transaction(
-                final_state=ChargePointStatus.available,
-                reason=Reason.hard_reset if type == ResetType.hard else Reason.soft_reset,
-            )
-
-        self._profile_scheduler.transaction_ended()  # (the standing profiles stay, as on a charger)
-
-        if type == ResetType.hard:
-            asyncio.create_task(self._perform_hard_reset())
-        else:
-            self.state = ChargePointStatus.available
-            self._shared_state.state = self.state
-            self.set_plugged_in(False, "supplier")
-            self._zero_power_state()
-            await self.send_status()
-
+        # Answered first: the messages it leads to need replies, which can't be read until then
+        asyncio.create_task(self._reset(type == ResetType.hard))
         return call_result.ResetPayload(status=ResetStatus.accepted)
 
-    async def _perform_hard_reset(self) -> None:
-        """Simulate a hard reset by triggering reconnection."""
-        await asyncio.sleep(2)
-        raise SystemExit("Hard reset requested by server")
+    async def _reset(self, hard: bool) -> None:
+        try:
+            if self._transaction_id is not None:
+                await self._do_stop_transaction(
+                    # (a real charger boots again with the car still plugged in)
+                    final_state=ChargePointStatus.preparing if hard and self._plugged_in else ChargePointStatus.available,
+                    reason=Reason.hard_reset if hard else Reason.soft_reset,
+                )
+            self._profile_scheduler.transaction_ended()  # (the standing profiles stay, as on a charger)
+            if not hard:
+                self.state = ChargePointStatus.available
+                self._shared_state.state = self.state
+                self.set_plugged_in(False, "supplier")
+                self._zero_power_state()
+                await self.send_status()
+                return
+            # As good as a restart to the server: the connection's closed, and __main__ connects and
+            # boots again
+            await asyncio.sleep(HARD_RESET_S)
+            if self._connection is not None:
+                logger.info("Hard reset: closing the connection to start again")
+                await self._connection.close()
+        except Exception:
+            logger.warning("Reset not finished", exc_info=True)
+
+    async def _send_status_quietly(self) -> None:
+        try:
+            await self.send_status()
+        except Exception:
+            logger.warning("Status not sent", exc_info=True)
 
     @on(Action.ClearCache)
     async def on_clear_cache(self, **kwargs):

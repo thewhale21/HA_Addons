@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.144.0 — Steadier when the server has trouble, easier to start with
+
+- **Fix:** a start or stop your supplier's server answered with an error was lost:
+  it's sent again (3 tries in all). A session whose start is never accepted is
+  ended rather than going on by itself.
+- **Fix:** the charger being refused when it connects, or answered with an error
+  (e.g. during an outage at your supplier), restarted the add-on, and could end a
+  session. It tries again on the same connection, and says so on the page.
+- **Fix:** a Reset or a change of availability asked for by the server held up
+  everything else for 30 seconds or more before it was answered. A hard reset
+  connects again, rather than restarting the add-on.
+- **Fix:** reconnecting to Home Assistant took a minute each time after a few lost
+  links: the wait starts from 2 seconds again once a link has been working. A
+  supplier's server that closes each connection is left longer between tries.
+- **Feature:** a **Getting started** card on the Overview for a new install: where
+  your supplier's details go, whether it's connected, and when it plugs in. Yours
+  doesn't show it. Without the details it no longer tries to connect.
+- **Improvement:** plainer words: "Not plugged in" and "Plugged in, not charging"
+  for Available and Preparing on the Overview, "Virtual car" by Plug in, "No
+  schedule yet" (or "Off") rather than "Paused", and each row on the Automations
+  tab says what it does while it's off.
+
 ## 2.143.1 — No warning just after the ready time's put back
 
 - **Fix:** after a mid-plan stop the ready time was moved from 20:30 to 21:00,

@@ -22,6 +22,12 @@ class Config:
         return f"{scheme}://{self.chargepoint_id}:{self.password}@{self.server_hostname}/{self.chargepoint_id}"
 
     @property
+    def missing(self) -> list[str]:
+        """The supplier's details still to be entered on the add-on's Configuration tab."""
+        return [name for name, value in (("server hostname", self.server_hostname), ("chargepoint ID", self.chargepoint_id),
+                                         ("password", self.password)) if not value or value == "null"]
+
+    @property
     def redacted_url(self) -> str:
         scheme = "wss" if self.use_tls else "ws"
         return f"{scheme}://{self.chargepoint_id}:***@{self.server_hostname}/{self.chargepoint_id}"
