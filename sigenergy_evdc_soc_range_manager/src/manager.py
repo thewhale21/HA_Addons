@@ -34,6 +34,7 @@ SOC_TREND_S = 1800  # the SoC's direction is worked out over this long (logging 
 SOC_TREND_MIN_S = 300  # ...and needs readings at least this far apart
 SOC_SAMPLES_KEEP_S = 7200
 RATE_SMOOTH_S = 60  # the car's rate for the time to full / empty is averaged over about this long
+NO_READING_HOLD_S = 300  # the charger's sensor unavailable: everything's kept as it was for this long
 MIN_RATE_KW = 0.05  # slower than this isn't going anywhere: no time to full or empty
 QUIET_RULES = ("press_gap",)  # decisions not logged when they change (they're about a press just made)
 
@@ -232,6 +233,9 @@ class Manager:
         self.inputs: Optional[Inputs] = None
         self.decision: Optional[Decision] = None
         self.readings: dict = {}
+        self.no_reading_since: Optional[float] = None  # the running state has had no reading since then
+        self.limits_before: Optional[list] = None  # the power limits before a pause, to put back [charge, discharge]
+        self._limit_now: list = [None, None]  # ...and what they read now
         self._rate: Optional[tuple] = None  # (direction, smoothed kW, time) while it charges or discharges
         self._load()
 
@@ -247,6 +251,8 @@ class Manager:
             self.soc_before_plug_in = bool(data.get("soc_before_plug_in"))
             self.log.extend(data.get("log") or [])
             self.presses_today, self.day = int(data.get("presses_today") or 0), data.get("day")
+            before = data.get("limits_before")
+            self.limits_before = before if isinstance(before, list) and len(before) == 2 else None
             self.paused_at = data.get("paused_at")  # (still paused over a restart: the limits are still 0)
         except FileNotFoundError:
             pass
@@ -261,7 +267,7 @@ class Manager:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"soc": self.soc, "soc_at": self.soc_at, "soc_before_plug_in": self.soc_before_plug_in,
                            "presses_today": self.presses_today, "day": self.day, "log": list(self.log),
-                           "paused_at": self.paused_at}, f)
+                           "paused_at": self.paused_at, "limits_before": self.limits_before}, f)
             os.replace(tmp, self._path)
         except Exception:
             logger.warning("Could not save the state", exc_info=True)
@@ -276,6 +282,16 @@ class Manager:
 
         running_st = get("running_state")
         running = _text(running_st)
+        self._limit_now = [_float(get("charge_limit")), _float(get("discharge_limit"))]
+        if running is None:
+            return self._no_reading(now)
+        if self.no_reading_since is not None:
+            gone = now - self.no_reading_since
+            self.no_reading_since = None
+            logger.info("The charger's sensor is back after %d s (%s)", round(gone), running)
+            if gone > NO_READING_HOLD_S:  # too long to say what happened meanwhile: as a first look
+                self.active = self.plugged = None
+                self.was_discharging = False
         plugged = _in(running, lists["plugged_states"])
         active = _in(running, lists["active_states"])
         discharging = _in(running, lists["discharging_states"])
@@ -426,6 +442,22 @@ class Manager:
         self._track_rate(now)
         return self.inputs
 
+    def _no_reading(self, now: float) -> Optional[Inputs]:
+        """The running state is unavailable or unknown (e.g. the integration reloading): nobody's
+        unplugged anything. What was last read stays (so Predbat still sees the battery) for
+        NO_READING_HOLD_S; after that the car's taken as not there, but nothing's noted as having
+        started, stopped or been unplugged, and a pause isn't ended."""
+        if self.no_reading_since is None:
+            self.no_reading_since = now
+            if self.inputs is not None:
+                logger.info("No reading from the charger's running state: keeping everything as it was for now")
+        if self.inputs is not None and now - self.no_reading_since > NO_READING_HOLD_S and self.inputs.running_state is not None:
+            self.inputs = replace(self.inputs, plugged_in=False, running_state=None, active=False, discharging=False,
+                                  charging=False, alarm=False, inactive_for=None, charging_for=None)
+            self.readings = {**self.readings, "energy_mode": False, "fast_mode": False}
+            self._rate = None
+        return self.inputs
+
     def _track_rate(self, now: float) -> None:
         """The car's charge or discharge rate, smoothed: following the house it moves every few
         seconds, and the time to full or empty would jump about with it."""
@@ -512,6 +544,13 @@ class Manager:
         now = time.time() if now is None else now
         self._new_day(now)
         inputs = self.observe(states, entities, settings, now)
+        if self.no_reading_since is not None:
+            gone = round(now - self.no_reading_since)
+            self.decision = Decision(None, "no_reading", "No reading from the charger",
+                                     "The charger's running state sensor is unavailable"
+                                     + (f" (for {gone // 60} min)" if gone >= 60 else "") + ", e.g. while the Sigenergy "
+                                     "integration restarts. The charger's left as it is until it's back.")
+            return self.decision
         if self.paused_at is not None:
             why, stop = None, False
             if not (entities.get("charge_limit") and entities.get("discharge_limit")):
@@ -562,6 +601,9 @@ class Manager:
                                         f"{'Start' if decision.action == 'start' else 'Stop'} was pressed {ago} s ago; "
                                         f"waiting for the charger (pressed again in {left} s if it hasn't "
                                         f"{'started' if decision.action == 'start' else 'stopped'}).")
+                elif last.get("observe_only") and not last.get("error"):
+                    decision = Decision(None, "press_gap", f"Would {decision.action} the charger",
+                                        f"{decision.reason} (Watch only is on, so the button isn't pressed.)")
                 else:
                     decision = Decision(None, "press_gap", "Waiting to retry",
                                         f"{RULES.get(decision.rule, decision.rule)}, but "
@@ -581,23 +623,32 @@ class Manager:
             rate = 0.0
         return rate if rate > 0 else 8.0
 
+    def _resume_values(self, settings: dict) -> list:
+        """What the two power limits go back to after a pause: what they were before it, else (not
+        known, or 0) the car's top rate."""
+        before = self.limits_before or [None, None]
+        return [v if isinstance(v, (int, float)) and v > 0 else self._top_rate(settings) for v in before]
+
     async def _put_limits_back(self, entities: dict, settings: dict, now: float) -> None:
         """After a pause ends without a resume (unplugged, stopped, or Stop pressed): the power
-        limits back to the car's top rate, so the next session isn't stuck at 0."""
-        limits = [e for e in (entities.get("charge_limit"), entities.get("discharge_limit")) if e]
+        limits back to what they were, so the next session isn't stuck at 0."""
+        limits = [(e, v) for e, v in zip((entities.get("charge_limit"), entities.get("discharge_limit")),
+                                         self._resume_values(settings)) if e]
         if not limits or self.set_value is None or bool(settings.get("observe_only")):
             self._restore = False
             return
-        rate = self._top_rate(settings)
+        rate = " and ".join(dict.fromkeys(f"{v:g}" for _, v in limits))
         try:
-            for entity in limits:
-                await self.set_value(entity, rate)
+            for entity, value in limits:
+                await self.set_value(entity, value)
             self._restore = False
             self._restore_warned = False
-            logger.info("Power limits back to %g kW", rate)
+            self.limits_before = None
+            self._save()
+            logger.info("Power limits back to %s kW", rate)
         except Exception as err:
             if not getattr(self, "_restore_warned", False):
-                logger.warning("Couldn't put the power limits back to %g kW (trying again until it works): %s",
+                logger.warning("Couldn't put the power limits back to %s kW (trying again until it works): %s",
                                rate, err)
             self._restore_warned = True
 
@@ -664,7 +715,7 @@ class Manager:
                  and not self._pause_blocked and bool(self.active) and bool(self.plugged) and self.paused_at is None)
         if pause or resume:
             entry["paused" if pause else "resumed"] = True
-            value = 0.0 if pause else self._top_rate(settings)
+            values = [0.0, 0.0] if pause else self._resume_values(settings)
             if watching:
                 logger.info("Would %s the charger (watching only): %s [%s]", "pause" if pause else "resume", reason,
                             context)
@@ -672,7 +723,9 @@ class Manager:
                 entry["error"] = "Not connected to Home Assistant"
             else:
                 try:
-                    for entity in limits:
+                    if pause:
+                        self.limits_before = list(self._limit_now)  # (kept first: one may be set and the other fail)
+                    for entity, value in zip(limits, values):
                         await self.set_value(entity, value)
                     entry["pressed"] = True
                     self.unanswered = 0
@@ -682,9 +735,9 @@ class Manager:
                         if rule in CHARGE_STOP_RULES:
                             self.charge_stopped_at = now
                     else:
-                        self.paused_at = None
+                        self.paused_at = self.limits_before = None
                     logger.info("%s the charger (power limits %s): %s [%s]", "Paused" if pause else "Resumed",
-                                "0 kW" if pause else f"back to {value:g} kW", reason, context)
+                                "0 kW" if pause else "back to " + " and ".join(dict.fromkeys(f"{v:g}" for v in values)) + " kW", reason, context)
                 except Exception as err:
                     entry["error"] = str(err) or type(err).__name__
             if entry["error"] and pause:
@@ -782,9 +835,9 @@ class Manager:
         fmt = lambda v: "—" if v is None else f"{v:g}%"  # noqa: E731
         if scheduled:
             names = ", ".join(e.get("label") or describe(e) for e in scheduled)
-            reason = f"Scheduled limits on ({names}): high {fmt(high)}, low {fmt(low)}."
+            reason = f"Scheduled limits on ({names}): maximum charge {fmt(high)}, keep at least {fmt(low)}."
         else:
-            reason = f"Back to the default limits: high {fmt(high)}, low {fmt(low)}."
+            reason = f"Back to the default limits: maximum charge {fmt(high)}, keep at least {fmt(low)}."
         self.log.append({"at": _iso(now), "action": "limits", "rule": "schedule", "reason": reason, "soc": self.soc,
                          "pressed": False, "observe_only": False, "error": None, "high": high, "low": low,
                          "scheduled": [e.get("label") or "scheduled" for e in scheduled]})
@@ -913,7 +966,7 @@ class Manager:
     def stats_sample(self, states: dict, entities: dict, now: float) -> Optional[Sample]:
         """This look's readings for the statistics (src/stats.py)."""
         i = self.inputs
-        if i is None:
+        if i is None or self.no_reading_since is not None:
             return None
         get = lambda key: states.get(entities.get(key) or "")  # noqa: E731
         return Sample(

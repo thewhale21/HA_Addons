@@ -2,7 +2,8 @@
 
 Keeps your car's state of charge (SoC) between a low and a high limit while
 a Sigenergy DC charger (EVDC) is in V2X mode. It does this by pressing the
-charger's **Start** and **Stop** buttons. Once the charger is started,
+charger's **Start** and **Stop** buttons. On its page the limits are called
+**Keep at least** (the low limit) and **Maximum charge** (the high limit). Once the charger is started,
 Sigenergy decides whether the car charges or discharges; this add-on only
 decides when it may run.
 
@@ -43,11 +44,18 @@ status shows "Reconnecting car in … s" if it will start again once the wait
 is over. It also never presses the same button again within a minute (the other
 button goes straight away, e.g. Stop at the low limit just after a Start).
 
+**If the charger's sensor goes unavailable** (e.g. the Sigenergy integration
+restarting) that isn't taken as the car being unplugged: the status says "No
+reading from the charger", nothing's pressed, a pause goes on, and Predbat keeps
+seeing the virtual battery as it was for up to 5 minutes. After that it isn't
+offered until the sensor's back.
+
 **Pause with the power limits** (Settings › Timing and levels, off by
 default): instead of pressing Stop, it sets the charger's charging and
 discharging power limits (`number.sigen_inverter_dc_charger_max_charging_power_limit`
 and `..._max_discharging_power_limit`, picked on the Settings tab) to 0 kW,
-and to resume it puts them back to the car's top rate (Battery rates), so
+and to resume it puts them back to what they were (the car's top rate, under
+Battery rates, if that isn't known), so
 there's no restart wait and no reconnecting: it resumes as soon as it's
 wanted (after the minute between presses). The history shows "Paused" and
 "Resumed". If the car's unplugged or the charger stops while it's paused,
@@ -80,7 +88,13 @@ The differences:
 
 ## Getting started
 
-1. Install the add-on and start it, then open it from the sidebar.
+1. Install the add-on and start it, then open it from the sidebar. A
+   **Getting started** card at the top of the Overview takes you through the
+   rest: the charger found (from the Sigenergy integration), the car's battery
+   size, then **Watch only** off. A new install starts in Watch only: it shows
+   what it would do, but presses nothing until you turn it off (Settings ›
+   Watch only and notifications). The card goes once it's all done, or with
+   **Hide**.
 2. **Settings** shows the entities it uses. They start as the Sigenergy
    integration's own, so most need no change. The ones it set up itself
    are hidden while they're working (any with a problem stay shown);
@@ -244,12 +258,12 @@ along the bottom.
 | House needs power: grid | 0.1 kW | Importing more than this |
 | Spare power: export | 0.5 kW | Exporting more than this… |
 | Margin | 0% | Starts need the SoC this far inside the limits (stops are at the limits). 1 or 2 stops it bouncing at a limit |
-| Charging above the high limit | 60 s | Charging at or above the high limit this long: stopped |
-| House retry wait | 1800 s | After that, the longest before it's started for the house above the high limit again (sooner once the house stops needing power and needs it again) |
+| Charging above the maximum | 60 s | Charging at or above the maximum charge this long: stopped |
+| House retry wait | 1800 s | After that, the longest before it's started for the house above the maximum charge again (sooner once the house stops needing power and needs it again) |
 | Between button presses | 60 s | At least this long before pressing the same button again |
-| Pause with the power limits | off | Stop by setting the charger's power limits to 0, resume by putting them back to the car's top rate (see above) |
+| Pause with the power limits | off | Stop by setting the charger's power limits to 0, resume by putting them back to what they were (see above) |
 | Pause check | 60 s | Paused but still charging or discharging this long: Stop is pressed instead |
-| Watch only | off | Decide and log, but don't press anything |
+| Watch only | off (on for a new install) | Decide and log, but don't press anything |
 | Notify service | none | e.g. `notify.mobile_app_your_phone`, suggested from Home Assistant's notify services as you type; **Test** sends one |
 | What to send | Everything | **Everything** (each start and stop too), **Warnings and errors** (the dropout alert, charger alarms and warnings or errors in the add-on's log), **Errors only** (charger alarms and errors in the log) or **None**. Log problems a few seconds apart come in one notification, the same one at most once an hour, with anything like a password or token hidden |
 | Battery rates | 8 and 12.5 kW, 95%, 4.5 kW home, 8 kW car | See [Battery rates](#battery-rates) |
@@ -293,7 +307,7 @@ you add to it gets its two sensors, and one you take away goes unavailable.
 | `sensor.sigen_dc_charger_battery_rate_car` | The car's share of it (kW) |
 | `sensor.sigen_dc_charger_battery_rate_house` | The home battery's share of it (kW) |
 | `sensor.sigen_dc_charger_presses_today` | Button presses today |
-| `sensor.sigen_dc_charger_solar_power` | The solar power (kW): your Statistics › Solar power sensors added together (the ones that report). Each one's kW by name (`strings`) and how many report (`reporting`) as attributes. Kept in the long-term statistics, so it works in history graphs, statistics cards and a Riemann sum (integral) helper for kWh |
+| `sensor.sigen_dc_charger_solar_power` | The solar power (kW): your Statistics sensors › Solar power ones added together (the ones that report). Each one's kW by name (`strings`) and how many report (`reporting`) as attributes. Kept in the long-term statistics, so it works in history graphs, statistics cards and a Riemann sum (integral) helper for kWh |
 | `sensor.sigen_dc_charger_power_flow` | The house's use (kW), with each reading, the kW along each line and the entity behind each reading (`entities`) as attributes, for the power flow card (below) |
 
 The time to full and to empty (on the Overview too, with the time of day it
@@ -366,7 +380,7 @@ its SoC and whether it's charging or discharging into the house.
 
 ### Solar power
 
-**Settings › Statistics › Solar power** is one list used for everything: the
+**Settings › Statistics sensors › Solar power** is one list used for everything: the
 statistics (the losses), the power flow's solar circle and
 `sensor.sigen_dc_charger_solar_power`.
 
@@ -397,7 +411,7 @@ Without a reading it isn't shown.
 The same card can point the drawing at other sensors for the **grid**, the
 **home battery**, the **house** (its whole use, your devices included) and
 the **car** than the ones the add-on decides from (Home power, Statistics);
-only the drawing changes. Solar always comes from **Statistics › Solar
+only the drawing changes. Solar always comes from **Statistics sensors › Solar
 power** (above).
 
 The add-on installs it itself each time it starts: it copies the card into

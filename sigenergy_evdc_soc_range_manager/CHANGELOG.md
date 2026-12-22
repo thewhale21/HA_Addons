@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.72.0 — Easier to start with, and calmer when a sensor drops out
+
+- **Fix:** the charger's sensor going unavailable for a moment (e.g. the Sigenergy
+  integration restarting) was taken as the car being unplugged: Predbat saw the
+  virtual battery vanish, "started elsewhere" was noted when it came back, and a
+  pause was ended with its power limits put back. Everything now stays as it was
+  for up to 5 minutes, and nothing's made up after that.
+- **Fix:** reconnecting to Home Assistant took a minute each time after a few lost
+  links: the wait starts from 2 seconds again once a link has been working.
+- **Fix:** after a pause, the charger's power limits go back to what they were, not
+  to the car's top rate.
+- **Fix:** with no charger found, the page said everything was working and Start
+  charger seemed to. It says what's missing, and pressing a button that isn't in
+  Home Assistant is an error.
+- **Feature:** a **Getting started** card on the Overview for a new install. New
+  installs start in **Watch only**, so nothing's pressed until you've seen what
+  it'd do. Yours doesn't change.
+- **Improvement:** the limits have one name each on the page, in the reasons and in
+  the history: **Keep at least** and **Maximum charge** (their helpers and entity
+  IDs are the same). In Watch only the status says "Would start the charger".
+- **Improvement:** Settings has **Your sensors** on show rather than under Advanced;
+  its Statistics row is **Statistics sensors**, apart from **Statistics settings**.
+- **Improvement:** the schedule is kept with a backup, used if its file can't be read.
+
 ## 0.71.0 — Time to full and time to empty
 
 - **Feature:** the virtual battery's time to full (while charging) and time to

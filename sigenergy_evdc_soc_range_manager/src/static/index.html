@@ -372,6 +372,11 @@
   .fdev .fpick .lab span { color: var(--text2); font-size: 12px; text-align: right; }
   .fdev .fstat { margin-top: 10px; font-size: 12px; }
   .fadd { margin-top: 12px; display: flex; gap: 10px; align-items: center; }
+  /* Getting started: shown until it's set up (drawSetup) */
+  .setup ol { list-style: none; margin: 10px 0 0; padding: 0; } .setup li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--divider); }
+  .setup .n { flex: 0 0 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 500; border: 1.5px solid var(--divider); color: var(--text2); box-sizing: border-box; }
+  .setup li.now .n { border-color: var(--primary); background: var(--primary); color: #fff; } .setup li.done .n { border-color: var(--ok); background: var(--ok); color: #fff; }
+  .setup li b { font-weight: 500; } .setup li.done b { color: var(--text2); } .setup li .note { margin: 2px 0 0; } .setup li .fix { margin: 8px 0 0; }
   .fsrc { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; }
   .fsrc .pkx { padding: 12px 14px; border-radius: 10px; background: var(--hover); }
   .fsrc .pkx .lab { font-size: 13px; font-weight: 500; display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
@@ -637,6 +642,7 @@
 
   <!-- ============ Overview: what the add-on is doing (renderState) ============ -->
   <section id="tab-overview" class="stack">
+    <div class="card setup" id="o-setup" hidden></div>
     <div class="card" id="o-note" hidden><h2><span class="chip warn">Check</span> Setting up</h2><div class="note" style="margin:0" id="o-note-text"></div></div>
     <div class="bnr" id="o-bnr" data-season-hero>
       <div class="top"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21Z"/></svg>Right now</span><span class="spacer"></span>
@@ -709,7 +715,7 @@
         <div class="side">
           <div class="k" style="margin-bottom:8px">Quick hold <span style="text-transform:none;letter-spacing:0;opacity:.85">· from now, for a while</span></div>
           <div class="hold">
-            <div class="seg" role="group" aria-label="Hold" id="hold-kind"><button data-k="no_discharge" aria-pressed="true" title="The low limit at the car's SoC now: it isn't discharged any further">No discharging</button><button data-k="discharge_only" aria-pressed="false" title="The high limit at the car's SoC now: it isn't charged any further, but can still discharge">Discharge only</button><button data-k="hold" aria-pressed="false" title="Kept where it is: neither charged nor discharged by more than 1%">Hold here</button><button data-k="at_least" aria-pressed="false" title="The low limit at a level you choose">Keep at least</button></div>
+            <div class="seg" role="group" aria-label="Hold" id="hold-kind"><button data-k="no_discharge" aria-pressed="true" title="Keeps at least what the car has now: it isn't discharged any further">No discharging</button><button data-k="discharge_only" aria-pressed="false" title="The maximum charge at the car's SoC now: it isn't charged any further, but can still discharge">Discharge only</button><button data-k="hold" aria-pressed="false" title="Kept where it is: neither charged nor discharged by more than 1%">Hold here</button><button data-k="at_least" aria-pressed="false" title="Keeps at least a level you choose">Keep at least</button></div>
           </div>
           <div class="hold" style="margin-top:8px">
             <span class="field" id="hold-low-wrap" hidden><input type="number" id="hold-low" min="20" max="98" step="1" value="90" aria-label="Keep at least (%)"><span class="unit">%</span></span>
@@ -719,7 +725,7 @@
             </select>
             <button class="btn small primary" id="hold-go">Hold</button>
           </div>
-          <details class="more sm" style="display:block;margin-top:8px"><summary>How it works</summary><div><b>No discharging</b> puts the low limit at the car's SoC now, <b>Discharge only</b> puts the high limit there (so it can discharge but not charge), <b>Hold here</b> keeps it where it is, <b>Keep at least</b> sets a low limit you choose. Each is a one-off entry in the schedule below, so it ends by itself.</div></details>
+          <details class="more sm" style="display:block;margin-top:8px"><summary>How it works</summary><div><b>No discharging</b> keeps at least what the car has now, <b>Discharge only</b> makes what it has now the maximum charge (so it can discharge but not charge), <b>Hold here</b> keeps it where it is, <b>Keep at least</b> keeps the level you choose. Each is a one-off entry in the schedule below, so it ends by itself.</div></details>
           <div class="row" id="hold-now" style="margin-top:10px;gap:6px" hidden></div>
         </div>
       </div>
@@ -815,7 +821,7 @@
   <section id="tab-settings" class="stack" hidden>
     <div class="bnr" data-season-hero>
       <div class="top" style="margin-bottom:8px"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>Settings</span></div>
-      <div class="sm" style="margin-left:26px">The ones you change most first; the Home Assistant entities and the rest under Advanced. Changes are saved as you make them.</div>
+      <div class="sm" style="margin-left:26px">The ones you change most first; your Home Assistant sensors and the rest below. Changes are saved as you make them.</div>
     </div>
     <div class="section-title">Everyday</div>
     <div class="masonry">
@@ -838,7 +844,7 @@
       <div class="card">
         <h2>Timing and levels</h2>
         <div class="row" style="margin-top:0">
-          <div class="grow">Pause with the power limits<div class="note" style="margin:0">Instead of pressing Stop, it sets the charger's charging and discharging power limits to 0 kW, and puts them back to the car's top rate (Battery rates) to resume: no restart wait and no reconnecting, so it resumes in seconds. Stop and the restart wait are still used once the car's unplugged or the charger stops. If the car keeps going with its limits at 0, it presses Stop instead and tells you.</div></div>
+          <div class="grow">Pause with the power limits<div class="note" style="margin:0">Instead of pressing Stop, it sets the charger's charging and discharging power limits to 0 kW, and puts them back to what they were to resume: no restart wait and no reconnecting, so it resumes in seconds. Stop and the restart wait are still used once the car's unplugged or the charger stops. If the car keeps going with its limits at 0, it presses Stop instead and tells you.</div></div>
           <label class="switch"><input type="checkbox" id="s-pause" aria-label="Pause with the power limits"><span></span></label>
         </div>
         <div id="s-tuning"></div>
@@ -887,7 +893,7 @@
       <div class="fdevs" id="s-flow-devs"></div>
       <div class="fadd"><button class="btn small" id="s-flow-add">+ Add a device</button><span class="note" style="margin:0" id="s-flow-max"></span></div>
       <h2 style="margin-top:22px">Solar, the grid, the home battery, the house and the car</h2>
-      <div class="note" style="margin:0">The card uses the sensors under Home power and Statistics below. Pick others here to change what the card shows only; the car is always first off the house.</div>
+      <div class="note" style="margin:0">The card uses the ones under Your sensors (Home power and Statistics sensors). Pick others here to change what the card shows only; the car is always first off the house.</div>
       <div class="fsrc">
         <div class="pkx"><div class="lab">Grid<span id="s-read-flow_grid_power"></span></div><span class="picker" data-key="flow_grid_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Home power › Grid power"></span></div>
         <div class="pkx"><div class="lab">Home battery<span id="s-read-flow_battery_power"></span></div><span class="picker" data-key="flow_battery_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Home power › Home battery power"></span></div>
@@ -895,7 +901,7 @@
         <div class="pkx"><div class="lab">Car (the DC charger)<span id="s-read-flow_car_power"></span></div><span class="picker" data-key="flow_car_power" data-domain="sensor" data-class="power" data-units="W,kW" data-none="Same as Statistics › Charger power"></span></div>
         <div class="pkx"><div class="lab">Grid voltage (phase A)<span id="s-read-grid_voltage"></span></div><span class="picker" data-key="grid_voltage" data-domain="sensor" data-class="voltage" data-units="V" data-none="None (not shown)"></span></div>
       </div>
-      <div class="note">Solar: Statistics › Solar power (added together, each shown by name beside the solar circle if you like). Grid voltage: shown on the grid circle (the Sigenergy inverter's phase A voltage to start with). Grid: positive while importing. Home battery: negative while discharging. House: its whole use, your devices off it included. Car: either sign (it's drawn charging or discharging from the charger's state).</div>
+      <div class="note">Solar: Your sensors › Statistics sensors › Solar power (added together, each shown by name beside the solar circle if you like). Grid voltage: shown on the grid circle (the Sigenergy inverter's phase A voltage to start with). Grid: positive while importing. Home battery: negative while discharging. House: its whole use, your devices off it included. Car: either sign (it's drawn charging or discharging from the charger's state).</div>
     </div>
     <div class="section-title">Advanced</div>
     <div class="setbar">
@@ -998,9 +1004,9 @@ const RING = {
 };
 function drawBannerTint(s) {
   const i = (s && s.inputs) || {}, st = String((s && s.status) || '').toLowerCase();
-  const kind = i.alarm ? 'alarm' : i.discharging || /discharg/.test(st) ? 'dis' : i.charging || /(^|[^s])charg/.test(st) ? 'chg' : 'idle';
+  const kind = i.alarm ? 'alarm' : i.discharging || /discharg/.test(st) ? 'dis' : i.charging || /(^|\s)charging\b/.test(st) ? 'chg' : 'idle';
   // Unplugged (or no reading yet): grey; otherwise blue, green while charging, red on an alarm
-  const off = /unplug|starting|no reading/.test(st) || i.plugged_in === false;
+  const off = /unplug|starting|no reading|no charger/.test(st) || i.plugged_in === false;
   $('o-bnr').className = 'bnr ' + (kind === 'alarm' ? 'err' : kind === 'chg' ? 'charging' : kind === 'idle' && off ? 'idle' : '');
   $('o-ring').innerHTML = RING[kind];
   $('o-ring').className = 'ring st-' + (kind === 'idle' && off ? 'off' : kind);
@@ -1134,6 +1140,8 @@ function currentIssues() {
   const ha = statusInfo.health && statusInfo.health.home_assistant;
   if (ha && ha.available && !ha.connected) out.push(['warn', 'Home Assistant link down: your entities aren\'t updating' + (ha.error ? ` (${ha.error})` : '')]);
   if (ha && !ha.available) out.push(['warn', 'Not running under Home Assistant: no entities']);
+  if (state && state.no_charger) out.push(['err', state.reason || 'No charger found', {label: 'Your sensors', go: 'settings:pk-the-charger'}]);
+  if (state && /^No reading/.test(state.status || '')) out.push(['warn', state.reason]);
   if (state && state.setup_note) out.push(['warn', state.setup_note, {label: 'Your entities', go: 'settings:pk-the-charger'}]);
   if (state && state.observe_only) out.push(['warn', 'Watch only is on: the charger\'s buttons aren\'t pressed (Settings)', {label: 'Turn it off', go: 'settings:watch'}]);
   if (state && state.pause_failed) out.push(['warn', state.pause_failed, {label: 'Pause settings', go: 'settings:timing'}]);
@@ -1142,6 +1150,34 @@ function currentIssues() {
   if (state && state.inputs && state.inputs.alarm) out.push(['err', `The charger reports an alarm (${state.inputs.running_state}): check it in the Sigenergy app`]);
   return out;
 }
+// The Overview's Getting started card, for a new install (src/app_settings.py setup_done): gone for
+// good once the steps are done, or hidden
+function drawSetup() {
+  const box = $('o-setup');
+  if (!state || !appSettings || appSettings.setup_done !== false) { box.hidden = true; return; }
+  const r = state.readings || {}, i = state.inputs || {}, there = !state.no_charger && 'plugged_in' in i;
+  const cap = r.capacity_kwh > 0, limits = i.low != null && i.high != null, live = !state.observe_only;
+  const steps = [
+    {done: there, t: 'Find the charger',
+      note: there ? 'Found.' : 'It uses the sensors and buttons of the <b>Sigenergy integration</b>. Install that in Home Assistant if you haven\'t; if yours have other names, pick them in Settings.', fix: {label: 'Pick your sensors', go: 'settings:pk-the-charger'}},
+    {done: cap, t: 'Enter the car\'s battery size',
+      note: cap ? `${num(r.capacity_kwh, 1)} kWh.` : 'Its usable kWh, for the virtual battery and the statistics.', fix: {label: 'Enter it', go: 'schedule:'}},
+    {done: live && there, t: 'Check the limits, then let it work',
+      note: live ? 'It\'s working.' : `${limits ? `It'll keep the car between <b>${num(i.low, 0)}%</b> and <b>${num(i.high, 0)}%</b> (change them on the Schedule tab). ` : ''}It's on <b>Watch only</b>: "What it did and why" below shows what it would do, but it doesn't press the charger's buttons. When you're happy with that, turn Watch only off.`, fix: {label: 'Turn Watch only off', go: 'settings:watch'}},
+  ];
+  if (steps.every((s) => s.done)) { box.hidden = true; finishSetup(); return; }
+  const now = steps.findIndex((s) => !s.done);
+  const html = '<h2>Getting started<span class="spacer"></span><button class="btn small" id="o-setup-hide">Hide</button></h2>'
+    + '<div class="note" style="margin:0">While the car\'s plugged in and in V2X mode, this keeps its charge between two levels by starting and stopping your Sigenergy DC charger. Sigenergy still decides when to charge and discharge.</div><ol>'
+    + steps.map((s, k) => `<li class="${s.done ? 'done' : k === now ? 'now' : ''}"><span class="n">${s.done ? '✓' : k + 1}</span><div><b>${s.t}</b><div class="note">${s.note}</div>${!s.done && k === now ? fixButton(s.fix) : ''}</div></li>`).join('') + '</ol>';
+  if (box._html !== html) { box._html = html; box.innerHTML = html; }
+  box.hidden = false;
+}
+function finishSetup() {
+  appSettings.setup_done = true;
+  api('settings', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{"setup_done": true}'}).catch(() => {});
+}
+document.addEventListener('click', (e) => { if (e.target.id === 'o-setup-hide') { $('o-setup').hidden = true; finishSetup(); } });
 function updateStatus() {
   const issues = currentIssues();
   const level = issues.some((i) => i[0] === 'err') ? 'err' : issues.length ? 'warn' : 'ok';
@@ -1268,7 +1304,8 @@ function renderState(s) {
   if (i.running_state && i.alarm) chips.push(`<span class="chip err">Charger: ${esc(i.running_state)}</span>`);
   $('o-chips').innerHTML = chips.join('');
   // Only the button that does something now: Stop while it runs, Start while it doesn't
-  $('o-start').hidden = !!i.active; $('o-stop').hidden = !i.active;
+  $('o-start').hidden = !!i.active || !!s.no_charger; $('o-stop').hidden = !i.active;
+  drawSetup();
   $('o-note').hidden = !s.setup_note; $('o-note-text').textContent = s.setup_note || '';
 
   // The car
@@ -1298,7 +1335,7 @@ function renderState(s) {
     ...(r.only ? [['Charger', `${r.only === 'charge' ? 'Charge only' : 'Discharge only'} <span class="muted">· ${(() => { const e = [...sched].reverse().find((x) => x.only); return e ? `scheduled${e.label ? ' (' + esc(e.label) + ')' : ''} until ${whenLocal(e.until)}` : ''; })()}</span>`]] : []),
     ['Car', i.soc == null ? '—' : `${num(i.soc, 0)}%`],
   ]);
-  $('o-limits-note').textContent = sched.length ? '' : `Default limits: keep at least ${num(r.base_low ?? i.low, 0)}%, maximum charge ${num(r.base_high ?? i.high, 0)}%`;
+  $('o-limits-note').textContent = sched.length || (r.base_low ?? i.low) == null || (r.base_high ?? i.high) == null ? '' : `Default limits: keep at least ${num(r.base_low ?? i.low, 0)}%, maximum charge ${num(r.base_high ?? i.high, 0)}%`;
   $('o-sched-now').hidden = !sched.length;
   const onceOn = sched.filter((e) => e.kind === 'once');
   $('hold-now').hidden = !onceOn.length;
@@ -1315,7 +1352,7 @@ function renderState(s) {
   const stored = inUse ? Math.max(0, e.available_kwh > 0.01 ? Math.min(e.available_kwh, e.window_kwh) : 0) : null;
   $('o-vb').textContent = inUse ? `${num(e.window_pct, 0)}%` : '—';
   $('o-vb-sub').textContent = inUse ? `${num(stored, 1)} of ${num(e.window_kwh, 1)} kWh between ${num(i.low, 0)}% and ${num(i.high, 0)}%`
-    : !cap ? 'Set the car\'s battery capacity (the capacity helper) to see it' : '';
+    : !cap ? 'Set the car\'s battery capacity (Schedule › Default limits) to see it' : '';
   $('o-vb-fill').style.width = `${inUse ? Math.min(100, Math.max(0, e.window_pct)) : 0}%`;
   $('o-vb-meter').setAttribute('aria-valuenow', inUse ? Math.round(e.window_pct) : 0);
   const flowKw = i.active && r.car_kw != null ? Math.abs(r.car_kw) : null;
@@ -2478,8 +2515,8 @@ const PICKERS = [
   ['Home power', 'export_power', 'Grid export power', 'Spare power to charge the car from. Optional.', 'sensor'],
   ['Home power', 'ems_mode', 'EMS control mode', 'In a "Command Discharging" mode export isn\'t used for charging. Optional.', 'select,input_select,sensor'],
   ['Mode and limits', 'v2x_mode', 'V2X mode', 'It only manages the charger while this is V2X (a select) or on (a switch). The mySigen integration\'s DC charging mode is found and used by itself.', 'input_select,select,input_boolean,switch,binary_sensor,sensor'],
-  ['Mode and limits', 'soc_high', 'Maximum charge (high limit)', 'Helper: an input number (%).', 'input_number,number'],
-  ['Mode and limits', 'soc_low', 'Keep at least (low limit)', 'Helper: an input number (%).', 'input_number,number'],
+  ['Mode and limits', 'soc_high', 'Maximum charge', 'Helper: an input number (%), e.g. … High Limit.', 'input_number,number'],
+  ['Mode and limits', 'soc_low', 'Keep at least', 'Helper: an input number (%), e.g. … Low Limit.', 'input_number,number'],
   ['Mode and limits', 'capacity', 'Battery capacity', "The car's usable kWh, for the energy sensors. Optional.", 'input_number,number,sensor'],
   ['Home battery', 'available_power', 'Available power', 'What the plant can charge or discharge at right now. For the battery rate sensors.', 'sensor'],
   ['Home battery', 'home_battery_soc', 'Home battery SoC', 'Nearly full means the higher battery rate.', 'sensor'],
@@ -2606,8 +2643,8 @@ const TUNING = [
   ['house_grid_kw', 'House needs power: grid', 'kW', 'Importing more than this from the grid means the same.'],
   ['export_kw', 'Spare power: export', 'kW', 'Exporting more than this means there\'s spare power to charge the car from…'],
   ['margin_pct', 'Margin', '%', 'Starts need the SoC this far inside the limits; stops are at the limits. Stops it bouncing on and off at a limit. 0 = off.'],
-  ['charge_stop_s', 'Charging above the high limit', 's', 'Charging at or above the high limit this long: it\'s stopped, whatever the grid is doing.'],
-  ['house_retry_s', 'House retry wait', 's', 'After that, the longest before it\'s started for the house above the high limit again. Sooner once the house stops needing power (e.g. exports) and needs it again.'],
+  ['charge_stop_s', 'Charging above the maximum', 's', 'Charging at or above the maximum charge this long: it\'s stopped, whatever the grid is doing.'],
+  ['house_retry_s', 'House retry wait', 's', 'After that, the longest before it\'s started for the house above the maximum charge again. Sooner once the house stops needing power (e.g. exports) and needs it again.'],
   ['pause_check_s', 'Pause check', 's', 'Paused with the power limits, but still charging or discharging this long: Stop is pressed instead.'],
   ['press_gap_s', 'Between button presses', 's', 'At least this long before pressing the same button again, so the charger has time to respond. The other button isn\'t held up.'],
 ];
@@ -3142,6 +3179,7 @@ const pkSum = (d) => {
   const reads = [...d.querySelectorAll('.pk:not(.pvstr)')].map((b) => b.querySelector('[id^="s-read-"]'));
   const bad = reads.filter((r) => r && r.querySelector('.chip.warn')).length;
   const unset = reads.filter((r) => r && r.textContent.trim() === 'Not set').length;
+  if (reads.length && unset === reads.length) return '<span class="chip">Not set</span>';
   return (bad ? `<span class="chip warn">${bad} with a problem</span>` : '<span class="chip ok">Working</span>')
     + esc(`${reads.length} ${reads.length === 1 ? 'entity' : 'entities'}${unset ? `, ${unset} not set` : ''}`);
 };
@@ -3149,15 +3187,18 @@ function setupRows() {
   const setbar = document.querySelector('#tab-settings .setbar');
   // Everyday: what's changed now and then; Advanced (folded): what's set once
   rowList('tab-settings', 'Everyday', [
-    {t: 'Watch only and notifications', id: 'watch', icon: 'bell', sum: () => (chk('s-observe') ? '<span class="chip warn">Watch only</span>' : '')
+    {t: 'Watch only and notifications', id: 'watch', icon: 'bell', sum: () => (chk('s-observe') ? '<span class="chip warn">Watch only</span>' : 'Watch only off · ')
       + esc((val('s-notify') && ((appSettings || {}).notify_level || 'info') !== 'none' ? `Notifies ${val('s-notify')} (${{info: 'everything', warning: 'warnings and errors', error: 'errors only'}[(appSettings || {}).notify_level || 'info']})` : 'No notifications') + (Number(val('s-dropout')) ? ` · alert after ${val("s-dropout")} dropouts a day` : ''))},
     {t: 'Timing and levels', id: 'timing', icon: 'clock', sum: () => (chk('s-pause') ? 'Pauses with the power limits · ' : '') + fieldsLine('s-tuning', 3)},
     {t: 'Battery rates', id: 'rates', icon: 'battery', sum: () => fieldsLine('s-rates', 3)},
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
   ]);
-  foldRows(rowList('tab-settings', 'Advanced', [
-    ...[...new Set(PICKERS.map((p) => p[0]))].map((c) => ({t: c, pk: true, id: 'pk-' + c.toLowerCase().replace(/\W+/g, '-'),
+  // (the two about statistics are named apart: its sensors, and its settings)
+  const sensors = rowList('tab-settings', 'Your sensors', [
+    ...[...new Set(PICKERS.map((p) => p[0]))].map((c) => ({t: c, pk: true, title: c === 'Statistics' ? 'Statistics sensors' : '', id: 'pk-' + c.toLowerCase().replace(/\W+/g, '-'),
       icon: {'The charger': 'plug', 'Mode and limits': 'tune', 'Home battery': 'battery', 'Home power': 'home', 'Prices': 'chart', 'Statistics': 'list'}[c] || 'sensor', sum: pkSum})),
+  ], setbar);
+  const advanced = rowList('tab-settings', 'Advanced', [
     {t: 'Advanced: the charger\'s states', id: 'states', icon: 'gear', sum: () => 'The words your charger reports for its states'},
     {t: 'Devices off the house', title: 'Devices and sensors', id: 'flow', icon: 'home', ctlInside: true, sum: () => {
       const n = $('s-flow-devs').children.length;
@@ -3165,7 +3206,9 @@ function setupRows() {
     }},
     {t: 'Statistics', pk: false, title: 'Statistics settings', id: 'stats', icon: 'chart', sum: () => fieldsLine('s-stats', 3) + (chk('s-flip') ? ' · inverter power flipped' : '')},
     {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},
-  ], setbar), 'sig-settings-advanced', 'Your Home Assistant entities, the power flow card, statistics, the seasonal look…');
+  ]);
+  if (sensors && advanced) advanced.before(sensors);
+  foldRows(advanced, 'sig-settings-advanced', 'The charger\'s states, the power flow card, statistics, the seasonal look…');
   rowList('tab-health', 'Status', [
     {t: 'Add-on', id: 'addon', icon: 'info', sum: () => `Version ${kvLine('h-addon', 'Version')} · running for ${kvLine('h-addon', 'Running for')}`},
     {t: 'Home Assistant', id: 'ha', icon: 'home', sum: () => `${kvLine('h-ha', 'Link').replace(/\s*·[\s\S]*$/, '')}${kvLine('h-ha', 'Power flow card').replace(/\s*·[\s\S]*$/, '').replace(/>(Installed|Not installed)</, (m, t) => `>Power flow card ${t.toLowerCase()}<`)}`},
@@ -3188,6 +3231,7 @@ showTab((location.hash || '#overview').slice(1));
 window.addEventListener('hashchange', () => { const t = location.hash.slice(1); if (t && t !== activeTab) showTab(t); });
 startPush();
 pollState();
+refreshAppSettings().then(drawSetup);  // (whether the Getting started card shows)
 pollStatus();
 </script>
 <script>

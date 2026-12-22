@@ -29,6 +29,7 @@ class SharedState:
     flow: dict = field(default_factory=dict)  # the power flow diagram (src/flow.py)
     stats: dict = field(default_factory=dict)  # the statistics sensors' values (src/stats.py; the page uses /api/stats)
     readings: dict = field(default_factory=dict)
+    no_charger: bool = False  # the running state sensor isn't in Home Assistant (or isn't picked)
     observe_only: bool = False
     setup_note: Optional[str] = None  # a problem making the helpers, for the page
     card: dict = field(default_factory=dict)  # the dashboard card's install: {"ok", "note"} (src/card.py)

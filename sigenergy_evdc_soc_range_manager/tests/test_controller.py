@@ -673,7 +673,7 @@ def test_a_stop_at_the_low_limit_isnt_held_up_by_a_start_just_before(tmp_path):
 def test_a_start_for_the_house_says_where_the_car_is_against_both_limits():
     above = d(soc=99, battery_kw=-1.2)
     assert above.rule == "house_needs_power"
-    assert "99%, at or above the high limit (80%)" in above.reason
+    assert "99%, at or above the maximum charge (80%)" in above.reason
     assert "the home battery is discharging 1.2 kW" in above.reason
     between = d(soc=60, grid_kw=0.8)
     assert "between the limits (40%–80%)" in between.reason and "importing 0.8 kW from the grid" in between.reason

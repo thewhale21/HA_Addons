@@ -44,6 +44,16 @@ SETTLE_S = 1  # after a change, wait this long for related changes before lookin
 REMAKE_WAIT_S = 10  # a limit helper deleted in Home Assistant is made again after this long
 
 
+def is_new_install(data_dir: Optional[str]) -> bool:
+    """Nothing saved by the add-on yet (options.json is the Supervisor's own)."""
+    if not data_dir:
+        return False
+    try:
+        return not any(f.endswith((".json", ".json.bak")) and f != "options.json" for f in os.listdir(data_dir))
+    except OSError:
+        return False
+
+
 class Runner:
     """Ties the manager to Home Assistant: looks, decides, presses, publishes."""
 
@@ -59,6 +69,13 @@ class Runner:
         manager.set_value = self.set_value
 
     async def press(self, entity_id: str) -> None:
+        # Home Assistant takes a press of a button that isn't there without a word
+        if self.link.states:
+            st = self.link.states.get(entity_id)
+            if st is None:
+                raise RuntimeError(f"{entity_id} isn't in Home Assistant")
+            if st.get("state") == "unavailable":
+                raise RuntimeError(f"{entity_id} is unavailable")
         domain = entity_id.split(".", 1)[0]
         await self.link.call_service(domain, "press", target={"entity_id": entity_id})
 
@@ -86,10 +103,14 @@ class Runner:
                 return
             entities = dict(self.link.settings)
             if self.link.available and entities.get("running_state") not in self.link.states:
-                self.state.status = "Waiting for the charger"
-                self.state.reason = ("No reading from the charger's running state yet." if entities.get("running_state")
-                                     else "Pick the charger's running state sensor on the Settings tab.")
+                self.state.status = "No charger found"
+                self.state.reason = (f"{entities['running_state']} isn't in Home Assistant. Install the Sigenergy "
+                                     "integration, or pick your charger's sensors in Settings." if entities.get("running_state")
+                                     else "Pick the charger's running state sensor in Settings.")
+                self.state.no_charger = True
+                self.state.observe_only = bool(self.settings.data.get("observe_only"))
                 return
+            self.state.no_charger = False
             if not self.link.available:  # outside HA: nothing to read or press
                 self.manager.press = None
             now = time.time()
@@ -104,6 +125,7 @@ class Runner:
                 # Just plugged in, the SoC is the last car's (or this one's from before) until
                 # the charger reads it: left out of the chart, so it doesn't jump from that
                 stale = self.manager.soc_before_plug_in and i.plugged_in
+            if i is not None and self.manager.no_reading_since is None:
                 self.soc_history.add(now, None if stale else self.manager.soc, i.high, i.low,
                                      soc_state(i.active, i.discharging, i.charging, i.plugged_in, i.alarm),
                                      getattr(i, "only", None))  # (charge or discharge only, from the schedule)
@@ -255,7 +277,7 @@ async def run() -> None:
     log_buffer = install_log_buffer(LOG_FORMAT)
     data_dir: Optional[str] = DATA_DIR if os.path.isdir(DATA_DIR) else None
 
-    settings = AppSettings(data_dir)  # applies a new log level itself
+    settings = AppSettings(data_dir, new_install=is_new_install(data_dir))  # applies a new log level itself
     settings.apply_log_level()
     config = load_config()
     state = SharedState()

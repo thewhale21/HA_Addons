@@ -38,7 +38,7 @@ NUMBERS = {
     "inverter_efficiency_pct": (50, 100),
     "dropout_alert": (0, 50),
 }
-BOOLS = ("observe_only", "flip_inverter_power", "pause_with_limits")
+BOOLS = ("setup_done", "observe_only", "flip_inverter_power", "pause_with_limits")
 LISTS = tuple(LIST_DEFAULTS)
 # Settings › Seasonal look: a theme for each month (src/static/index.html, SEASONS), and the
 # month each shows in (0: off). Two in a month: the first here shows.
@@ -83,6 +83,7 @@ DEFAULTS = {
     **RATE_DEFAULTS,
     **STATS_DEFAULTS,
     "observe_only": False,  # decide and log, but don't press the buttons
+    "setup_done": True,  # the Overview's Getting started card is finished with (a new install starts it: False)
     "notify_service": "",  # e.g. notify.mobile_app_phone: where notifications go
     # what's sent there (src/log_notify.py): "info" (starts and stops too), "warning", "error" or "none"
     "notify_level": "info",
@@ -120,7 +121,8 @@ def valid_mode_names(value) -> list:
 
 
 class AppSettings:
-    def __init__(self, data_dir: Optional[str] = None, on_change: Optional[Callable[[dict], None]] = None) -> None:
+    def __init__(self, data_dir: Optional[str] = None, on_change: Optional[Callable[[dict], None]] = None,
+                 new_install: bool = False) -> None:
         self._path = os.path.join(data_dir, "settings.json") if data_dir else None
         self.on_change = on_change  # called with what changed
         self.data = dict(DEFAULTS)
@@ -129,6 +131,9 @@ class AppSettings:
                 self.data.update(self._valid({key: value}))
             except ValueError:
                 pass  # an old or bad value: the default stays
+        if new_install:  # watch only until you've seen what it would do, with the Getting started card
+            self.data.update(observe_only=True, setup_done=False)
+            self._save()
 
     @property
     def log_level(self) -> str:

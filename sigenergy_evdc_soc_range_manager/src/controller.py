@@ -53,9 +53,9 @@ def bound_limits(high: Optional[float], low: Optional[float]) -> tuple:
 def check_limit(key: str, value: float) -> float:
     """A limit someone set: refused if it's outside the bounds."""
     if key == "low" and not SOC_FLOOR <= value <= SOC_CEILING - 1:
-        raise ValueError(f"The low limit must be between {SOC_FLOOR:g}% and {SOC_CEILING - 1:g}%")
+        raise ValueError(f"Keep at least must be between {SOC_FLOOR:g}% and {SOC_CEILING - 1:g}%")
     if key == "high" and not SOC_FLOOR + 1 <= value <= SOC_CEILING:
-        raise ValueError(f"The high limit must be between {SOC_FLOOR + 1:g}% and {SOC_CEILING:g}%")
+        raise ValueError(f"The maximum charge must be between {SOC_FLOOR + 1:g}% and {SOC_CEILING:g}%")
     return value
 
 
@@ -111,9 +111,9 @@ RULES = {
     "house_needs_power": "Start: the house needs power",
     "charge_opportunity": "Start: spare power to charge from",
     "in_range": "Start: SoC within the limits",
-    "high_limit": "Stop: reached the high limit",
-    "charging_above_high": "Stop: charging at or above the high limit",
-    "low_limit": "Stop: reached the low limit",
+    "high_limit": "Stop: reached the maximum charge",
+    "charging_above_high": "Stop: charging at or above the maximum charge",
+    "low_limit": "Stop: reached the keep-at-least level",
     "charge_only": "Stop: discharging while it's charge only",
     "discharge_only": "Stop: charging while it's discharge only",
     "discharge_only_idle": "Stop: not discharging while it's discharge only",
@@ -137,9 +137,9 @@ def _kw(v: float) -> str:
 def soc_place(soc: float, high: float, low: float) -> str:
     """Where the SoC is against the limits, in a few words."""
     if soc >= high:
-        return f"at or above the high limit ({_pct(high)})"
+        return f"at or above the maximum charge ({_pct(high)})"
     if soc <= low:
-        return f"at or below the low limit ({_pct(low)})"
+        return f"at or below the keep-at-least level ({_pct(low)})"
     return f"between the limits ({_pct(low)}–{_pct(high)})"
 
 
@@ -179,10 +179,10 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
     if i.soc is None:
         return Decision(None, "no_soc", "Waiting for the SoC", "The car's state of charge isn't known yet.")
     if i.high is None or i.low is None:
-        return Decision(None, "no_limits", "Limits not set", "The high and low limits can't be read.")
+        return Decision(None, "no_limits", "Limits not set", "The maximum charge and keep-at-least level can't be read.")
     if i.low >= i.high:
         return Decision(None, "bad_limits", "Limits overlap",
-                        f"The low limit ({_pct(i.low)}) must be below the high limit ({_pct(i.high)}).")
+                        f"The keep-at-least level ({_pct(i.low)}) must be below the maximum charge ({_pct(i.high)}).")
 
     soc, high, low, margin = i.soc, i.high, i.low, float(t["margin_pct"])
     wait = float(t["restart_wait_s"])
@@ -222,22 +222,22 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
     if opportunity and rested and soc < high - margin and not i.discharging and only != "discharge":
         return Decision("start", "charge_opportunity", "Starting",
                         f"There's spare power ({why_spare}) and the car is at {_pct(soc)}, "
-                        f"below the high limit ({_pct(high)}).")
+                        f"below the maximum charge ({_pct(high)}).")
     # 3. At the high limit and charging: stop, whatever the house is doing (the
     #    car's own charging shows as grid import). Not discharging and the house
     #    quiet (e.g. still preparing): stop too
     if soc >= high and charging and (i.charging_for is None or i.charging_for >= float(t["charge_stop_s"])):
         return Decision("stop", "charging_above_high", "Stopping",
-                        f"The car is at {_pct(soc)}, at or above the high limit ({_pct(high)}), "
+                        f"The car is at {_pct(soc)}, at or above the maximum charge ({_pct(high)}), "
                         "and charging.")
     if soc >= high and i.active and not i.discharging and house_quiet:
         return Decision("stop", "high_limit", "Stopping",
-                        f"The car is at {_pct(soc)}, at or above the high limit ({_pct(high)}), "
+                        f"The car is at {_pct(soc)}, at or above the maximum charge ({_pct(high)}), "
                         "and the house doesn't need its power.")
     # 4. At the low limit and discharging: stop (unless told to charge)
     if soc <= low and i.discharging and i.charge_signal is not True:
         return Decision("stop", "low_limit", "Stopping",
-                        f"The car is at {_pct(soc)}, at or below the low limit ({_pct(low)}), and was discharging.")
+                        f"The car is at {_pct(soc)}, at or below the keep-at-least level ({_pct(low)}), and was discharging.")
     # 5. Within the limits: keep it running
     if low + margin < soc < high - margin and rested and not only:
         return Decision("start", "in_range", "Starting",
@@ -270,17 +270,17 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
                             f"again, or in {left} min.")
         return Decision(None, "discharge_only_wait", "Discharge only",
                         f"The car is at {_pct(soc)}. It's discharge only for now: it starts when the house needs "
-                        f"power{'' if soc > low + margin else ' and the car is above the keep-at-least'}.")
+                        f"power{'' if soc > low + margin else ' and the car is above the keep-at-least level'}.")
     if soc >= high - margin:
         if retry_wait and house_needs:
             left = round((float(t["house_retry_s"]) - i.charge_stopped_ago) / 60)
-            return Decision(None, "held_high", "Held at the high limit",
+            return Decision(None, "held_high", "Held at the maximum charge",
                             f"The car is at {_pct(soc)}. It charged instead of discharging when started for "
                             f"the house, so it's started for the house again once the house stops needing "
                             f"power and needs it again, or in {left} min.")
-        return Decision(None, "held_high", "Held at the high limit",
+        return Decision(None, "held_high", "Held at the maximum charge",
                         f"The car is at {_pct(soc)}: it starts again when the house needs power.")
     if soc <= low + margin:
-        return Decision(None, "held_low", "Held at the low limit",
+        return Decision(None, "held_low", "Held at the keep-at-least level",
                         f"The car is at {_pct(soc)}: it starts again when there's spare power to charge from.")
     return Decision(None, "idle", "Idle", f"The car is at {_pct(soc)}.")

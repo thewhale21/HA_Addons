@@ -234,7 +234,7 @@ async def handle_limits(request: web.Request) -> web.Response:
         high = wanted.get("high", base.get("base_high", current.get("high")))
         low = wanted.get("low", base.get("base_low", current.get("low")))
         if high is not None and low is not None and low >= high:
-            raise ValueError("The low limit must be below the high limit")
+            raise ValueError("Keep at least must be below the maximum charge")
         for key, value in wanted.items():
             entity_id = link.settings.get("soc_" + key)
             if not entity_id:

@@ -78,7 +78,7 @@ def validate_entry(raw: dict) -> dict:
         try:
             value = float(value)
         except (TypeError, ValueError):
-            raise ValueError(f"The {key} limit must be a number") from None
+            raise ValueError(f"{LIMIT_NAMES[key].capitalize()} must be a number") from None
         check_limit(key, value)
         out[key] = value
     only = raw.get("only")
@@ -91,7 +91,7 @@ def validate_entry(raw: dict) -> dict:
     if out["high"] is None and out["low"] is None and out["only"] is None:
         raise ValueError("Set a maximum charge, a keep-at-least, or charge or discharge only")
     if out["high"] is not None and out["low"] is not None and out["low"] >= out["high"]:
-        raise ValueError("The low limit must be below the high limit")
+        raise ValueError("Keep at least must be below the maximum charge")
     return out
 
 
@@ -121,22 +121,32 @@ class Schedule:
     def __init__(self, data_dir: Optional[str] = None) -> None:
         self._path = os.path.join(data_dir, "schedule.json") if data_dir else None
         self.entries: list[dict] = []
+        self._broken = False  # the saved file can't be read: not kept as the backup
         self._load()
 
     def _load(self) -> None:
         if not self._path:
             return
-        try:
-            with open(self._path, encoding="utf-8") as f:
-                for raw in json.load(f) or []:
-                    try:
-                        self.entries.append(validate_entry(raw))
-                    except ValueError:
-                        pass
-        except FileNotFoundError:
-            pass
-        except Exception:
-            logger.warning("The schedule %s is unreadable: starting empty", self._path)
+        for path in (self._path, self._path + ".bak"):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    saved = json.load(f)
+                if not isinstance(saved, list):
+                    raise ValueError("not a list")
+            except FileNotFoundError:
+                continue
+            except Exception:
+                logger.warning("The schedule %s is unreadable", path)
+                self._broken = path == self._path
+                continue
+            for raw in saved:
+                try:
+                    self.entries.append(validate_entry(raw))
+                except (ValueError, AttributeError, TypeError):
+                    pass
+            if path != self._path:
+                logger.warning("The schedule was read from its backup, %s", path)
+            return
 
     def _save(self) -> None:
         if not self._path:
@@ -145,7 +155,12 @@ class Schedule:
             tmp = self._path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.entries, f, indent=1)
+                f.flush()
+                os.fsync(f.fileno())
+            if os.path.exists(self._path) and not self._broken:
+                os.replace(self._path, self._path + ".bak")
             os.replace(tmp, self._path)
+            self._broken = False
         except Exception:
             logger.warning("Could not save the schedule", exc_info=True)
 
