@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.1 — Seasonal surprises, smoother on phones
+
+- **Improvement:** the seasonal surprises take much less work to draw, so they run more
+  smoothly on phones and tablets and stay sharper on slower ones.
+
 ## 0.73.0 — Seasonal surprises, redrawn
 
 - **Improvement:** the seasonal surprises have been redrawn from scratch: all twelve, and
