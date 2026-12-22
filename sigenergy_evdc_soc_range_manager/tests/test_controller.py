@@ -1168,7 +1168,8 @@ def test_solar_one_or_more_added_together(tmp_path):
     f = m.power_flow()
     assert f["pv_kw"] == 3.4 and m.stats_sample(st, ent, 1000.0).pv_kw == 3.4  # (the unavailable one left out)
     assert f["pv_strings"] == [{"name": "East", "kw": 2.1, "n": 1}, {"name": "West", "kw": 1.3, "n": 2}, {"name": "String 3", "kw": None, "n": 3}]
-    assert f["entities"]["pv2"] == "sensor.s2" and "pv" not in f["entities"]  # (several: each one opens its own)
+    assert f["entities"]["pv2"] == "sensor.s2"  # (several: each one opens its own...)
+    assert f["entities"]["pv"] == "sensor.sigen_dc_charger_solar_power"  # (...and the total, the add-on's sensor of it)
     assert m.readings["pv_strings"] == f["pv_strings"]
     m.observe(st, {**ent, "flow_pv_show": False}, _settings(), 1005.0)
     assert m.power_flow()["pv_strings"] == [] and m.power_flow()["pv_kw"] == 3.4  # just the total

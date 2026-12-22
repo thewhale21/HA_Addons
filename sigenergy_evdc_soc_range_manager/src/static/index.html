@@ -376,6 +376,7 @@
   .fsrc .pkx { padding: 12px 14px; border-radius: 10px; background: var(--hover); }
   .fsrc .pkx .lab { font-size: 13px; font-weight: 500; display: flex; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
   .fsrc .pkx .lab span { color: var(--text2); font-weight: 400; font-size: 12px; }
+  .pvstr .stot { color: inherit; text-decoration: none; border-bottom: 1px dashed var(--text2); }
   .pvstr .srow { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
   .pvstr .srow .pvname { flex: 0 0 130px; width: 130px; box-sizing: border-box; font: inherit; color: var(--text); background: var(--bg);
     border: 1px solid var(--divider); border-radius: 10px; padding: 9px 11px; }
@@ -1518,7 +1519,7 @@ function openEntity(id) {
   window.open('/history?entity_id=' + encodeURIComponent(id), '_blank', 'noopener');
 }
 document.addEventListener('click', (ev) => {
-  const t = ev.target.closest && ev.target.closest('#o-flow [data-entity], #o-chips [data-entity]');
+  const t = ev.target.closest && ev.target.closest('#o-flow [data-entity], #o-chips [data-entity], #s-solar-total [data-entity]');
   if (t) { ev.preventDefault(); openEntity(t.dataset.entity); }
 });
 function drawFlow(f, i, e) {
@@ -2529,7 +2530,7 @@ function drawSolar(force) {
 function drawSolarTotal() {
   const el = $('s-solar-total'); if (!el) return;
   const parts = (state && state.readings && state.readings.pv_strings) || [];
-  el.innerHTML = parts.length > 1 ? `Together <b>${esc(kwShort(state.readings.pv_kw))}</b>` : '';
+  el.innerHTML = parts.length > 1 ? `<a href="#" class="stot" data-entity="sensor.sigen_dc_charger_solar_power" title="sensor.sigen_dc_charger_solar_power">Together <b>${esc(kwShort(state.readings.pv_kw))}</b></a>` : '';
 }
 const solarCount = () => $('s-solar-rows').children.length;
 $('s-solar-add').addEventListener('click', () => { solarRows = solarCount() + 1; drawSolar(); drawPickers(); });

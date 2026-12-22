@@ -19,6 +19,7 @@ from typing import Awaitable, Callable, Optional
 
 from src.controller import CHARGE_STOP_RULES, RULES, Decision, Inputs, bound_limits, decide, house_needs_power, soc_place
 from src.flow import flows, house_load
+from src.ha_entities import PREFIX
 from src.rates import battery_rates
 from src.schedule import describe, only_of
 from src.stats import Sample
@@ -865,7 +866,8 @@ class Manager:
         e = getattr(self, "_entities", None) or {}
         pick = lambda own, base: e.get(own) or e.get(base)  # noqa: E731
         solar = [e.get(k) for k in SOLAR_KEYS if e.get(k)]
-        out = {"pv": solar[0] if len(solar) == 1 else None, "grid": pick("flow_grid_power", "grid_power"),
+        # (the solar circle: your one solar sensor, or with several the add-on's total of them)
+        out = {"pv": solar[0] if len(solar) == 1 else f"sensor.{PREFIX}_solar_power" if solar else None, "grid": pick("flow_grid_power", "grid_power"),
                "battery": pick("flow_battery_power", "battery_power"), "home": pick("flow_home_power", "home_power"),
                "car": pick("flow_car_power", "charger_power"), "grid_v": e.get("grid_voltage"),
                "home_soc": e.get("home_battery_soc"), "car_soc": e.get("vehicle_soc"),

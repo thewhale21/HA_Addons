@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.70.1 — Click the solar total
+
+- **Improvement:** with 2 or more solar sensors, clicking the solar circle's
+  total (the Overview and the dashboard card) or "Together" in Settings ›
+  Statistics › Solar power opens `sensor.sigen_dc_charger_solar_power`.
+
 ## 0.70.0 — One solar list
 
 - **Change:** Settings › Statistics › Solar power is now one list for

@@ -370,6 +370,8 @@ statistics (the losses), the power flow's solar circle and
 - **Show each one on the power flow** (with 2 or more): each one's name and
   power to the left of the solar circle, on the Overview and the dashboard card,
   e.g. **East 2.1 kW** (click one to open its sensor). Off: just the total.
+- **Clicking the total** (the solar circle, or "Together" here) opens
+  `sensor.sigen_dc_charger_solar_power` with 2 or more, or your one sensor.
 
 Upgrading from 0.67.0-0.69.x: if you'd picked solar strings, they become the
 list (in the same order, with their names), replacing the total they were
