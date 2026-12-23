@@ -154,6 +154,12 @@ The easiest start is an AI assistant and some photos: the
 has the steps and a prompt to paste. Or start from the sample: Settings ›
 House file › **Download**.
 
+A file is checked and drawn, out of sight, before it's kept: if anything's
+wrong it says what, and the house you have stays. A file can also say which
+version of the add-on it needs (`"needs": "0.8.0"`), and an older one won't
+take it. If the house in use ever can't be shown, **Put back the last one**
+goes back to the file before it.
+
 ```json
 {
   "name": "My house", "brick": "#a04b36", "tiles": "#4b5452", "facing": 180,

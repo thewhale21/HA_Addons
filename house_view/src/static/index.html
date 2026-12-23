@@ -394,6 +394,7 @@
   <!-- ============ Overview: the house (static/house-view-card.js draws it) ============ -->
   <section id="tab-overview">
     <div class="house-box" id="house"></div>
+    <div class="house-tip" id="house-bad" role="alert" hidden><div class="grow"><b>This house can't be shown</b><div class="note" id="hb-text" style="margin:2px 0 0"></div></div><button class="btn small primary" id="hb-prev">Put back the last one</button><button class="btn small" id="hb-sample">Use the sample house</button><button class="btn small" id="hb-again">Try again</button></div>
     <div class="house-tip" id="house-tip" hidden><div class="grow"><b id="ht-title"></b><div class="note" id="ht-text" style="margin:2px 0 0"></div></div><button class="btn small primary" id="ht-go"></button><button class="btn small" id="ht-x" aria-label="Hide this">Not now</button></div>
   </section>
 
@@ -477,6 +478,7 @@
       <div class="card">
         <h2>House file</h2>
         <div class="note" style="margin:0 0 8px" id="hf-now"></div>
+        <div class="note" id="hf-say" role="alert" style="margin:0 0 10px;color:var(--err-t);font-size:14px" hidden></div>
         <div class="row" style="margin-top:0"><button class="btn small primary" id="hf-load">Load a house file</button><button class="btn small" id="hf-save">Download</button><button class="btn small" id="hf-sample">Use the sample house</button><input type="file" id="hf-file" accept=".json,application/json" hidden></div>
         <div class="note">The file says what your house looks like: its floors, rooms, windows, roof and garden. It stays in your Home Assistant. <details class="more"><summary>More</summary><div>It's a JSON file, in metres; what goes in it is in the add-on's documentation, and the sample house is one to start from (Download). The lights chosen for each room are kept when you load another, by the room's id.</div></details></div>
       </div>
@@ -757,10 +759,39 @@ async function loadHouse() {
   try { hv.data = await api('house'); } catch (e) { hv.version = -1; return; }
   if (!window.HouseView) return;
   const text = JSON.stringify(hv.data.house), first = !hv.view;
-  if (first) { hv.view = new HouseView($('house'), {open: openPage, control: (domain, service, data) => api('control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, service, data})})}); window.houseView = hv.view; }
-  if (text !== hv.text) { hv.text = text; lightHouse(); hv.view.setHouse(hv.data.house); if (first) hv.view.show(hv.data.view.start, null, true); }
+  if (first) { hv.view = new HouseView($('house'), {onlost: newPicture, onbroke: (e) => { drawnOk(); rescue(`It couldn't be drawn (${e.message}).`); }, open: openPage, control: (domain, service, data) => api('control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, service, data})})}); window.houseView = hv.view; }
+  if (text !== hv.text) {
+    hv.text = text; $('house-bad').hidden = true;
+    if (!hv.again && drawing(text)) { rescue('The page closed twice while it was drawing it.'); return; }
+    hv.again = false; lightHouse(); hv.view.setHouse(hv.data.house); if (first && !hv.view.failed) hv.view.show(hv.data.view.start, null, true);
+  }
+  if (!$('house-bad').hidden) return;
   lightHouse(); drawTip();
   if (activeTab === 'settings') refreshRooms();
+}
+// The device dropped the 3D picture and didn't give it back (phones do, while another app is open): a new one
+function newPicture() { hv.view.destroy(); hv.view = null; hv.text = null; loadHouse(); }
+// A house that can't be shown leaves a way back, never an empty page. If the browser itself gives up while drawing
+// it (no error to see), a count kept until it's drawn says so: leaving the page in the usual way clears it.
+function drawnOk() { clearTimeout(drawing.t); try { localStorage.removeItem('house-view-drawing'); } catch (e) {} }
+function drawing(text) {
+  let h = 0; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) | 0;
+  try {
+    const was = JSON.parse(localStorage.getItem('house-view-drawing') || 'null'), n = was && was.h === h ? was.n : 0; if (n >= 2) { drawnOk(); return true; }
+    localStorage.setItem('house-view-drawing', JSON.stringify({h, n: n + 1})); clearTimeout(drawing.t); drawing.t = setTimeout(drawnOk, 4000);
+  } catch (e) {}
+  return false;
+}
+window.addEventListener('pagehide', drawnOk);
+function rescue(why) { $('house-tip').hidden = true; $('hb-text').textContent = `${why} Your lights and other settings are kept.`; $('hb-prev').hidden = !hv.data.previous; $('hb-sample').hidden = hv.data.sample; $('house-bad').hidden = false; }
+$('hb-prev').addEventListener('click', async () => { if (await post('house/previous', {})) toast('The last house is back'); });
+$('hb-sample').addEventListener('click', async () => { if (await post('house/sample', {})) toast('Showing the sample house'); });
+$('hb-again').addEventListener('click', () => { hv.text = null; hv.again = true; loadHouse(); });
+// Whether a house can be kept: null, or what's wrong with it. It's drawn first, out of sight
+function houseFault(d) {
+  if (!d || typeof d !== 'object' || !Array.isArray(d.floors)) return 'it isn\'t a house file (it has no floors)';
+  if (!window.HouseView) return null;
+  const t = HouseView.trial(d); return t.error ? `it can't be drawn: ${t.error}` : null;
 }
 function lightHouse() {
   if (!hv.view || !hv.data) return;
@@ -940,8 +971,14 @@ $('dl-start').addEventListener('change', async (e) => { const v = e.target.value
 $('hf-load').addEventListener('click', () => $('hf-file').click());
 $('hf-file').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return; let d;
-  try { d = JSON.parse(await f.text()); } catch (err) { toast('That isn\'t a house file'); return; }
-  const was = hv.data; if (!await post('house', d)) return;
+  const say = $('hf-say'), no = (why) => { say.hidden = false; say.innerHTML = `<b>${esc(f.name)} wasn't loaded</b>, and your house is as it was: ${esc(why)}.`; };
+  say.hidden = true;
+  try { d = JSON.parse(await f.text()); } catch (err) { no(`it isn't valid JSON (${err.message})`); return; }
+  const was = hv.data;
+  try { await api('house', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({check: d})}); } catch (err) { no(err.message); return; }
+  const bad = houseFault(d); if (bad) { no(bad); return; }
+  if (!await post('house', d)) return;
+  const left = HouseView.trial(d).unknown; if (left.length) { say.hidden = false; say.textContent = `Loaded, but this version leaves out: ${left.join(', ')}. A newer version of the add-on may draw ${left.length === 1 ? 'it' : 'them'}.`; }
   undoToast('House loaded', async () => { if (await post(was.sample ? 'house/sample' : 'house', was.sample ? {} : was.house)) toast('Put back'); });
 });
 $('hf-sample').addEventListener('click', async () => {

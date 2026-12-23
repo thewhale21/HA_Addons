@@ -169,6 +169,15 @@ def check(data) -> dict:
     return data
 
 
+def too_new(data, version: Optional[str]) -> Optional[str]:
+    """The version a house file says it needs ("needs": "0.8.0"), if this one is older."""
+    def parts(v):
+        m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", v) if isinstance(v, str) else None
+        return tuple(map(int, m.groups())) if m else None
+    needs, have = parts(data.get("needs")) if isinstance(data, dict) else None, parts(version)
+    return data["needs"] if needs and have and needs > have else None
+
+
 def floors(house: dict) -> list[dict]:
     """[{"id", "name", "rooms": [{"id", "name"}]}], the house's floors and then its outbuildings'."""
     out = []
@@ -234,6 +243,17 @@ class HouseStore:
         self.house, self.sample = house, False
         logger.info("House loaded: %d floors, %d rooms", len(floors(house)), sum(len(f["rooms"]) for f in floors(house)))
         return house
+
+    @property
+    def has_previous(self) -> bool:
+        return bool(self._path) and os.path.exists(self._path + ".bak")
+
+    def previous(self) -> dict:
+        """Back to the house before this one (which is then the one before)."""
+        if not self.has_previous:
+            raise ValueError("There's no house file from before")
+        with open(self._path + ".bak", encoding="utf-8") as f:
+            return self.save(json.load(f))
 
     def use_sample(self) -> dict:
         if self._path and os.path.exists(self._path):

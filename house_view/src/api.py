@@ -48,6 +48,7 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.router.add_get("/api/house", handle_get_house)
     app.router.add_post("/api/house", handle_set_house)
     app.router.add_post("/api/house/sample", handle_sample_house)
+    app.router.add_post("/api/house/previous", handle_previous_house)
     app.router.add_get("/api/rooms", handle_get_rooms)
     app.router.add_get("/api/rooms/suggest", handle_suggest_rooms)
     app.router.add_get("/api/pages", handle_pages)
@@ -151,7 +152,7 @@ async def handle_card_js(request: web.Request) -> web.Response:
 def _house(app: web.Application) -> dict:
     from src.card_data import payload
     store = app["store"]
-    return {**payload(store.house, app["app_settings"].data), "sample": store.sample}
+    return {**payload(store.house, app["app_settings"].data), "sample": store.sample, "previous": store.has_previous}
 
 
 async def handle_get_house(request: web.Request) -> web.Response:
@@ -161,9 +162,19 @@ async def handle_get_house(request: web.Request) -> web.Response:
 
 async def handle_set_house(request: web.Request) -> web.Response:
     """A house file, checked and kept (Settings › Your house)."""
+    from src.house import check, too_new
     app = request.app
     try:
-        app["store"].save(await request.json())
+        data, health = await request.json(), app["health"]
+        only = isinstance(data, dict) and set(data) == {"check"}  # (looked at, not kept: the page draws it first)
+        data = data["check"] if only else data
+        needs = too_new(data, health.version if health is not None else None)
+        if needs:
+            return _bad_request(f"This house file needs House View {needs}, and this is {health.version}: update the add-on first")
+        if only:
+            check(data)
+            return web.json_response({"status": "ok"})
+        app["store"].save(data)
     except json.JSONDecodeError:
         return _bad_request("This isn't a house file")
     except (ValueError, TypeError, KeyError) as err:
@@ -171,6 +182,16 @@ async def handle_set_house(request: web.Request) -> web.Response:
     except OSError as err:
         return web.json_response({"status": "error", "message": f"Couldn't keep it: {err}"}, status=500)
     app["changed"]()
+    return web.json_response({"status": "ok"})
+
+
+async def handle_previous_house(request: web.Request) -> web.Response:
+    """The house file before this one, back in use."""
+    try:
+        request.app["store"].previous()
+    except (OSError, ValueError) as err:
+        return _bad_request(err)
+    request.app["changed"]()
     return web.json_response({"status": "ok"})
 
 

@@ -9,7 +9,7 @@ import pytest
 
 from src import card_data, card_install, lights
 from src.app_settings import AppSettings
-from src.house import SAMPLE, HouseStore, cars, check, floors, places
+from src.house import SAMPLE, HouseStore, cars, check, floors, places, too_new
 from src.shared_state import SharedState
 
 SRC = Path(__file__).parent.parent / "src"
@@ -186,3 +186,23 @@ def test_garden_lights_are_outside_lights():
         assert not [c for c in cars(house) if c["id"] == "new_light"]
     with pytest.raises(ValueError, match="stringlights"):
         check(_with(item={"t": "stringlights"}))
+
+
+def test_back_to_the_house_before(tmp_path):
+    s = HouseStore(str(tmp_path))
+    assert not s.has_previous
+    with pytest.raises(ValueError):
+        s.previous()
+    s.save(tiny())
+    s.save({**tiny(), "name": "Second"})
+    assert s.has_previous and s.previous()["name"] == "Tiny" and HouseStore(str(tmp_path)).house["name"] == "Tiny"
+    assert s.previous()["name"] == "Second"
+    s.use_sample()
+    assert s.previous()["name"] == "Second" and not s.sample
+
+
+def test_a_file_can_say_which_version_it_needs():
+    assert too_new({"needs": "0.10.0"}, "0.9.1") == "0.10.0"
+    for needs, have in (("0.8.0", "0.8.0"), ("0.8.0", "0.10.0"), ("0.8.0", "dev"), ("0.8.0", None), ("soon", "0.1.0"), (None, "0.1.0")):
+        assert too_new({"needs": needs}, have) is None
+    assert too_new([], "0.1.0") is None

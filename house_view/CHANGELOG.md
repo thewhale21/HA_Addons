@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.8.1 — A house file is checked first
+
+- **Feature:** a house file is checked, and drawn out of sight, before it's
+  kept. If it isn't valid JSON, can't be drawn or needs a newer version of the
+  add-on, it says why and your house stays as it was. What this version can't
+  draw is listed.
+- **Feature:** if the house in use can't be shown, there's a message with
+  **Put back the last one** instead of an empty page.
+- **Fix:** the 3D picture stayed blank when the device had taken its graphics
+  back, e.g. on a phone after choosing a file. It comes back by itself now, on
+  the page and the dashboard card.
+
 ## 0.8.0 — More roofs, and garden lights
 
 - **Feature:** hipped roofs, with one end or both sloping, and flat roofs, with

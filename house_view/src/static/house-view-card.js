@@ -608,7 +608,7 @@
     .info li.cols { gap: 0; margin: -6px 0 4px 8px; } .cols button { flex: 1 1 0; min-width: 0; max-width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; } .cols button::before { content: ""; display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--s); box-shadow: inset 0 0 0 1px rgba(60,75,90,.35); }
     .picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .picks label { flex: 1 1 88px; font-size: 12px; } .picks select { display: block; width: 100%; min-height: 38px; margin-top: 2px; border: 1px solid rgba(120,135,150,.45); border-radius: 9px; background: transparent; color: inherit; font: inherit; } .night .picks option { background: #141d2d; }
     .info button:focus-visible, .info input:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; } .info .oops { margin: 10px 0 0; padding: 8px 10px; border-radius: 9px; background: #fde8e6; color: #8f1d14; font-size: 12px; } .info .oops:empty { display: none; }
-    .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; } .msg[hidden] { display: none; }
+    .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; } .msg[hidden] { display: none; } .broken canvas, .broken .labels, .broken .bar, .broken button, .broken .info { visibility: hidden; }
     @media (prefers-reduced-motion: reduce) { .lab, .info, .sw::before, .sw::after { transition: none; } }`;
   // How the walls stand on an open floor: [inside, outside nearest you, outside behind], in metres
   const WALLS = {cut: ['Walls cut away', [1.15, .32, 2.35], '<path class="fill" d="M3 7l9-4v10l-9 4z"/><path d="M3 17l9 4 9-4M12 13l9 4v-3"/>'], up: ['Walls up', [5, 5, 5], '<path class="fill" d="M3 7l9 4 9-4v10l-9 4-9-4z"/><path d="M3 7l9-4 9 4M12 11v10"/>'], down: ['Walls down', [.12, .12, .12], '<path class="fill" d="M12 11l9 4-9 4-9-4z"/><path d="M3 15v2l9 4 9-4v-2"/>']};
@@ -627,10 +627,15 @@
       this.view = 'house'; this.sel = null; this.lights = {}; this.night = {v: 0, t: 0}; this.sun = {az: 215, el: 48}; this.mode = 'day'; this.facing = 0;
       this.cam = {yaw: -.6, pitch: .5, dist: 40, x: 0, y: 0, z: 2}; this.to = {...this.cam}; this.zoom = 1; this.pan = [0, 0]; this.spin = [0, 0]; this.scale = 1; this.slow = 0; this.groups = []; this.apart = {v: 0, t: 0};
       const still = matchMedia('(prefers-reduced-motion: reduce)'); this.still = still.matches; this.onStill = () => { this.still = still.matches; }; still.addEventListener?.('change', this.onStill); this.mq = still;
-      this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; this.groups = []; }); this.cv.addEventListener('webglcontextrestored', () => { this.setup(); this.build(); this.goal(); for (const g of this.groups) { g.show.v = g.show.t; g.open.v = g.open.t; } this.draw(); this.wake(); });
+      this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; this.groups = []; this.gonePicture(); }); this.cv.addEventListener('webglcontextrestored', () => { if (this.gone) return; clearTimeout(this.lostT); this.setup(); this.build(); this.goal(); for (const g of this.groups) { g.show.v = g.show.t; g.open.v = g.open.t; } this.draw(); this.wake(); });
       this.hands(); this.ro = new ResizeObserver(() => this.size()); this.ro.observe(this.el); this.setup(); this.size();
     }
-    destroy() { this.gone = true; cancelAnimationFrame(this.raf); this.ro.disconnect(); this.mq.removeEventListener?.('change', this.onStill); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
+    destroy() { this.gone = true; clearTimeout(this.lostT); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.mq.removeEventListener?.('change', this.onStill); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
+    // The device took its graphics back (phones do, with another app open): if they aren't given again soon
+    // after it's looked at, whoever made this picture makes a new one (opt.onlost)
+    gonePicture() { clearTimeout(this.lostT); this.lostT = setTimeout(() => { if (this.gone || this.gl) return; if (document.hidden) { this.gonePicture(); return; } if (this.opt.onlost) this.opt.onlost(); else this.say('The 3D picture stopped. Open this page again to bring it back.'); }, 1500); }
+    // The house can't be drawn: say so, rather than an empty picture
+    broke(e) { console.error('House View', e); this.failed = true; this.groups = []; this.el.classList.add('broken'); this.say('This house couldn’t be drawn.'); this.opt.onbroke?.(e); }
     // The walls up, cut away (so you can see in) or down: kept in this browser
     setWalls(w) { if (!WALLS[w]) return; this.walls = w; try { localStorage.setItem('house-view-walls', w); } catch (e) { /* not kept */ } WALLS[w][1].forEach((v, i) => { this.wall[i].v = min(this.wall[i].v, 2.7); this.wall[i].t = v; }); this.buttons(); this.aim(); this.wake(); }
     say(text) { this.msg.textContent = text || ''; this.msg.hidden = !text; }
@@ -649,7 +654,8 @@
     picture(data, w, h) { const gl = this.gl, t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, data); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; }
 
     // ---------- the house ----------
-    setHouse(house) {
+    setHouse(house) { if (this.failed) this.say(''); this.failed = false; this.el.classList.remove('broken'); try { this.putHouse(house); } catch (e) { this.broke(e); } }
+    putHouse(house) {
       this.house = JSON.parse(JSON.stringify(house)); const H = this.house; this.rooms = []; this.floors = [];
       const take = (B, out) => { for (const F of B.floors || []) { this.floors.push({F, B, out, i: this.floors.length}); for (const r of F.rooms) { r.i = this.rooms.length < MAXR ? this.rooms.length : -1; r.mid = middle(r.poly); r.area = abs(area2(r.poly)) / 2; r.lamps = (r.lamps || [r.mid]).map((p) => [p[0], p[1], p[2] ?? min((F.height || 2.5) - .32, F.attic ? 1.75 : 9)]); r.F = F; if (r.i >= 0) this.rooms.push(r); } } };
       take(H, false); for (const o of H.outbuildings || []) { o.brick = o.brick || H.brick; take(o, true); }
@@ -764,7 +770,8 @@
     // ---------- drawing ----------
     size() { const r = this.el.getBoundingClientRect(); if (!r.width || !r.height) return; const first = !this.W; this.W = r.width; this.H = r.height; this.el.classList.toggle('narrow', this.W < 600); this.fitCanvas(); if (this.house) this.goal(first); this.draw(); this.wake(); }
     fitCanvas() { const k = min(devicePixelRatio || 1, 2) * (this.sharp ? 1 : this.scale), w = max(1, round(this.W * k)), h = max(1, round(this.H * k)); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } }
-    wake() { if (!this.raf && !this.gone) { this.last = 0; this.raf = requestAnimationFrame((t) => this.tick(t)); } }
+    wake() { if (!this.raf && !this.gone && !this.failed) { this.last = 0; this.raf = requestAnimationFrame((t) => this.frame(t)); } }
+    frame(t) { try { this.tick(t); } catch (e) { cancelAnimationFrame(this.raf); this.raf = 0; this.broke(e); } }
     tick(now) {
       this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false; if (this.sharp) { this.sharp = false; this.fitCanvas(); }
       const ease = (o, k) => { const d = o.t - o.v; if (abs(d) < .002 || this.still) { if (d) busy = busy || !this.still; o.v = o.t; } else { o.v += d * (1 - Math.exp(-dt * k)); busy = true; } };
@@ -777,7 +784,7 @@
       if (this.last && real < 400 && busy) { this.slow = this.slow * .92 + real * .08; if (++this.frames > 25 && this.slow > 30 && this.scale > .55) { this.scale = max(.5, this.scale * .8); this.slow = 16; this.frames = 0; this.fitCanvas(); } } else this.frames = 0;
       // (a slower device draws smaller while it moves, and sharp again once it's still)
       if (!busy && !this.held && this.scale < 1) { this.sharp = true; this.fitCanvas(); }
-      this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.tick(t));
+      this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.frame(t));
     }
     // where each part is just now
     place() {
@@ -1013,6 +1020,21 @@
       } else return false; return true;
     },
   });
+  // How big a piece is as drawn, at r 0 round its own place: [x0, y0, x1, y1, top], or null (for the add-on's editor)
+  HouseView.foot = (it) => { if (!PIECES[it.t]) return null; const M = new Mesh(); furniture(M, {...it, r: 0, x: 0, y: 0, ...(it.to ? {to: [it.to[0] - it.x, it.to[1] - it.y, it.to[2]]} : {}), light: -1}, {height: 2.45}); const b = [1e9, 1e9, -1e9, -1e9, 0]; for (let i = 0; i < M.v.length; i += STRIDE) { const x = M.v[i], y = M.v[i + 1]; b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); b[4] = max(b[4], M.v[i + 2]); } return b[2] < b[0] ? null : b; };
+  HouseView.floors = Object.fromEntries(Object.entries(FLOORS).map(([k, v]) => [k, v[0]]));
+  /* Whether a house can be drawn, before it's kept: all of it is made, but not shown.
+   * {error: what went wrong or null, unknown: [what's in it that this version leaves out]} */
+  HouseView.trial = (house) => {
+    const nil = () => {}, gl = new Proxy({}, {get: (o, k) => typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? 1 : () => ({})}), v = Object.create(HouseView.prototype), unknown = new Set();
+    Object.assign(v, {gl, cv: {setAttribute: nil}, groups: [], links: [], moving: new Map(), things: {}, lights: {}, here: {}, climate: {}, pages: {}, alerts: [], opt: {}, view: 'house', sel: null, buttons: nil, names: nil, goal: nil, tell: nil, wake: nil});
+    try {
+      const all = [house, ...(house.outbuildings || [])], ROOFS = ['gable', 'hip', 'flat', 'lean', 'frontgable', 'chimney', 'solar', 'rooflight'];
+      for (const it of [...all.flatMap((B) => B.floors.flatMap((F) => F.items || [])), ...((house.site || {}).items || [])]) if (!PIECES[it.t]) unknown.add(String(it.t)); for (const r of all.flatMap((B) => B.roofs || [])) if (!ROOFS.includes(r.t)) unknown.add(`${r.t} roof`);
+      v.putHouse(house); const bad = v.groups.find((g) => g.box && !g.box.every(Number.isFinite)); if (bad) throw Error(`part of ${bad.f ? bad.f.F.name || bad.f.F.id : 'the garden'} has no size or place`);
+      return {error: null, unknown: [...unknown]};
+    } catch (e) { return {error: String(e.message || e).slice(0, 160), unknown: [...unknown]}; }
+  };
   window.HouseView = HouseView;
 
   // ---------- which rooms are lit ----------
@@ -1080,7 +1102,7 @@
       } catch (e) { if (!this._data) this._say(e.message); }
     }
     _open() {
-      if (!this._view) { const box = document.createElement('div'); box.className = 'box'; this._root.querySelector('ha-card').append(box); this._view = new HouseView(box, {walls: this._config.walls, control: (d, s, data) => this._hass.callService(d, s, data), open: (p) => this._go(p), onview: (v) => { this._keep = v; }}); this._size(); }
+      if (!this._view) { const box = document.createElement('div'); box.className = 'box'; this._root.querySelector('ha-card').append(box); this._view = new HouseView(box, {onlost: () => { this._view.destroy(); this._view = null; box.remove(); if (this.isConnected) { this._open(); this._live(); } }, walls: this._config.walls, control: (d, s, data) => this._hass.callService(d, s, data), open: (p) => this._go(p), onview: (v) => { this._keep = v; }}); this._size(); }
       this._say(''); this._seen = null; const v = this._view, c = this._config; v.setSun(this._sun()); v.setLights(roomLights(this._data.rooms, this._hass.states)); this._climate(); v.setHouse(this._data.house); v.bar.style.display = v.wbtn.style.display = v.hbtn.style.display = v.ebtn.style.display = c.buttons === false ? 'none' : ''; v.show(this._keep || c.view || (this._data.view || {}).start || 'house', null, true); this._live();
     }
     _sun() { const w = this._data.view || {}; return HouseView.sunFrom({daylight: this._config.daylight || w.daylight, facing: w.facing}, this._hass.states['sun.sun']); }
