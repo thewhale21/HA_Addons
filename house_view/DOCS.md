@@ -21,6 +21,12 @@ con.
   browser remembers it.
 - **Tap an outside light** that has lights chosen, or its name, for its panel:
   on its own floor, or with all the floors in view.
+- **A green dot** by a room's name: someone's moving in there.
+- **Alerts** (top right): smoke, gas, a leak or another problem, in red; a low
+  battery, a door, window, garage door or gate open after dark, or a bin to put
+  out, in yellow. Tap for the list, and one in it to go to its room.
+- **The Energy button** (bottom left): solar, or the battery's charge when
+  there's none. Tap it for the rest.
 - **The Heating button** (bottom left) shows the whole house's temperature and
   opens its thermostat. Orange means it's heating, blue cooling.
 - With your device's reduced motion setting on, it goes straight from one
@@ -32,7 +38,7 @@ a wall tablet.
 
 ## Lights and heating
 
-In a room's panel:
+In a room's panel (each only if the room has it):
 
 - **Lights:** a switch for each, a slider for those that dim, and, with more
   than one, a switch at the top for them all (off if any are on, else on).
@@ -40,10 +46,18 @@ In a room's panel:
   for what it's set to, and buttons for the modes it has. A few taps on − or +
   are sent as one change. While it's off, only the modes show.
 
+- **Colour:** a light that can has buttons for warm to cool white, and for
+  colours.
+- **Fan, swing and preset:** for an air conditioner that has them.
+- **Everything else:** sensors as readings; blinds with Open, Stop and Close
+  (and a slider if they can stop part way); a TV or speaker with its switch,
+  play or pause and volume; fans; scenes. A garage door or gate needs a second
+  tap to open. Locks are only shown.
+
 What you ask for shows at once. If Home Assistant can't do it, the panel says
 so and goes back to how things are.
 
-It can only change the lights and thermostats chosen in Settings. On the
+It can only change what's chosen in Settings. On the
 add-on's page, the add-on asks Home Assistant; on a dashboard, the card asks as
 whoever is signed in, so it can't do what they can't. To only show things,
 turn off **Settings › Control from the house**, or add `control: false` to one
@@ -63,6 +77,18 @@ card.
   Home Assistant (`/lovelace/loft`). **Tapping a room** can open it straight
   away instead of showing the panel; then that room's lights and heating
   aren't in reach from the house. The browser's Back button comes back.
+- **Room sensors and more:** what else is in each room. **Suggest** finds
+  temperature, humidity, motion, smoke and leak sensors, door and window
+  sensors, blinds and media players by their area or name.
+- **Doors, windows, blinds, TVs and bins:** what moves each one drawn. A door,
+  window or gate: a binary sensor, a cover or a helper that's on. A blind or
+  curtains: a cover. A TV: its media player, or a plug or helper. A bin: a
+  sensor that says *today* or *tomorrow*, a number of days or a date, or
+  anything that's on when it's due. A door with nothing picked stays as the
+  house file has it. Each is known by where it is in the house file, so if you
+  move a window there, pick its sensor again.
+- **Energy:** power sensors in W or kW, and the battery's charge in %. If the
+  battery or grid shows the wrong way round, change what above zero means.
 - **Cars:** what says each car is home: a device tracker or person that's
   *home*, or a binary sensor or helper that's *on*. The car drives in and out
   as it changes. With nothing picked it's always there; if Home Assistant
@@ -167,7 +193,8 @@ House file › **Download**.
   gap; `at` a point on the wall; `w` its width; `sill` and `head` its bottom
   and top. Windows: `cols`, `rows` and `lead` (thin bars). Doors:
   `hinge: "b"` for the other side, `swing: "-"` for the other way, `open` in
-  degrees, `color`, `boards: 1` for a boarded one. `front`: `lights: 2` for
+  degrees, `color`, `boards: 1` for a boarded one. Any opening: `name`, if
+  the room and side it's listed by wouldn't be clear. `front`: `lights: 2` for
   glazed strips, `top` the height of a light above (with a higher `head`).
   `folding`: `leaves`, and `open: 0` for closed.
 - **Items:** `t`, `x`, `y`, `r` (turned, in degrees; at 0 its back is towards
@@ -222,5 +249,6 @@ Anything it doesn't know (e.g. another kind of furniture) is left out.
 ## Sensors
 
 `sensor.house_view_status`, and `sensor.house_view_rooms_lit`: how many rooms
-have a light on, with their names in its `rooms` attribute. They show as
+have a light on, with their names in its `rooms` attribute (and outside lights
+in `outside`). They show as
 unavailable while the add-on is stopped.

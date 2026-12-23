@@ -6,7 +6,14 @@
 Your home as a 3D doll's house, as a page and a dashboard card. Take the
 roof off, slide the floors apart, and see which rooms have a light on: each
 room glows in its lights' own colour and brightness. Tap a room to control its
-lights and air con.
+lights, heating, blinds and TV and see its sensors.
+
+- Doors and windows open in the picture as they do in your house, blinds draw,
+  cars come and go, and the bin that's due out is ringed.
+- Alerts for smoke, leaks and low batteries, and anything left open after dark.
+- Solar, battery, grid and car charger at a glance.
+- Works for any house: describe yours in a file, or have an AI assistant write
+  it from your photos ([how](#make-your-own-house)).
 
 [Full documentation][docs] (also the add-on's **Documentation** tab).
 
@@ -41,16 +48,21 @@ change it.
    lights to rooms by their area and name, then add or remove any.
 3. **Settings › Heating and air con:** say which thermostat is for the whole
    house, and which rooms have their own.
-4. **Settings › Cars:** pick what says each car is home, and it's on the drive
+4. **Settings › Room sensors and more:** press **Suggest**, then add or remove
+   any: temperatures, motion, smoke alarms, blinds, TVs, scenes.
+5. **Settings › Doors, windows, blinds, TVs and bins:** pick what moves each
+   one in the picture.
+6. **Settings › Energy:** your solar, battery, grid and charger sensors.
+7. **Settings › Cars:** pick what says each car is home, and it's on the drive
    only when it is.
-5. **Settings › Room dashboards:** if you like, pick a dashboard for a room to
+8. **Settings › Room dashboards:** if you like, pick a dashboard for a room to
    open, for its other sensors.
-6. **Settings › Daylight:** say which way the front of the house faces.
-7. **On a dashboard:** add a **Manual** card with
+9. **Settings › Daylight:** say which way the front of the house faces.
+10. **On a dashboard:** add a **Manual** card with
    `type: custom:house-view-card`.
 
-It can only change the lights and thermostats you've chosen. To have it just
-show them, turn off **Settings › Control from the house**.
+Only the house file is needed; the rest is up to you. It can only change what
+you've chosen, and never a lock. To have it just show things, turn off **Settings › Control from the house**.
 
 ## Make your own house
 
@@ -112,13 +124,14 @@ OPENINGS, in the floor's "openings"
 - {"k": kind, "at": [x, y], "w": width}. "at" is the middle of the opening and must be on a wall's middle line, clear of the corners.
 - Kinds: window, door (inside or back door), front (front door), french, folding, garage, arch, gap (no door).
 - Windows: sill and head (heights of the bottom and top), cols and rows (panes). Doors: color, hinge "b" for the other side, swing "-" to open the other way, open (degrees), boards 1 for a boarded door.
+- Put in every outside door and window you can see, each in its right place: they can open and close with sensors, and are listed by room and side ("Kitchen window (left)"). Give one a "name" if that wouldn't be clear.
 
 ITEMS, in the floor's "items"
 - {"t": type, "x": x, "y": y, "r": degrees}, x and y its middle. r turns it: 0 = its back to the back of the house, 180 = its back to the front, 90 = its back to the left side, -90 = its back to the right side. A sofa against the left wall is r 90.
 - w is its width along its own back, d its depth, h its height, c its colour. To stand against a wall, its middle is the wall's middle line, plus half the wall's thickness, plus half of d.
 - Types: sofa (chaise "l" or "r"), armchair, table (round 1 with wire 1), chair, stool, bed (frame colour, padded = headboard colour), bedside, wardrobe, drawers, desk, officechair, bookcase, cube, tv (wallz = height, if on the wall), fireplace, radiator (column 1), rug, plant, lamp, box (any plain block), picture, clock, mirror, shelf, rack, curtains, aircon, treadmill, pedalbin, toilet, basin, bath.
 - Kitchen: units (w needed; top = worktop colour; has = [["sink", x], ["hob", x], ["washer", x]], x along it from its middle), wallunits (w needed), tall (a tall unit or fridge freezer; oven 1).
-- Curtains, and anything high on an OUTSIDE wall, also need "ext": 1.
+- Curtains, and anything high on an OUTSIDE wall, also need "ext": 1. Put in each TV and pair of curtains: a TV lights up while it's on, and curtains can draw.
 - Inside walls are drawn cut at 1.15 m, so leave out what hangs higher on them, or place it lower.
 - Keep doorways and the way through each room clear, and don't let things overlap.
 
@@ -135,8 +148,8 @@ ROOFS, a list beside "floors". Heights are from the ground. "over" is the id of 
 
 OUTSIDE
 - "outbuildings": [{"id", "name", "floors", "roofs"}] for a garage or shed: the same format and the same x and y.
-- "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for brick, "railings" for black railings on a low wall, "wire" for posts and wire, "gate" for a boarded gate between panels, with "gate": [from, to] in metres along the line), "hedges": [[x0, y0, x1, y1, height, width, colour]], "trees": [[x, y, height, "fir", "bare" or "spiky"]], "items": []}. In front of the house y is negative. Areas shouldn't overlap.
-- Items for the site: car, bin, bbq, pots, table, chair, steps, battery, outdoorunit, pier. The car takes c, roof (colour) and l (length), and faces the street at r 0; give each car an "id" and a "name" ("Blue car"), so it can be shown only while it's home; pier is a brick gate pier. Fixed to an outside wall, put pipe, lantern and charger in the floor's items with "out": 1, and a hanging porch light as pendant (z0 = its height). Give each outside light an "id" and a "name" ("Porch light"), so it can be controlled.
+- "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for brick, "railings" for black railings on a low wall, "wire" for posts and wire, "gate" for a boarded gate between panels, with "gate": [from, to] in metres along the line, and a "name"), "hedges": [[x0, y0, x1, y1, height, width, colour]], "trees": [[x, y, height, "fir", "bare" or "spiky"]], "items": []}. In front of the house y is negative. Areas shouldn't overlap.
+- Items for the site: car, bin, bbq, pots, table, chair, steps, battery, outdoorunit, pier. The car takes c, roof (colour) and l (length), and faces the street at r 0; give each car an "id" and a "name" ("Blue car"), so it can be shown only while it's home; pier is a brick gate pier. One bin for each real one, with its colour (c) and a "name" ("Green bin"), so the one that's due out can be picked out. Fixed to an outside wall, put pipe, lantern and charger in the floor's items with "out": 1, and a hanging porch light as pendant (z0 = its height). Give each outside light an "id" and a "name" ("Porch light"), so it can be controlled.
 
 A SMALL WORKING EXAMPLE
 {"format": 1, "name": "Example", "brick": "#a8573f", "tiles": "#5b4a45", "facing": 180,

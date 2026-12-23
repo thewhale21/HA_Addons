@@ -9,7 +9,8 @@ import re
 
 DOMAINS = ("light", "switch", "input_boolean")
 MAX_PER_ROOM = 30
-KEEP = ("friendly_name", "brightness", "rgb_color", "supported_color_modes")
+KEEP = ("friendly_name", "brightness", "rgb_color", "supported_color_modes",
+        "color_mode", "color_temp_kelvin", "min_color_temp_kelvin", "max_color_temp_kelvin")
 # Words that say nothing about which room it is
 _COMMON = {"room", "light", "lights", "lamp", "lamps", "the", "a", "ceiling", "floor", "switch", "main", "and", "my"}
 _SAME = {"lounge": "living", "sitting": "living", "toilet": "cloakroom", "wc": "cloakroom", "loo": "cloakroom", "hallway": "hall",
@@ -38,15 +39,19 @@ def _words(text: str) -> list[str]:
     return [_SAME.get(w, w) for w in re.findall(r"[a-z]+|\d+", (text or "").lower())]
 
 
-def suggest(floors: list, entities: list, chosen: dict) -> dict:
+def _is_light(entity: dict) -> bool:
+    return entity["entity_id"].startswith("light.")
+
+
+def suggest(floors: list, entities: list, chosen: dict, wanted=_is_light) -> dict:
     """Lights that look like they're in a room, by the name of their area in Home Assistant or their
     own: {room id: [entity ids]}. Only lights not in a room yet, each in the room that fits best.
-    entities: [{"entity_id", "name", "area"}]."""
+    entities: [{"entity_id", "name", "area"}]. wanted: which of them to suggest (the lights)."""
     used = {e for ids in chosen.values() for e in ids}
     rooms = [(r["id"], _words(r["name"])) for f in floors for r in f["rooms"]]
     out: dict = {}
     for e in entities:
-        if e["entity_id"] in used or not e["entity_id"].startswith("light."):
+        if e["entity_id"] in used or not wanted(e):
             continue
         best = (0.0, None)
         for source, weight in ((e.get("area"), 2.0), (e.get("name"), 1.0)):

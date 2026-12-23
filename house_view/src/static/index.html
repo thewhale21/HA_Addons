@@ -416,6 +416,24 @@
         <div id="cl-list"></div>
       </div>
       <div class="card">
+        <h2>Room sensors and more</h2>
+        <div class="row" style="margin-top:0"><div class="grow note" style="margin:0">What else is in each room: temperature, motion, smoke and leak sensors, blinds, TVs and speakers, fans, scenes, locks (shown only). They're in the room's panel; its temperature is by its name, with a green dot while someone's moving. <details class="more"><summary>More</summary><div>Smoke, gas, a leak, a problem or a low battery shows as an alert over the house. So does a door, window or garage door that's open after dark. Blinds, TVs, fans and scenes can be worked from the panel.</div></details></div><button class="btn small" id="tg-suggest">Suggest</button></div>
+        <div id="tg-list"></div>
+      </div>
+      <div class="card">
+        <h2>Doors, windows, blinds, TVs and bins</h2>
+        <div class="note" style="margin:0 0 4px">What moves each one in the picture: a door or window opens with its sensor, a blind or curtains with theirs, a TV lights up while it's on, and a bin is ringed when it's due out. What you pick is in the room's panel too. <details class="more"><summary>More</summary><div>For a bin: a sensor saying <i>today</i> or <i>tomorrow</i>, a number of days or a date; or anything that's on when it's due. A part is known by where it is in the house file: if you move a window there, pick its sensor again.</div></details></div>
+        <div id="pt-list"></div>
+        <div class="rl" style="border-top:1px solid var(--divider)"><b>Add</b><div class="rl-r"><select id="pt-what" aria-label="Part of the house" style="width:100%"></select><div class="combo" id="pt-combo"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pt-ul" aria-label="What moves it" autocomplete="off" spellcheck="false"><ul class="combo-list" id="pt-ul" role="listbox" hidden></ul></div></div></div>
+      </div>
+      <div class="card">
+        <h2>Energy</h2>
+        <div class="note" style="margin:0 0 4px">Solar, battery, grid and car charger readings, behind an <b>Energy</b> button on the house. Pick any you have: power sensors in W or kW.</div>
+        <div id="en-list"></div>
+        <div class="row" style="margin-top:12px"><div class="grow">Battery power above zero means</div><div class="seg" id="en-battery" role="group" aria-label="Battery power above zero means"><button data-v="0">Discharging</button><button data-v="1">Charging</button></div></div>
+        <div class="row"><div class="grow">Grid power above zero means</div><div class="seg" id="en-grid" role="group" aria-label="Grid power above zero means"><button data-v="0">Importing</button><button data-v="1">Exporting</button></div></div>
+      </div>
+      <div class="card">
         <h2>Room dashboards</h2>
         <div class="note" style="margin:0 0 4px">A dashboard for a room's other sensors. Its panel gets a <b>More on this room</b> button that opens it. Pick one of your dashboards or a view in it, or paste its address.</div>
         <div class="row" style="margin-top:8px"><div class="grow">Tapping a room<div class="note" style="margin:0" id="pg-note"></div></div><div class="seg" id="pg-tap" role="group" aria-label="Tapping a room"><button data-v="panel">Shows its panel</button><button data-v="page">Opens its dashboard</button></div></div>
@@ -428,7 +446,7 @@
       </div>
       <div class="card">
         <h2>Control from the house<span class="spacer"></span><label class="switch"><input type="checkbox" id="ctl-on" aria-label="Control from the house"><span></span></label></h2>
-        <div class="note" style="margin:0">Lights can be turned on, off and dimmed, and the heating set, by tapping the house here and on the dashboard card. Only the lights and thermostats chosen above. Off: it only shows them. <details class="more"><summary>More</summary><div>For one card that only shows them, e.g. on a screen anyone can reach, add <code>control: false</code> to that card. On a dashboard, Home Assistant is asked as whoever is signed in, so what they aren't allowed to change stays that way.</div></details></div>
+        <div class="note" style="margin:0">Lights, heating, blinds, TVs, fans and scenes can be worked by tapping the house, here and on the dashboard card. Only what's chosen above. Off: it only shows them. <details class="more"><summary>More</summary><div>For one card that only shows them, e.g. on a screen anyone can reach, add <code>control: false</code> to that card. On a dashboard, Home Assistant is asked as whoever is signed in, so what they aren't allowed to change stays that way.</div></details></div>
       </div>
       <div class="card">
         <h2>Daylight</h2>
@@ -748,6 +766,7 @@ function lightHouse() {
   if (!hv.view || !hv.data) return;
   const s = state || {};
   hv.view.setLights(HouseView.roomLights(hv.data.rooms, s.lights));
+  hv.view.setAll(HouseView.readAll(hv.data, s.things));
   hv.view.setPages(hv.data.pages, hv.data.tap === 'page');
   hv.view.setHere(HouseView.whatsHome(hv.data.cars, s.cars));
   hv.view.setClimate(HouseView.placeClimate(hv.data.climate, s.climate), hv.data.control !== false);
@@ -766,10 +785,10 @@ function drawTip() {
 }
 $('ht-x').addEventListener('click', () => { $('house-tip').hidden = true; try { localStorage.setItem('house-view-tip', '1'); } catch (e) {} });
 function renderState(s) {
-  const was = JSON.stringify([(state || {}).lights, (state || {}).climate, (state || {}).cars, (state || {}).sun]);
+  const was = JSON.stringify([(state || {}).lights, (state || {}).climate, (state || {}).cars, (state || {}).things, (state || {}).sun]);
   state = s;
   if (s.house_version !== hv.version) { hv.version = s.house_version; loadHouse(); }
-  else if (JSON.stringify([s.lights, s.climate, s.cars, s.sun]) !== was) { lightHouse(); if (activeTab === 'settings') { drawChips(); if (rl.cars) drawCars(rl.cars, rl.home); } }
+  else if (JSON.stringify([s.lights, s.climate, s.cars, s.things, s.sun]) !== was) { lightHouse(); if (activeTab === 'settings') { drawChips(); if (rl.cars) drawCars(rl.cars, rl.home); } }
   const c = s.card || {}, el = $('s-card');
   const html = kv([['Card', !c.status ? 'Setting up…' : c.status === 'manual'
     ? `<span class="chip warn">Add it by hand</span><div class="sub">${esc(c.detail || '')}. Settings › Dashboards › ⋮ › Resources: <code>${esc(c.url || '')}</code> (JavaScript module)</div>`
@@ -785,14 +804,14 @@ async function refreshRooms(force) {
   let d, s; try { [d, s] = await Promise.all([api('rooms'), api('settings')]); } catch (e) { return; }
   if (force || !rl.ents.length || Date.now() - rl.at > 60000) { try { rl.ents = (await api('sensors/entities')).entities; rl.at = Date.now(); } catch (e) { rl.ents = []; } }
   rl.settings = s;  $('ctl-on').checked = d.control !== false;
-  const same = JSON.stringify([rl.places, rl.rooms, rl.n]) === JSON.stringify([d.places, d.rooms, rl.ents.length]); rl.places = d.places; rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {}); drawPages(d.pages || {}, d.tap);
+  const same = JSON.stringify([rl.places, rl.rooms, rl.n]) === JSON.stringify([d.places, d.rooms, rl.ents.length]); rl.places = d.places; rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {}); drawPages(d.pages || {}, d.tap); drawThings(d.things || {}); drawParts(d); drawEnergy(d.energy || {});
   if (!same && !(document.activeElement && document.activeElement.closest('#rl-list'))) drawRooms(); else drawChips();
   $('dl-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.daylight));
   if (document.activeElement !== $('dl-facing')) { $('dl-facing').innerHTML = FACING.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('dl-facing').value = s.facing == null ? '' : String(s.facing); }
   if (document.activeElement !== $('dl-start')) { $('dl-start').innerHTML = [['house', 'The whole house'], ['all', 'All floors'], ...d.floors.map((f) => [f.id, f.name])].map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join(''); $('dl-start').value = s.start; if ($('dl-start').selectedIndex < 0) $('dl-start').value = 'house'; }
   if (hv.data) { const n = d.floors.reduce((t, f) => t + f.rooms.length, 0); $('hf-now').innerHTML = `${hv.data.sample ? '<span class="chip">Sample</span>' : '<span class="chip ok">Yours</span>'} ${esc(hv.data.house.name || 'House')}: ${d.floors.length} floors, ${n} rooms`; $('hf-sample').hidden = hv.data.sample; }
 }
-const entName = (id) => { const e = rl.ents.find((x) => x.entity_id === id), s = ((state || {}).lights || {})[id]; return (s && s.attributes.friendly_name) || (e && e.name) || id; };
+const entName = (id) => { const e = rl.ents.find((x) => x.entity_id === id), s = ((state || {}).lights || {})[id] || ((state || {}).things || {})[id]; return (s && s.attributes.friendly_name) || (e && e.name) || id; };
 function drawRooms() {
   $('rl-list').innerHTML = rl.places.map((f) => `<div class="rl-floor">${esc(f.name)}</div>` + f.rooms.map((r) => `<div class="rl" data-room="${esc(r.id)}"><b>${esc(r.name)}</b><div class="rl-r"><div class="rl-chips"></div><div class="combo"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cl-${esc(r.id)}" aria-label="Add a light to ${esc(r.name)}" autocomplete="off" spellcheck="false"><ul class="combo-list" id="cl-${esc(r.id)}" role="listbox" hidden></ul></div></div></div>`).join('')).join('');
   const where = {}; for (const f of rl.places) for (const r of f.rooms) for (const e of rl.rooms[r.id] || []) (where[e] = where[e] || []).push(r.name);
@@ -819,6 +838,52 @@ function drawClimate(climate) {
   const html = list.length ? list.map((e) => `<div class="row"><div class="grow" style="min-width:0">${esc(e.name)}<div class="note" style="margin:0;overflow-wrap:anywhere">${esc(e.entity_id)}</div></div><select data-climate="${esc(e.entity_id)}" aria-label="Where ${esc(e.name)} is">${opts}</select></div>`).join('') : '<div class="note">No thermostats or air conditioners (climate entities) found in Home Assistant.</div>';
   if (box._was !== html) { box._was = html; box.innerHTML = html; } box.querySelectorAll('select').forEach((s) => { s.value = climate[s.dataset.climate] || ''; if (s.selectedIndex < 0) s.value = ''; });
 }
+// what else is in each room
+const THINGS = ['sensor', 'binary_sensor', 'cover', 'media_player', 'fan', 'scene', 'lock'];
+function drawThings(things) {
+  const box = $('tg-list'); if (box.contains(document.activeElement)) return; rl.things = things;
+  const html = rl.floors.map((f) => `<div class="rl-floor">${esc(f.name)}</div>` + f.rooms.map((r) => `<div class="rl" data-troom="${esc(r.id)}"><b>${esc(r.name)}</b><div class="rl-r"><div class="rl-chips">${(things[r.id] || []).map((e) => `<span class="rl-chip" title="${esc(e)}"><span>${esc(entName(e))}</span><button type="button" data-rmthing="${esc(e)}" aria-label="Remove ${esc(entName(e))}">×</button></span>`).join('')}</div><div class="combo"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tg-${esc(r.id)}" aria-label="Add to ${esc(r.name)}" autocomplete="off" spellcheck="false"><ul class="combo-list" id="tg-${esc(r.id)}" role="listbox" hidden></ul></div></div></div>`).join('')).join('');
+  const sig = html + rl.n; if (box._was === sig) return; box._was = sig; box.innerHTML = html; const ents = rl.ents.filter((e) => THINGS.includes(e.entity_id.split('.')[0]));
+  box.querySelectorAll('[data-troom]').forEach((el) => { const id = el.dataset.troom, mine = things[id] || []; setupCombo(el.querySelector('.combo'), 'thing-' + id, [{value: '', label: 'Add a sensor, blind, TV…', sub: ''}, ...ents.filter((e) => !mine.includes(e.entity_id)).map((e) => ({value: e.entity_id, label: e.name, sub: `${e.entity_id} · ${e.state}${e.unit ? ' ' + e.unit : ''}`}))], (v) => saveSet('things', {...rl.things, [id]: [...(rl.things[id] || []), v]}, rl.things)); });
+}
+// one of these settings saved, with Undo
+async function saveSet(key, value, before, msg) { if (!await post('settings', {[key]: value})) { refreshRooms(); return; } if (document.activeElement) document.activeElement.blur(); await refreshRooms(); if (before) undoToast(msg || 'Saved', () => saveSet(key, before)); }
+$('tg-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rmthing]'); if (!b) return; const id = b.closest('[data-troom]').dataset.troom, things = {...rl.things, [id]: rl.things[id].filter((x) => x !== b.dataset.rmthing)}; if (!things[id].length) delete things[id]; saveSet('things', things, rl.things); });
+$('tg-suggest').addEventListener('click', async () => {
+  const b = $('tg-suggest'); b.disabled = true;
+  try {
+    const found = (await api('rooms/suggest?what=things')).rooms, n = Object.values(found).flat().length;
+    if (!n) toast('Nothing more matched a room by its name or area');
+    else { const things = {...rl.things}; for (const [id, l] of Object.entries(found)) things[id] = [...(things[id] || []), ...l].slice(0, 40); await saveSet('things', things, rl.things, `Added ${n} by name and area: have a look through`); }
+  } catch (e) { toast(e.message); }
+  b.disabled = false;
+});
+// what moves each part of the house
+function drawParts(d) {
+  const box = $('pt-list'), sel = $('pt-what'); rl.linked = d.linked || {}; rl.parts = d.parts || []; if (box.contains(document.activeElement) || sel === document.activeElement || $('pt-combo').contains(document.activeElement)) return;
+  const have = rl.parts.filter((p) => rl.linked[p.key]), html = have.map((p) => `<div class="rl"><b>${esc(p.name)}</b><div class="rl-r"><div class="rl-chips"><span class="rl-chip" title="${esc(rl.linked[p.key])}"><span>${esc(entName(rl.linked[p.key]))}</span><button type="button" data-rmpart="${esc(p.key)}" aria-label="Remove ${esc(p.name)}">×</button></span></div></div></div>`).join('');
+  if (box._was !== html) { box._was = html; box.innerHTML = html; }
+  const G = [['open', 'Doors and windows'], ['gate', 'Gates'], ['blind', 'Blinds and curtains'], ['tv', 'TVs'], ['bin', 'Bins']], opts = '<option value="">Pick a door, window, blind…</option>' + G.map(([t, n]) => { const L = rl.parts.filter((p) => p.t === t && !rl.linked[p.key]); return L.length ? `<optgroup label="${n}">${L.map((p) => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
+  if (sel._was !== opts) { const was = sel.value; sel._was = opts; sel.innerHTML = opts; sel.value = was; if (sel.selectedIndex < 0) sel.value = ''; } rl.partDomains = d.partDomains || {}; partCombo();
+}
+function partCombo() {
+  const p = (rl.parts || []).find((q) => q.key === $('pt-what').value), box = $('pt-combo'), D = p ? rl.partDomains[p.t] || [] : [], sig = (p ? p.key : '') + rl.n; box.style.display = p ? '' : 'none'; if (!p || box._was === sig) return; box._was = sig; const fresh = box.cloneNode(true); box.replaceWith(fresh); fresh._was = sig;
+  const OPENS = ['door', 'window', 'opening', 'garage_door', 'garage', 'gate'], rank = (e) => (p.t === 'open' || p.t === 'gate') && !OPENS.includes(e.device_class) ? 1 : 0;
+  setupCombo(fresh, 'part', [{value: '', label: 'What moves it…', sub: ''}, ...rl.ents.filter((e) => D.includes(e.entity_id.split('.')[0])).sort((a, b) => rank(a) - rank(b)).map((e) => ({value: e.entity_id, label: e.name, sub: `${e.entity_id} · ${e.state}`}))], (v) => { const key = $('pt-what').value; $('pt-what').value = ''; saveSet('parts', {...rl.linked, [key]: v}, rl.linked); });
+}
+$('pt-what').addEventListener('change', partCombo);
+$('pt-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rmpart]'); if (b) { const parts = {...rl.linked}; delete parts[b.dataset.rmpart]; saveSet('parts', parts, rl.linked); } });
+// energy
+const ENERGY = [['solar', 'Solar power'], ['battery_level', 'Battery charge (%)'], ['battery', 'Battery power'], ['grid', 'Grid power'], ['home', 'House power'], ['car', 'Car charger power']];
+function drawEnergy(energy) {
+  for (const k of ['battery', 'grid']) $('en-' + k).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!energy['flip_' + k]));
+  const box = $('en-list'); if (box.contains(document.activeElement)) return; rl.energy = energy;
+  const html = ENERGY.map(([k, n]) => `<div class="rl" data-energy="${k}"><b>${n}</b><div class="rl-r"><div class="rl-chips">${energy[k] ? `<span class="rl-chip" title="${esc(energy[k])}"><span>${esc(entName(energy[k]))}</span><button type="button" data-rmenergy="${k}" aria-label="Remove ${esc(n)}">×</button></span>` : ''}</div><div class="combo"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="en-${k}-ul" aria-label="${n}" autocomplete="off" spellcheck="false"><ul class="combo-list" id="en-${k}-ul" role="listbox" hidden></ul></div></div></div>`).join('');
+  const sig = html + rl.n; if (box._was === sig) return; box._was = sig; box.innerHTML = html;
+  box.querySelectorAll('[data-energy]').forEach((el) => { const k = el.dataset.energy, level = k === 'battery_level', ents = rl.ents.filter((e) => e.entity_id.startsWith('sensor.') && (level ? e.unit === '%' : ['W', 'kW', 'MW'].includes(e.unit))); setupCombo(el.querySelector('.combo'), 'energy-' + k, [{value: '', label: energy[k] ? 'Change it…' : 'Pick a sensor…', sub: ''}, ...ents.map((e) => ({value: e.entity_id, label: e.name, sub: `${e.entity_id} · ${e.state} ${e.unit}`}))], (v) => saveSet('energy', {...rl.energy, [k]: v}, rl.energy)); });
+}
+$('en-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rmenergy]'); if (b) { const energy = {...rl.energy}; delete energy[b.dataset.rmenergy]; saveSet('energy', energy, rl.energy); } });
+for (const k of ['battery', 'grid']) $('en-' + k).addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) saveSet('energy', {...rl.energy, ['flip_' + k]: v === '1'}); });
 // the dashboard each room opens
 const asPath = (t) => { t = t.trim(); try { if (/^https?:/i.test(t)) { const u = new URL(t); t = u.pathname + u.search; } } catch (e) { return null; } return /^\/(?!\/)[A-Za-z0-9_\-./?=&%~+:,]*$/.test(t) && t.length > 1 && t.length <= 200 ? t : null; };
 async function drawPages(pages, tap) {
@@ -852,7 +917,7 @@ async function saveCars(home, before) { if (!await post('settings', {cars: home}
 $('cr-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rmcar]'); if (b) { const home = {...rl.home}; delete home[b.dataset.rmcar]; saveCars(home, rl.home); } });
 async function saveClimate(climate, before) { if (!await post('settings', {climate})) { refreshRooms(); return; } drawClimate(climate); if (before) undoToast('Saved', () => saveClimate(before)); }
 $('cl-list').addEventListener('change', (e) => { const id = e.target.dataset.climate; if (!id) return; const v = e.target.value, before = rl.climate, climate = {...before}; e.target.blur(); if (v) climate[id] = v; else delete climate[id]; saveClimate(climate, before); });
-$('ctl-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {control: v})) toast(v ? 'Lights and heating can be controlled from the house' : 'The house only shows them now'); else e.target.checked = !v; });
+$('ctl-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {control: v})) toast(v ? 'The house can be controlled by tapping it' : 'The house only shows them now'); else e.target.checked = !v; });
 async function saveRooms(rooms, msg, before) {
   if (!await post('settings', {rooms})) { refreshRooms(true); return; }
   rl.rooms = rooms; if (document.activeElement) document.activeElement.blur(); drawRooms();
@@ -906,7 +971,8 @@ function setupCombo(box, key, opts, pick, typed) {   // typed: what else may be 
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     shown = opts.filter((o, n) => (n > 0 && words.every((w) => (o.label + ' ' + o.sub).toLowerCase().includes(w))));
     const own = typed && !shown.length && typed(q); if (own) shown = [{value: own, label: own, sub: 'Use this address'}];
-    ul.innerHTML = shown.length ? shown.map((o, n) => `<li role="option" id="co-${key}-${n}" data-n="${n}" aria-selected="false">${esc(o.label)}${o.sub ? `<div class="sub">${esc(o.sub)}</div>` : ''}</li>`).join('')
+    const left = shown.length - 150; if (left > 0) shown = shown.slice(0, 150);   // (thousands of sensors: type to find one)
+    ul.innerHTML = shown.length ? shown.map((o, n) => `<li role="option" id="co-${key}-${n}" data-n="${n}" aria-selected="false">${esc(o.label)}${o.sub ? `<div class="sub">${esc(o.sub)}</div>` : ''}</li>`).join('') + (left > 0 ? `<li class="empty">${left} more: type to find one</li>` : '')
       : `<li class="empty">${typed ? 'No dashboards match. An address starts with /' : 'No entities match'}</li>`;
     ul.hidden = false; input.setAttribute('aria-expanded', 'true');
     setActive(shown.length ? 0 : -1);
@@ -1196,9 +1262,12 @@ function setupRows() {
   rowList('tab-settings', 'Everyday', [
     {t: 'Rooms and lights', id: 'rooms', icon: 'bulb', sum: () => { const all = (rl.places || []).flatMap((f) => f.rooms), n = all.filter((r) => (rl.rooms[r.id] || []).length).length, lit = (state || {}).lit || []; return !all.length ? '' : n ? `${n} of ${all.length} have lights · ${lit.length ? 'lit now: ' + esc(lit.join(', ')) : 'none lit now'}` : '<span class="chip warn">Choose lights</span>'; }},
     {t: 'Heating and air con', id: 'climate', icon: 'replug', sum: () => { const n = Object.values(rl.climate || {}); return n.length ? `${n.filter((v) => v === '*').length ? 'Whole house' : ''}${n.some((v) => v === '*') && n.some((v) => v !== '*') ? ' and ' : ''}${n.filter((v) => v !== '*').length ? n.filter((v) => v !== '*').length + (n.filter((v) => v !== '*').length === 1 ? ' room' : ' rooms') : ''}` : 'Say where your thermostats are'; }},
+    {t: 'Room sensors and more', id: 'things', icon: 'list', sum: () => { const have = new Set(rl.floors.flatMap((f) => f.rooms.map((r) => r.id))), L = Object.entries(rl.things || {}).filter(([r]) => have.has(r)); return L.length ? `${L.reduce((n, [, l]) => n + l.length, 0)} in ${L.length} room${L.length === 1 ? '' : 's'}` : 'Temperatures, motion, blinds, TVs…'; }},
+    {t: 'Doors, windows, blinds, TVs and bins', id: 'parts', icon: 'home', sum: () => { const n = (rl.parts || []).filter((p) => (rl.linked || {})[p.key]).length; return n ? `${n} move with Home Assistant` : 'Make them open and close in the picture'; }},
+    {t: 'Energy', id: 'energy', icon: 'replug', sum: () => { const n = ENERGY.filter(([k]) => (rl.energy || {})[k]).length; return n ? `${n} reading${n === 1 ? '' : 's'}` : 'Solar, battery, grid and car charger'; }},
     {t: 'Room dashboards', id: 'pages', icon: 'dash', sum: () => { const have = new Set(rl.floors.flatMap((f) => f.rooms.map((r) => r.id))), n = Object.keys(rl.pages || {}).filter((r) => have.has(r)).length; return n ? `${n} room${n === 1 ? '' : 's'}${rl.tap === 'page' ? ' · opened by a tap' : ''}` : 'Open a dashboard from a room'; }},
     {t: 'Cars', id: 'cars', icon: 'home', sum: () => { const S = (state || {}).cars || {}, L = (rl.cars || []).filter((c) => c.t === 'car'), here = L.filter((c) => { const e = (rl.home || {})[c.id], s = e && S[e] && S[e].state; return !e || s === 'home' || s === 'on'; }); return !L.length ? 'None in your house file' : !L.some((c) => (rl.home || {})[c.id]) ? 'Always on the drive: pick what says they\'re home' : here.length ? 'Here: ' + esc(here.map((c) => c.name).join(', ')) : 'All out'; }},
-    {t: 'Control from the house', id: 'control', icon: 'bulb', sum: () => chk('ctl-on') ? 'On: tap a room for its lights and heating' : 'Off: it only shows them'},
+    {t: 'Control from the house', id: 'control', icon: 'bulb', sum: () => chk('ctl-on') ? 'On: tap a room to control what\'s in it' : 'Off: it only shows them'},
     {t: 'Daylight', id: 'daylight', icon: 'sun', sum: () => segOn('dl-mode') + ($('dl-facing').value ? ` · faces ${esc($('dl-facing').selectedOptions[0].textContent.toLowerCase())}` : '')},
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
     {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},

@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.0 — The house comes alive
+
+- **Feature:** doors, windows and gates that open in the picture with their
+  sensors, blinds and curtains that draw, a TV that lights up while it's on,
+  and a ring round the bin that's due out. Pick what moves each in **Settings ›
+  Doors, windows, blinds, TVs and bins**.
+- **Feature:** what else is in a room, in its panel: temperature, humidity,
+  motion, smoke and leak sensors, blinds, TVs and speakers, fans, scenes and
+  locks (shown only). Its temperature is by its name, with a green dot while
+  someone's moving. **Settings › Room sensors and more**, where **Suggest**
+  finds most of them.
+- **Feature:** alerts over the house: smoke, gas, a leak, a low battery, a
+  door, window or gate open after dark, and bins to put out.
+- **Feature:** an **Energy** button: solar, battery, grid, house and car
+  charger, from your own sensors (**Settings › Energy**).
+- **Feature:** a light's colour and warmth, and an air conditioner's fan,
+  swing and presets, in the room's panel.
+- **Improvement:** a garage door or gate needs a second tap to open.
+- **Fix:** the rooms lit sensor counted outside lights as rooms. They're in its
+  `outside` attribute instead.
+
 ## 0.6.1 — Outside lights on their own floor
 
 - **Fix:** an outside light could only be tapped with the whole house in view.

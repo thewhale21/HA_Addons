@@ -72,13 +72,14 @@ def test_link_follows_the_lights_given(tmp_path):
     assert HaLink(None, SharedState(), token="x").watched == ["sun.sun"]  # the daylight, always
 
 
-def test_only_lights_and_what_works_them_are_listed():
+def test_only_what_the_house_can_use_is_listed():
     out = entity_list([
         {"entity_id": "switch.b", "state": "on", "attributes": {"friendly_name": "B"}},
-        {"entity_id": "sensor.x", "state": "1", "attributes": {}},
+        {"entity_id": "sensor.x", "state": "1", "attributes": {"friendly_name": "X", "device_class": "power", "unit_of_measurement": "W"}},
+        {"entity_id": "automation.y", "state": "on", "attributes": {}},
         {"entity_id": "light.a", "state": "off", "attributes": {"friendly_name": "A"}},
     ])
-    assert [e["entity_id"] for e in out] == ["light.a", "switch.b"]
+    assert [e["entity_id"] for e in out] == ["light.a", "switch.b", "sensor.x"] and out[2]["device_class"] == "power"
 
 
 def test_own_sensors_are_posted_when_they_change():

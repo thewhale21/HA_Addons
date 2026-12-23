@@ -1,0 +1,223 @@
+"""What else in Home Assistant the house shows: other things in a room (sensors, blinds, a TV...), what
+moves the parts drawn (a door's sensor, a window's blind, a bin's day), and the energy readings.
+
+The settings here are only entity ids; what they look like is worked out where it's drawn
+(static/house-view-card.js), for the page and the card. Kept free of I/O so it can be tested on its own.
+"""
+from __future__ import annotations
+
+import re
+
+THING_DOMAINS = ("sensor", "binary_sensor", "cover", "media_player", "fan", "scene", "lock")
+MAX_THINGS = 40  # in a room
+_ENTITY = re.compile(r"([a-z_]+)\.[a-z0-9_]+")
+_ROOM = re.compile(r"[a-z0-9_]{1,40}")
+_PART = re.compile(r"[a-z0-9_*]{1,40}(/[a-z0-9_.\-]{1,20}){1,4}")
+# What can say a part's open (or shut, on, due), by the kind of part
+_OPEN = ("binary_sensor", "cover", "input_boolean")
+PART_DOMAINS = {"open": _OPEN, "gate": _OPEN, "blind": ("cover",),
+                "tv": ("media_player", "switch", "light", "binary_sensor", "input_boolean"),
+                "bin": ("binary_sensor", "input_boolean", "sensor", "calendar")}
+ENERGY = ("solar", "battery", "battery_level", "grid", "home", "car")  # power sensors, and the battery's %
+FLIPS = ("flip_battery", "flip_grid")  # positive is charging / exporting, not discharging / importing
+KEEP = ("friendly_name", "device_class", "unit_of_measurement", "current_position", "supported_features",
+        "volume_level", "media_title", "is_volume_muted")
+# Suggested for a room: what most people want to see there (not a device's own readings)
+_SUGGEST = {"sensor": ("temperature", "humidity"),
+            "binary_sensor": ("motion", "occupancy", "presence", "smoke", "moisture", "gas", "carbon_monoxide", "door", "window"),
+            "cover": None, "media_player": None}
+_DEVICE = re.compile(r"\b(cpu|chip|device|processor|internal|board|battery|coil|flow|return|inverter|target|setpoint)\b", re.I)
+
+
+def domain(entity) -> str:
+    m = _ENTITY.fullmatch(entity) if isinstance(entity, str) else None
+    return m.group(1) if m else ""
+
+
+def valid_things(value) -> dict:
+    """{room id: [entity ids]}, each once, empty rooms left out. Raises ValueError."""
+    if not isinstance(value, dict) or len(value) > 200:
+        raise ValueError("things must be an object: {room: [entities]}")
+    out = {}
+    for room, ids in value.items():
+        if not _ROOM.fullmatch(str(room)):
+            raise ValueError(f"Unknown room: {room}")
+        if not isinstance(ids, list) or len(ids) > MAX_THINGS:
+            raise ValueError(f"{room}: up to {MAX_THINGS} things in a list")
+        for e in ids:
+            if domain(e) not in THING_DOMAINS:
+                raise ValueError(f"{e} can't be shown in a room")
+        if ids:
+            out[room] = list(dict.fromkeys(ids))
+    return out
+
+
+def valid_parts(value) -> dict:
+    """{a part's key (parts() below): entity}. Raises ValueError."""
+    if not isinstance(value, dict) or len(value) > 200:
+        raise ValueError("parts must be an object: {part: entity}")
+    known = {d for ds in PART_DOMAINS.values() for d in ds}
+    for key, e in value.items():
+        if not _PART.fullmatch(str(key)):
+            raise ValueError(f"Unknown part: {key}")
+        if domain(e) not in known:
+            raise ValueError(f"{e} can't move a part of the house")
+    return dict(value)
+
+
+def valid_energy(value) -> dict:
+    """{"solar": sensor, ..., "flip_grid": bool}, only what's chosen. Raises ValueError."""
+    if not isinstance(value, dict):
+        raise ValueError("energy must be an object")
+    out = {}
+    for key, v in value.items():
+        if key in FLIPS:
+            if not isinstance(v, bool):
+                raise ValueError(f"{key} must be true or false")
+            if v:
+                out[key] = True
+        elif key in ENERGY:
+            if v in (None, ""):
+                continue
+            if domain(v) != "sensor":
+                raise ValueError(f"{v} isn't a sensor")
+            out[key] = v
+        else:
+            raise ValueError(f"Unknown energy reading: {key}")
+    return out
+
+
+# --- the parts a house has ----------------------------------------------------------
+
+
+def _beside(floor: dict, at: list) -> list[tuple]:
+    """The rooms with a wall at this point: [(room, which side of it: front, back, left or right)]."""
+    found = []
+    for r in floor["rooms"]:
+        poly = r["poly"]
+        cx, cy = (sum(p[i] for p in poly) / len(poly) for i in (0, 1))
+        best = None
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length = (dx * dx + dy * dy) ** 0.5
+            if length < 1e-6:
+                continue
+            along = ((at[0] - a[0]) * dx + (at[1] - a[1]) * dy) / length
+            off = abs((at[0] - a[0]) * dy - (at[1] - a[1]) * dx) / length
+            if -0.05 < along < length + 0.05 and off < 0.35 and (best is None or off < best[0]):
+                mx, my = (a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy
+                side = ("right" if mx > 0 else "left") if abs(dy) > abs(dx) else ("back" if my > 0 else "front")
+                best = (off, side)
+        if best:
+            found.append((r, best[1]))
+    return found[:2]
+
+
+def _num(v) -> str:
+    return f"{round(float(v), 2):g}"
+
+
+def parts(house: dict) -> list[dict]:
+    """What can move or light up: [{"key", "name", "t", "floor", "i", "rooms"}]. t: open (a door or
+    window), blind, gate, tv, bin; floor and i: where it is in the house file (floor None: the garden).
+    The key says where it is, so it lasts while the house file is changed elsewhere."""
+    kinds = {"window": "window", "door": "door", "french": "French doors", "folding": "folding doors",
+             "front": "Front door", "garage": "Garage door"}
+    out: list = []
+
+    def add(name, side, **part) -> None:
+        out.append({"name": name, "side": side, **part})
+
+    for b in [house, *(house.get("outbuildings") or [])]:
+        for f in b["floors"]:
+            for i, o in enumerate(f.get("openings") or []):
+                kind = o.get("k")
+                if kind not in kinds:
+                    continue
+                near = _beside(f, o["at"])
+                rooms = [r["id"] for r, _ in near]
+                names = [str(r.get("name") or r["id"]) for r, _ in near] or [str(f.get("name") or f["id"])]
+                side = near[0][1] if len(near) == 1 else ""
+                what = kinds[kind]
+                if o.get("name"):
+                    name, blind = str(o["name"]), f"{o['name']} blind"
+                else:
+                    name = (what if kind in ("front", "garage") else f"{names[0]} to {names[1]} {what}" if len(names) == 2
+                            else f"{names[0]} {what}")
+                    blind = f"{names[0]} blind"
+                key = f"{f['id']}/{kind}/{_num(o['at'][0])}/{_num(o['at'][1])}"
+                add(name, side, key=key, t="open", floor=f["id"], i=i, rooms=rooms)
+                if kind in ("window", "french") and len(near) < 2:
+                    add(blind, side, key=key + "/blind", t="blind", floor=f["id"], i=i, rooms=rooms)
+            for i, it in enumerate(f.get("items") or []):
+                t = {"tv": "tv", "curtains": "blind"}.get(it.get("t"))
+                if not t:
+                    continue
+                room = next((r for r in f["rooms"] if _inside(it["x"], it["y"], r["poly"])), None)
+                where = str((room or f).get("name") or (room or f)["id"])
+                add(str(it.get("name") or f"{where} {'TV' if t == 'tv' else 'curtains'}"), "",
+                    key=f"{f['id']}/{it['t']}/{_num(it['x'])}/{_num(it['y'])}", t=t, floor=f["id"], i=i,
+                    rooms=[room["id"]] if room else [], item=True)
+    site = house.get("site") or {}
+    for i, w in enumerate(site.get("fences") or []):
+        line = w.get("line")
+        if w.get("t") == "gate" and isinstance(line, list) and len(line) == 4 and all(isinstance(v, (int, float)) for v in line):
+            add(str(w.get("name") or "Gate"), "", key=f"*site/gate/{_num(w['line'][0])}/{_num(w['line'][1])}",
+                t="gate", floor=None, i=i, rooms=[])
+    for i, it in enumerate(site.get("items") or []):
+        if it.get("t") == "bin":
+            add(str(it.get("name") or ("Food waste bin" if it.get("food") else "Bin")), "",
+                key=f"*site/bin/{_num(it['x'])}/{_num(it['y'])}", t="bin", floor=None, i=i, rooms=[])
+    # (the same name twice: which side of the room it's on, and then numbered)
+    for tell in (lambda p, _: f"{p['name']} ({p['side']})" if p["side"] else p["name"], lambda p, n: f"{p['name']} {n}"):
+        count: dict = {}
+        for p in out:
+            count.setdefault(p["name"], []).append(p)
+        for same in count.values():
+            if len(same) > 1:
+                for n, p in enumerate(same, 1):
+                    p["name"] = tell(p, n)
+    for p in out:
+        del p["side"]
+    return out
+
+
+def _inside(x: float, y: float, poly: list) -> bool:
+    hit = False
+    for (ax, ay, *_), (bx, by, *_) in zip(poly, poly[-1:] + poly[:-1]):
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            hit = not hit
+    return hit
+
+
+def linked(house: dict, chosen: dict) -> list[dict]:
+    """The parts with something chosen, for the drawing: parts() and "e", the entity."""
+    return [{**p, "e": chosen[p["key"]]} for p in parts(house)
+            if p["key"] in chosen and domain(chosen[p["key"]]) in PART_DOMAINS[p["t"]]]
+
+
+def entities(settings: dict, house: dict, rooms: set) -> set:
+    """Every entity these settings use, for the rooms and parts this house has."""
+    return ({e for r, ids in settings["things"].items() if r in rooms for e in ids}
+            | {p["e"] for p in linked(house, settings["parts"])}
+            | {settings["energy"][k] for k in ENERGY if k in settings["energy"]})
+
+
+def trimmed(states: dict, ids) -> dict:
+    """Just what the page needs of each state."""
+    out = {}
+    for e in ids:
+        st = states.get(e)
+        if st:
+            a = st.get("attributes") or {}
+            out[e] = {"state": st.get("state"), "attributes": {k: a[k] for k in KEEP if a.get(k) is not None}}
+    return out
+
+
+def worth_suggesting(entity: dict) -> bool:
+    """Whether to suggest an entity ({"entity_id", "name", "device_class"}) for a room."""
+    d = domain(entity["entity_id"])
+    if d not in _SUGGEST:
+        return False
+    classes = _SUGGEST[d]
+    return classes is None or (entity.get("device_class") in classes and not _DEVICE.search(entity.get("name") or ""))

@@ -11,6 +11,7 @@ from typing import Callable, Optional
 
 from src.controls import valid_climate
 from src.lights import valid_rooms
+from src.links import valid_energy, valid_parts, valid_things
 from src.pages import valid_pages
 
 logger = logging.getLogger(__name__)
@@ -75,9 +76,12 @@ DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always eve
 # cars: what says each car is home, by the car's id in the house file;
 # pages: the dashboard a room opens, by the room's id (src/pages.py); tap: what tapping a room does,
 # its panel first ("panel") or straight to that dashboard ("page");
+# things: what else is in each room; parts: what moves each door, window, blind...; energy: the readings
+# (src/links.py);
 # control: whether the page and the card can turn things on and off, or only show them;
 # start: what it opens on ("house", "all" or a floor's id)
-DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "pages": {}, "tap": "panel", "control": True,
+DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "pages": {}, "tap": "panel",
+            "things": {}, "parts": {}, "energy": {}, "control": True,
             "daylight": "sun", "facing": None, "start": "house"}
 
 
@@ -121,6 +125,9 @@ class AppSettings:
             if body["tap"] not in ("panel", "page"):
                 raise ValueError("tap must be panel or page")
             out["tap"] = body["tap"]
+        for key, check in (("things", valid_things), ("parts", valid_parts), ("energy", valid_energy)):
+            if key in body:
+                out[key] = check(body[key])
         if "control" in body:
             if not isinstance(body["control"], bool):
                 raise ValueError("control must be true or false")

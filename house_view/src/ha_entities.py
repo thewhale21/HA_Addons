@@ -30,8 +30,8 @@ REFRESH_S = 300  # everything posted again at least this often, even unchanged
 
 def attributes(state) -> dict:
     """Attributes that change, by the sensor's key: the status's house_url, where the dashboard card
-    reads the house (src/card_data.py), and which rooms are lit."""
-    return {"status": {"house_url": state.house_url}, "rooms_lit": {"rooms": list(state.lit)}}
+    reads the house (src/card_data.py), and which rooms (and outside lights) are lit."""
+    return {"status": {"house_url": state.house_url}, "rooms_lit": {"rooms": list(state.lit), "outside": list(state.lit_outside)}}
 
 
 def values(state) -> dict:
