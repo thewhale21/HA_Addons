@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.4 — Clear stairs
+
+- **Fix:** walls on the floor below no longer come up through the stairs.
+
 ## 0.1.3 — Stairs that turn
 
 - **Improvement:** where stairs come up, there's now an opening in the floor

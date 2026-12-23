@@ -33,12 +33,12 @@
   // 3 the garden's own fence, with the way out: low where it's between you and the garden)
   const VS_COMMON = `
     layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aCol; layout(location=3) in vec2 aUv; layout(location=4) in vec2 aMat; layout(location=5) in vec3 aWall;
-    uniform vec3 uOff; uniform vec2 uCam; uniform float uOpen, uInner, uLow;
+    uniform vec3 uOff; uniform vec2 uCam; uniform float uOpen, uIn, uInner, uLow;
     vec3 placed() {
       vec3 p = aPos; float cut = 99.;
       if (aWall.x > 2.5) cut = mix(5., .8, smoothstep(0., .4, dot(aWall.yz, uCam)));
       else if (aWall.x > 1.5) cut = mix(5., mix(1.6, uLow, smoothstep(-.12, .3, dot(aWall.yz, uCam))), uOpen);
-      else if (aWall.x > .5) cut = mix(5., uInner, uOpen);
+      else if (aWall.x > .5) cut = mix(5., uInner, uIn);
       if (aWall.x > .5) p.z = min(p.z, max(cut - (fract(aWall.x) > .1 ? .012 : 0.), 0.));   // (windows and doors a touch lower: they'd flicker with the wall's cut top)
       return p;
     }`;
@@ -586,9 +586,11 @@
       const F = apart ? G.filter((g) => g.kind === 'floor') : null, side = apart ? Math.ceil(sqrt(F.length)) : 1, step = round(c.yaw / .2), key = [apart, step, S.dir.map((v) => v.toFixed(2)), ...G.map((g) => [g.kind, g.show.v.toFixed(2), g.open.v.toFixed(2)].join())].join('|');
       const cen = this.house.site || !this.groups[0] ? this.middle() : this.middle(), sunView = (at, r) => mul(ortho(r, r * 2.2), look(at, S.dir.map((v) => -v), abs(S.dir[2]) > .95 ? [0, 1, 0] : [0, 0, 1]));
       const whole = sunView(cen.at, cen.r); for (const g of G) { if (apart && g.kind === 'floor') { const n = F.indexOf(g), b = g.box, m = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 1]; g.light = sunView(m.map((v, i) => v + g.off[i]), hypot(b[3] - b[0], b[4] - b[1]) / 2 + 1); g.tile = [(n % side) / side, floor(n / side) / side, 1 / side]; } else { g.light = whole; g.tile = [0, 0, 1]; } }
-      const open = (u, g, cm) => { gl.uniform3fv(u.uOff, g.off); gl.uniform2f(u.uCam, cm[0], cm[1]); gl.uniform1f(u.uOpen, g.open.v); gl.uniform1f(u.uInner, 1.15); gl.uniform1f(u.uLow, .32); };
+      const open = (u, g, cm) => { gl.uniform3fv(u.uOff, g.off); gl.uniform2f(u.uCam, cm[0], cm[1]); gl.uniform1f(u.uOpen, g.open.v); gl.uniform1f(u.uIn, g.under ? 1 : g.open.v); gl.uniform1f(u.uInner, 1.15); gl.uniform1f(u.uLow, .32); };
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
-      const count = (g) => g.kind === 'floor' && g.open.v < .01 && !this.bare(g) ? g.shell : g.n;
+      // (a covered floor's inside walls are kept low: they'd come up into the stairs above)
+      for (const g of G) g.under = g.kind === 'floor' && g.open.v < .01 && !this.bare(g);
+      const count = (g) => g.under ? g.shell : g.n;
       if (key !== this.shKey) { this.shKey = key; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shSize, this.shSize); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.dep.p); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); const q = step * .2, cm = [sin(q), -cos(q)]; for (const g of apart ? F : G) { if (g.alpha < .5) continue; const n = this.shSize; gl.viewport(g.tile[0] * n, g.tile[1] * n, g.tile[2] * n, g.tile[2] * n); open(this.dep.u, g, cm); gl.uniformMatrix4fv(this.dep.u.uLight, false, g.light); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, count(g)); } gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
       const u = this.main.u, n = this.night.v; gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(this.main.p);
       gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uSun, S.dir); gl.uniform3fv(u.uSunCol, S.col); gl.uniform3fv(u.uSky, S.sky); gl.uniform3fv(u.uGround, S.ground); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uNight, n); gl.uniform1f(u.uShOn, 1); gl.uniform1f(u.uPulse, this.pulse || 0);
