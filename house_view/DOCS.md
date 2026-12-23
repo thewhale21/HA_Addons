@@ -36,6 +36,36 @@ A slower device draws it a little coarser while it moves, and sharp again
 once it's still. Nothing's drawn while nothing changes, so it can stay up on
 a wall tablet.
 
+## Changing the house
+
+The **Edit** tab shows a floor, or the garden, as a plan. Pick which at the
+top left. Nothing's kept until you press **Save**.
+
+- **Tap** a room, wall, door, window or piece of furniture for its settings.
+  **Drag** it to move it (on a touch screen, tap it first). Drag the empty
+  part to move about; pinch, scroll or + and − to zoom.
+- **Walls:** a wall moves with its doors and what stands against it, and the
+  rooms on both sides change. An outside wall takes the roof with it, and moves
+  on every floor unless you untick that. Rooms can't overlap.
+- **Rooms:** type a rectangular room's size inside its walls, as you'd measure
+  it. **Split** makes two of one. To draw a new one, **Add… › Room** and drag
+  from corner to corner: it joins on to the walls nearby. Its corners can be
+  dragged too, e.g. for a bay.
+- **Doors and windows:** **Add…**, then tap the wall.
+- **Furniture:** **Add…**, then tap where it goes. **Against the wall** turns
+  its back to the nearest one.
+- **Roof and floors:** with nothing chosen, the panel has the floor's name and
+  ceiling height, the roof's shape and rise, **Add a floor on top**, **Add a
+  garage or shed** and **Start a new house**.
+- **Garden:** move or add ground, a car, bins and lights. Fences, hedges and
+  trees are changed in the house file.
+- **On a keyboard:** the arrow keys move what's chosen (Shift for further),
+  Delete takes it out, Ctrl+Z undoes and Escape lets go.
+
+Lights, heating and sensors stay with a room as long as it isn't deleted, and
+a sensor chosen for a door, window, blind, TV or bin stays with it as it moves.
+What the editor doesn't know about in your house file is kept as it is.
+
 ## Lights and heating
 
 In a room's panel (each only if the room has it):
@@ -103,8 +133,8 @@ card.
 - **Daylight:** as outside (from Home Assistant's sun), always day or always
   evening. Which way the front of the house faces puts the sun on the right
   side. **Opens on** is what the page and the card show first.
-- **House file:** load yours, download the one in use, or go back to the
-  sample. The lights chosen are kept, by each room's id.
+- **House file:** load yours, edit it, download the one in use, or go back to
+  the sample. The lights chosen are kept, by each room's id.
 - **Dashboard card:** whether it's ready, and its private file (below).
 - **Appearance** and **Seasonal look**, as in the other add-ons.
 

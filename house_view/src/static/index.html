@@ -375,6 +375,7 @@
   </div>
   <nav role="tablist" id="tabs">
     <button role="tab" data-tab="overview"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg><span>House</span></button>
+    <button role="tab" data-tab="edit"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg><span>Edit</span></button>
     <button role="tab" data-tab="settings"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg><span>Settings</span></button>
     <button role="tab" data-tab="diagnostics"><svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>Diagnostics</span></button>
   </nav>
@@ -397,6 +398,9 @@
     <div class="house-tip" id="house-bad" role="alert" hidden><div class="grow"><b>This house can't be shown</b><div class="note" id="hb-text" style="margin:2px 0 0"></div></div><button class="btn small primary" id="hb-prev">Put back the last one</button><button class="btn small" id="hb-sample">Use the sample house</button><button class="btn small" id="hb-again">Try again</button></div>
     <div class="house-tip" id="house-tip" hidden><div class="grow"><b id="ht-title"></b><div class="note" id="ht-text" style="margin:2px 0 0"></div></div><button class="btn small primary" id="ht-go"></button><button class="btn small" id="ht-x" aria-label="Hide this">Not now</button></div>
   </section>
+
+  <!-- ============ Edit: the house on a plan (static/editor.js) ============ -->
+  <section id="tab-edit" hidden><div id="editor"></div></section>
 
   <!-- ============ Settings ============ -->
   <section id="tab-settings" class="stack" hidden>
@@ -479,7 +483,7 @@
         <h2>House file</h2>
         <div class="note" style="margin:0 0 8px" id="hf-now"></div>
         <div class="note" id="hf-say" role="alert" style="margin:0 0 10px;color:var(--err-t);font-size:14px" hidden></div>
-        <div class="row" style="margin-top:0"><button class="btn small primary" id="hf-load">Load a house file</button><button class="btn small" id="hf-save">Download</button><button class="btn small" id="hf-sample">Use the sample house</button><input type="file" id="hf-file" accept=".json,application/json" hidden></div>
+        <div class="row" style="margin-top:0"><button class="btn small primary" id="hf-load">Load a house file</button><button class="btn small" onclick="showTab('edit')">Edit the house</button><button class="btn small" id="hf-save">Download</button><button class="btn small" id="hf-sample">Use the sample house</button><input type="file" id="hf-file" accept=".json,application/json" hidden></div>
         <div class="note">The file says what your house looks like: its floors, rooms, windows, roof and garden. It stays in your Home Assistant. <details class="more"><summary>More</summary><div>It's a JSON file, in metres; what goes in it is in the add-on's documentation, and the sample house is one to start from (Download). The lights chosen for each room are kept when you load another, by the room's id.</div></details></div>
       </div>
       <div class="card">
@@ -755,6 +759,22 @@ setInterval(() => {
 
 // ---------- Overview: the house ----------
 const hv = {view: null, data: null, version: -1};
+// ---------- Edit: the house on a plan (static/editor.js, read when it's first opened) ----------
+let editor = null, editorJs = null;
+async function openEditor() {
+  if (!hv.data) return;
+  if (!editorJs) editorJs = new Promise((ok, no) => { const s = document.createElement('script'); s.src = './editor.js'; s.onload = ok; s.onerror = () => { editorJs = null; no(new Error('The editor couldn\'t be read')); }; document.head.append(s); });
+  try { await editorJs; } catch (e) { toast(e.message); return; }
+  if (editor) { editor.draw(); editor.look(); return; }
+  editor = new HouseEditor($('editor'), {house: () => hv.data.house, undo: (text, fn) => undoToast(text, fn), save: async (house, old) => {
+    const was = hv.data, clean = HousePlan.clean(house), bad = houseFault(clean); if (bad) { toast(`Not saved: ${bad}`); return false; } let parts; try { parts = (await api('settings')).parts || {}; } catch (e) { toast('Failed: ' + e.message); return false; }
+    editor.text = JSON.stringify(clean); if (!await post('house', clean)) { editor.text = null; return false; }
+    const now = HousePlan.follow(house, parts, old), moved = JSON.stringify(now) !== JSON.stringify(parts); if (moved) await post('settings', {parts: now});
+    undoToast('House saved', async () => { if (await post(was.sample ? 'house/sample' : 'house', was.sample ? {} : was.house) && (!moved || await post('settings', {parts}))) toast('Put back'); });
+    return true;
+  }});
+  editor.text = hv.text; window.houseEditor = editor;
+}
 async function loadHouse() {
   try { hv.data = await api('house'); } catch (e) { hv.version = -1; return; }
   if (!window.HouseView) return;
@@ -768,6 +788,7 @@ async function loadHouse() {
   if (!$('house-bad').hidden) return;
   lightHouse(); drawTip();
   if (activeTab === 'settings') refreshRooms();
+  if (editor && text !== editor.text) { editor.text = text; editor.refresh(); } else if (!editor && activeTab === 'edit') openEditor();
 }
 // The device dropped the 3D picture and didn't give it back (phones do, while another app is open): a new one
 function newPicture() { hv.view.destroy(); hv.view = null; hv.text = null; loadHouse(); }
@@ -809,7 +830,7 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--hh', docu
 function drawTip() {
   let gone = false; try { gone = localStorage.getItem('house-view-tip') === '1'; } catch (e) {}
   const none = !Object.keys(hv.data.rooms).length, tip = hv.data.sample
-    ? ['This is a sample house', 'Load your own house file to see yours.', 'Load yours', 'settings:housefile'] : none
+    ? ['This is a sample house', 'Load your own house file to see yours, or draw it on the Edit tab.', 'Load yours', 'settings:housefile'] : none
       ? ['No lights chosen yet', 'Say which lights are in each room, and it glows while they\'re on.', 'Choose lights', 'settings:rooms'] : null;
   $('house-tip').hidden = gone || !tip; if (!tip) return;
   $('ht-title').textContent = tip[0]; $('ht-text').textContent = tip[1]; $('ht-go').textContent = tip[2]; $('ht-go').onclick = () => { const [tab, row] = tip[3].split(':'); goRow(tab, row); };
@@ -1111,6 +1132,7 @@ $('d-bundle').addEventListener('click', async () => {
 // ---------- refresh loop ----------
 function refreshTab(full) {
   if (activeTab === 'settings') refreshRooms(full);
+  else if (activeTab === 'edit') { if (full) openEditor(); }
   else if (activeTab === 'health') refreshHealth();
   else if (activeTab === 'debug') refreshDebug();
 }

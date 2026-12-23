@@ -12,8 +12,8 @@ lights, heating, blinds and TV and see its sensors.
   cars come and go, and the bin that's due out is ringed.
 - Alerts for smoke, leaks and low batteries, and anything left open after dark.
 - Solar, battery, grid and car charger at a glance.
-- Works for any house: describe yours in a file, or have an AI assistant write
-  it from your photos ([how](#make-your-own-house)).
+- Works for any house: draw yours on a plan, or have an AI assistant make it
+  from your photos ([how](#make-your-own-house)).
 
 [Full documentation][docs] (also the add-on's **Documentation** tab).
 
@@ -25,9 +25,9 @@ lights, heating, blinds and TV and see its sensors.
 - Lights in Home Assistant (or switches or helpers that work one).
 - A browser with WebGL 2: any phone, tablet or computer from the last few
   years.
-- A house file, to see your own house instead of the sample one: a JSON
-  file saying where its rooms, windows and roof are. An AI assistant can
-  write it from your photos: see [Make your own house](#make-your-own-house).
+- To see your own house instead of the sample one, draw it on the **Edit** tab,
+  or have an AI assistant write its file from your photos: see [Make your own
+  house](#make-your-own-house).
 
 ## Install
 
@@ -42,8 +42,9 @@ change it.
 
 ## Set it up
 
-1. **Settings › House file:** load your house file ([how to make
-   one](#make-your-own-house)), or skip this and use the sample house.
+1. **Your house:** draw it on the **Edit** tab, or load a house file in
+   **Settings › House file** ([both ways](#make-your-own-house)). Or skip this
+   and use the sample house.
 2. **Settings › Rooms and lights:** press **Suggest lights** to match your
    lights to rooms by their area and name, then add or remove any.
 3. **Settings › Heating and air con:** say which thermostat is for the whole
@@ -67,9 +68,17 @@ you've chosen, and never a lock. To have it just show things, turn off **Setting
 ## Make your own house
 
 Your house is one file: a list of its rooms, windows, doors, roof and
-furniture, in metres. You can write it by hand, but the easy way is to give an
-AI assistant your photos and the prompt below. It needs to be one that can
-look at pictures (Claude, ChatGPT, Gemini and so on).
+furniture, in metres. There are two ways to make it, and they work together:
+
+- **Draw it.** On the **Edit** tab, choose **Start a new house** and draw its
+  rooms on a plan, with the house in 3D beside it. Good for a simple house, or
+  when you've room sizes and not many photos.
+- **Have an AI assistant make it** from your photos, with the prompt below,
+  then put the last things right on the **Edit** tab. Best for getting its
+  looks right: brick, floors, furniture, garden. It needs to be one that can
+  look at pictures (Claude, ChatGPT, Gemini and so on).
+
+The rest of this is the second way.
 
 ### 1. Collect some pictures
 
@@ -98,8 +107,9 @@ Make a "house file" of my home for the House View add-on for Home Assistant: a J
 
 HOW TO WORK
 1. First look at everything and reply with only: the floors and rooms you can see, each with its size in metres and whether that's measured or a guess; which photo shows which room; and up to 8 questions about what matters most (sizes, how rooms join, which wall a door or window is on, which way the front faces). Wait for my answers.
-2. Then make the shell: floors, rooms, openings, stairs, roofs. Give me the whole file so I can load it and check it.
-3. Then add colours, floors, furniture and the garden from the photos, one floor at a time. Always give me the whole file again, never only the changed part.
+2. I can move walls, doors and furniture and type in room sizes myself afterwards, so spend your effort on what's hard to do by hand: which rooms there are, how they join, their colours and floors, the stairs, the roof and the garden. If I give you a file back, I've changed it: keep my changes and every id.
+3. Then make the shell: floors, rooms, openings, stairs, roofs. Give me the whole file so I can load it and check it.
+4. Then add colours, floors, furniture and the garden from the photos, one floor at a time. Always give me the whole file again, never only the changed part.
 Work from what the pictures show. Tell me what you guessed; don't invent rooms. Leave out people, and anything private: no address, house number, names or number plates.
 
 THE RULES OF THE FILE
@@ -219,8 +229,11 @@ to the AI, and say what's wrong in plain words, a few things at a time:
   edges don't quite match.)
 - "Here's my living room and here's yours. What's different? Fix those."
 
-Get the rooms right before the furniture, as moving a wall means moving
-everything along it. Keep a copy of each version that works. Loading a new one
+For anything small, the **Edit** tab is quicker than asking: drag the wall,
+door or sofa to where it goes and press **Save**. If you go back to the AI
+afterwards, give it the file from **Download**, so it has your changes.
+
+Get the rooms right before the furniture. Keep a copy of each version that works. Loading a new one
 keeps the lights you've chosen, as long as the rooms' ids stay the same, so
 ask the AI not to change them.
 

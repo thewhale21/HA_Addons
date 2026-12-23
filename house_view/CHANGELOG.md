@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 — Draw your house
+
+- **Feature:** an **Edit** tab: your house as a plan you can change, with the
+  house in 3D beside it. Drag walls and corners, or type a room's size; add,
+  split, name and delete rooms; put in doors, windows and furniture.
+- **Feature:** add a floor on top, a garage or a shed, choose the roof's shape,
+  and move or add what's in the garden, lights included. Or start a new house
+  from one room.
+- **Feature:** nothing changes until you press **Save**. Undo as much as you
+  like, and whatever you don't touch in your house file stays as it was. The
+  sensors chosen for a door, window, blind, TV or bin stay with it as it moves.
+- **Docs:** the README and the AI prompt say what to leave for the Edit tab.
+
 ## 0.8.1 — A house file is checked first
 
 - **Feature:** a house file is checked, and drawn out of sight, before it's

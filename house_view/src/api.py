@@ -45,6 +45,7 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.router.add_get("/api/health", handle_health)
     # The house, drawn by the page and the dashboard card
     app.router.add_get("/card.js", handle_card_js)
+    app.router.add_get("/editor.js", handle_editor_js)
     app.router.add_get("/api/house", handle_get_house)
     app.router.add_post("/api/house", handle_set_house)
     app.router.add_post("/api/house/sample", handle_sample_house)
@@ -146,6 +147,12 @@ async def handle_card_js(request: web.Request) -> web.Response:
     from src.card_install import card_js
     health = request.app["health"]
     return web.Response(text=card_js(health.version if health is not None else "dev"), content_type="application/javascript",
+                        charset="utf-8", headers={"Cache-Control": "no-store, max-age=0"})
+
+
+async def handle_editor_js(request: web.Request) -> web.Response:
+    """The Edit tab's own script, read when it's first opened."""
+    return web.Response(text=(request.app["static_dir"] / "editor.js").read_text(encoding="utf-8"), content_type="application/javascript",
                         charset="utf-8", headers={"Cache-Control": "no-store, max-age=0"})
 
 
