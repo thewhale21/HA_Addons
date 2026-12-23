@@ -13,7 +13,8 @@ HOUSE = json.loads(SAMPLE.read_text(encoding="utf-8"))
 def test_the_samples_porch_light():
     check(HOUSE)
     assert places(HOUSE)[:-1] == floors(HOUSE)
-    assert places(HOUSE)[-1] == {"id": "*outside", "name": "Outside", "rooms": [{"id": "porch_light", "name": "Porch light"}]}
+    assert places(HOUSE)[-1] == {"id": "*outside", "name": "Outside", "rooms": [
+        {"id": "porch_light", "name": "Porch light"}, {"id": "patio_lights", "name": "Patio lights"}, {"id": "path_light", "name": "Path light"}]}
     assert "porch_light" not in [c["id"] for c in cars(HOUSE)]
 
 
@@ -21,7 +22,7 @@ def test_on_a_wall_or_in_the_garden():
     house = copy.deepcopy(HOUSE)
     wall = {"t": "pendant", "x": 5, "y": 0.4, "out": 1, "id": "hanging"}
     house["floors"][0]["items"] += [wall, {"t": "lantern", "x": 1, "y": 0, "out": 1}, {"t": "lamp", "x": 2, "y": 2, "id": "indoors"}]
-    assert [r["id"] for r in places(check(house))[-1]["rooms"]] == ["hanging", "porch_light"]
+    assert [r["id"] for r in places(check(house))[-1]["rooms"]] == ["hanging", "porch_light", "patio_lights", "path_light"]
     for bad in ("", "Porch", None, 4, house["floors"][0]["rooms"][0]["id"], "porch_light"):
         wall["id"] = bad
         with pytest.raises(ValueError):

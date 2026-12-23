@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 — More roofs, and garden lights
+
+- **Feature:** hipped roofs, with one end or both sloping, and flat roofs, with
+  or without a parapet. Solar panels and rooflights sit on them too.
+- **Feature:** post lights, spotlights and string lights for the garden. Give
+  one an `id` in the house file and it's a light you can choose and control,
+  like the porch light.
+- **Improvement:** the sample house has patio string lights and a path light.
+- **Docs:** the AI prompt knows about all of these.
+
 ## 0.7.0 — The house comes alive
 
 - **Feature:** doors, windows and gates that open in the picture with their

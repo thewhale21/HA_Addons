@@ -9,7 +9,7 @@ import pytest
 
 from src import card_data, card_install, lights
 from src.app_settings import AppSettings
-from src.house import SAMPLE, HouseStore, check, floors
+from src.house import SAMPLE, HouseStore, cars, check, floors, places
 from src.shared_state import SharedState
 
 SRC = Path(__file__).parent.parent / "src"
@@ -159,3 +159,30 @@ def test_the_card_carries_the_version():
 def test_checking_leaves_the_file_as_it_was(sample):
     before = copy.deepcopy(sample)
     assert check(sample) == before
+
+
+def _with(roof=None, item=None):
+    house = json.loads(SAMPLE.read_text(encoding="utf-8"))
+    if roof:
+        house["roofs"].append({"over": "first", "rect": [0, 0, 10, 8], **roof})
+    if item:
+        house["site"]["items"].append({"x": 1, "y": 9, **item})
+    return house
+
+
+def test_hipped_and_flat_roofs():
+    for roof in ({"t": "hip", "eaves": 5, "ridge": 7}, {"t": "hip", "eaves": 5, "ridge": 7, "ends": ["hip", "brick"]}, {"t": "flat", "z": 5.4, "parapet": 0.3}):
+        assert check(_with(roof))
+    for roof in ({"t": "hip", "eaves": 5}, {"t": "flat"}, {"t": "flat", "z": 5, "rect": [1, 1, 0, 2]}, {"t": "dome"}):
+        with pytest.raises(ValueError):
+            check(_with(roof))
+
+
+def test_garden_lights_are_outside_lights():
+    lights = [("postlight", {}), ("spotlight", {}), ("stringlights", {"to": [4, 9, 2.4]})]
+    for t, more in lights:
+        house = check(_with(item={"t": t, "id": "new_light", "name": "New", **more}))
+        assert {"id": "new_light", "name": "New"} in places(house)[-1]["rooms"]
+        assert not [c for c in cars(house) if c["id"] == "new_light"]
+    with pytest.raises(ValueError, match="stringlights"):
+        check(_with(item={"t": "stringlights"}))

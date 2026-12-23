@@ -7,7 +7,7 @@ A house file is JSON, in metres: x across the front (left to right from the stre
             rooms: [{id, name, poly: [[x, y], ...], floor, floorColor, wall, dado, lamps}],
             openings: [{k: window / door / french / front / garage..., at: [x, y], w, sill, head}],
             items: [{t: sofa / bed / table..., x, y, r (degrees)}], porch, blocks, plates}]
-  roofs: [{t: gable / lean / frontgable / chimney / solar / rooflight, over: <floor id>, ...}]
+  roofs: [{t: gable / hip / flat / lean / frontgable / chimney / solar / rooflight, over: <floor id>, ...}]
   outbuildings: [{id, name, floors, roofs}]        site: {rect, areas, fences, hedges, trees, items}
 
 Rooms' outlines run along the middle of the walls: an edge two rooms share is an inside wall, any
@@ -80,6 +80,12 @@ def _rect(r, where: str) -> None:
         raise ValueError(f"{where}: rect is [left, front, right, back]")
 
 
+def _strung(it: dict) -> None:
+    """String lights need to know where they go to."""
+    if it.get("t") == "stringlights":
+        _point(it.get("to"), "stringlights to")
+
+
 def _building(b: dict, seen: set, rooms: set) -> None:
     floors = _list(b, "floors", "")
     if not floors:
@@ -110,9 +116,10 @@ def _building(b: dict, seen: set, rooms: set) -> None:
             _need(o, ("w",), f"{fid} opening")
         for it in _list(f, "items", f"{fid}: "):
             _need(it, ("x", "y"), f"{fid} item {it.get('t')}")
+            _strung(it)
         for bl in _list(f, "blocks", f"{fid}: "):
             _rect(bl.get("rect"), f"{fid} block")
-    need = {"gable": ("eaves", "ridge"), "lean": ("z0", "z1"), "chimney": ("x", "y", "z0", "z1"),
+    need = {"gable": ("eaves", "ridge"), "hip": ("eaves", "ridge"), "flat": ("z",), "lean": ("z0", "z1"), "chimney": ("x", "y", "z0", "z1"),
             "frontgable": ("x0", "x1", "y", "eaves", "ridge", "back", "backlow"),
             "solar": ("x", "y", "w", "l"), "rooflight": ("x", "y", "w", "l")}
     for r in _list(b, "roofs", ""):
@@ -120,7 +127,7 @@ def _building(b: dict, seen: set, rooms: set) -> None:
         if t not in need:
             raise ValueError(f"Unknown roof {t!r}")
         _need(r, need[t], f"roof {t}")
-        if t in ("gable", "lean"):
+        if t in ("gable", "hip", "flat", "lean"):
             _rect(r.get("rect"), f"roof {t}")
 
 
@@ -154,6 +161,7 @@ def check(data) -> dict:
         ids: set = set()
         for it in _list(site, "items", "site: "):
             _need(it, ("x", "y"), f"site item {it.get('t')}")
+            _strung(it)
             if "id" in it:
                 if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in ids:
                     raise ValueError(f"Car id {it['id']!r}: each needs its own, in a-z, 0-9 and _")
@@ -171,7 +179,7 @@ def floors(house: dict) -> list[dict]:
     return out
 
 
-LIGHTS = ("lantern", "pendant")  # items that can be an outside light, with an id
+LIGHTS = ("lantern", "pendant", "postlight", "spotlight", "stringlights")  # items that can be an outside light, with an id
 
 
 def _outside(house: dict) -> list[dict]:

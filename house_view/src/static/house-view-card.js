@@ -200,12 +200,24 @@
   const FLOORS = {oak: ['#d9a866', 'boards'], laminate: ['#dcb27d', 'laminate'], tiles: ['#efe8da', 'tiles'], carpet: ['#b9aa95', 'carpet'], greycarpet: ['#8f8a86', 'carpet'], creamcarpet: ['#e3ded5', 'carpet'], marble: ['#23252b', 'marble'], concrete: ['#b4b1ab', 'concrete'], stone: ['#cfc8bb', 'slabs'], herring: ['#c08a50', 'herring'], white: ['#ecebe7', 'plain']};
   const SKINS = {brick: ['#b4573c', 'brick'], render: ['#f2f0ea', 'render'], party: ['#d9d3c8', 'render'], plain: ['#e7e2d9', 'plain'], timber: ['#a98256', 'fence']};
 
+  /* A roof as flat pieces: [a, b, c] each, its height a + b x + c y (the lowest is the roof there).
+   * hip: like a gable, whose ends slope too: `ends` can keep one upright ("brick"...), "hip" or null slopes. */
+  const hipOf = (r) => { const [x0, y0, x1, y1] = r.rect, my = r.axis ? r.axis === 'y' : y1 - y0 > x1 - x0, L = my ? y1 - y0 : x1 - x0, half = (my ? x1 - x0 : y1 - y0) / 2, E = [0, 1].map((i) => { const s = (r.ends || [])[i]; return s && s !== 'hip' ? s : null; }), n = E.filter((e) => !e).length, inset = min(half, L / max(n, 1)); return {my, L, half, E, inset, k: (r.ridge - r.eaves) / half, ke: (r.ridge - r.eaves) / inset}; };
+  function planes(r) {
+    if (!r.rect) return []; const [x0, y0, x1, y1] = r.rect;
+    if (r.t === 'lean') { const k = (r.z1 - r.z0) / (y1 - y0); return [[r.z0 - k * y0, 0, k]]; }
+    if (r.t === 'flat') return [[r.z - .2, 0, 0]];
+    const up = (i, at, k, s) => { const p = [r.eaves - s * k * at, 0, 0]; p[i + 1] = s * k; return p; };
+    if (r.t === 'hip') { const h = hipOf(r), a = h.my ? 0 : 1, e = 1 - a; return [up(a, r.rect[a], h.k, 1), up(a, r.rect[a + 2], h.k, -1), ...(h.E[0] ? [] : [up(e, r.rect[e], h.ke, 1)]), ...(h.E[1] ? [] : [up(e, r.rect[e + 2], h.ke, -1)])]; }
+    const a = r.axis === 'y' ? 0 : 1, k = (r.ridge - r.eaves) / ((r.rect[a + 2] - r.rect[a]) / 2); return [up(a, r.rect[a], k, 1), up(a, r.rect[a + 2], k, -1)];
+  }
+  const roofZ = (r, x, y) => min(...planes(r).map((p) => p[0] + p[1] * x + p[2] * y));
   // How high the roof is over a point (from the building's floor level), or null where there's none
   function roofAt(roofs, x, y, over) {
     let z = null;
     for (const r of roofs || []) {
-      if (!r.rect || (over !== undefined && r.over !== over)) continue; const [x0, y0, x1, y1] = r.rect, m = r.t === 'lean' ? .03 : .3; if (x < x0 - m || x > x1 + m || y < y0 - .3 || y > y1 + .3) continue;
-      const v = r.t === 'lean' ? lerp(r.z0, r.z1, (y - y0) / (y1 - y0)) : r.axis === 'y' ? lerp(r.ridge, r.eaves, abs(x - (x0 + x1) / 2) / ((x1 - x0) / 2)) : lerp(r.ridge, r.eaves, abs(y - (y0 + y1) / 2) / ((y1 - y0) / 2));
+      if (!r.rect || (over !== undefined && r.over !== over)) continue; const [x0, y0, x1, y1] = r.rect, m = r.t === 'lean' || r.t === 'flat' ? .03 : .3; if (x < x0 - m || x > x1 + m || y < y0 - .3 || y > y1 + .3) continue;
+      const v = roofZ(r, x, y);
       z = z === null ? v : max(z, v);
     }
     return z;
@@ -240,7 +252,15 @@
     }
     const top = (x, y) => { const z = roofAt(B.roofs, x, y, F.id); return z === null ? h + slab - .012 : clamp(z - F.z - (F.attic ? .05 : .025), .02, F.attic ? 9 : h + slab + 3); };
     // (where a wall's top changes: under a ridge, or past the edge of a lean-to)
-    const ridgeCuts = (w) => { const out = []; for (const r of B.roofs || []) if (r.t === 'lean' && r.over === F.id) for (const i of [0, 1]) if (abs(w.u[i]) > .1) for (const x of [r.rect[i] - .03, r.rect[i + 2] + .03]) { const s = (x - w.a[i]) / w.u[i]; if (s > .05 && s < w.L - .05) out.push(s - .003, s + .003); } for (const r of B.roofs || []) if (r.rect && r.over === F.id && r.t !== 'lean') { const m = r.axis === 'y' ? (r.rect[0] + r.rect[2]) / 2 : (r.rect[1] + r.rect[3]) / 2, i = r.axis === 'y' ? 0 : 1; if (abs(w.u[i]) > .1) { const s = (m - w.a[i]) / w.u[i]; if (s > .05 && s < w.L - .05) out.push(s); } } return out; };
+    const ridgeCuts = (w) => {
+      const out = [], put = (s, e = 0) => { if (s > .05 && s < w.L - .05) out.push(...(e ? [s - e, s + e] : [s])); };
+      for (const r of B.roofs || []) if (r.rect && r.over === F.id) {
+        if (r.t === 'lean' || r.t === 'flat') { for (const i of [0, 1]) if (abs(w.u[i]) > .1) for (const x of [r.rect[i] - .03, r.rect[i + 2] + .03]) put((x - w.a[i]) / w.u[i], .003); continue; }
+        const f = planes(r).map((p) => [p[0] + p[1] * w.a[0] + p[2] * w.a[1], p[1] * w.u[0] + p[2] * w.u[1]]), low = (s) => min(...f.map((q) => q[0] + q[1] * s));
+        f.forEach((p, i) => f.slice(i + 1).forEach((q) => { if (abs(p[1] - q[1]) < 1e-4) return; const s = (q[0] - p[0]) / (p[1] - q[1]); if (p[0] + p[1] * s < low(s) + 1e-3) put(s); }));
+      }
+      return out;
+    };
     const wins = [], open = (F.openings || []).map((o) => {
       let best = null; for (const w of list) { const d = [o.at[0] - w.a[0], o.at[1] - w.a[1]], s = d[0] * w.u[0] + d[1] * w.u[1], off = abs(d[0] * w.u[1] - d[1] * w.u[0]); if (s > -.05 && s < w.L + .05 && off < .35 && (!best || off < best.off)) best = {w, s, off}; }
       const K = {window: [.95, 2.1], door: [0, 2.03], french: [0, 2.08], front: [0, 2.08], arch: [0, 2.1], garage: [0, 2.1], gap: [0, 2.35]}[o.k] || [0, 2];
@@ -333,7 +353,11 @@
   const spindle = (M, x, y, z, h, c) => { M.box(x - .017, y - .017, z, x + .017, y + .017, z + h * .2, c); M.tube(x, y, z + h * .2, z + h * .5, .011, .018, c, 0, 6, false); M.tube(x, y, z + h * .5, z + h * .8, .018, .011, c, 0, 6, false); M.box(x - .017, y - .017, z + h * .8, x + .017, y + .017, z + h, c); };
   const disc = (M, x, y, z, r, c, n = 24, mat = 0) => M.face(Array.from({length: n}, (_, i) => [x + cos(i / n * 2 * PI) * r, y, z + sin(i / n * 2 * PI) * r]), c, mat, null, [0, -1, 0]);
   // an outside light's glow, there while it's on (its place among the rooms: see setHouse)
-  const LIGHTS = ['lantern', 'pendant'];
+  const LIGHTS = ['lantern', 'pendant', 'postlight', 'spotlight', 'stringlights'];
+  // a string of lights: where it is, t of the way along (from x, y at z0 to `to`), hanging down between its ends
+  const strung = (o, t) => { const a = o.z0 ?? 2.3, [X, Y, Z = a] = o.to || [o.x + 3, o.y, a], d = o.sag ?? hypot(X - o.x, Y - o.y) * .07; return [(X - o.x) * t, (Y - o.y) * t, lerp(a, Z, t) - 4 * d * t * (1 - t)]; };
+  // where an outside light shines from: [x, y, z] from its own place, before it's turned
+  const shineAt = (o) => o.t === 'stringlights' ? [.2, .5, .8].map((t) => strung(o, t)) : [o.t === 'pendant' ? [0, -.08, o.z0 || 1.9] : o.t === 'postlight' ? [0, 0, (o.h || .9) - .1] : o.t === 'spotlight' ? [0, .35, .45] : [0, -.08, o.h || 1.9]];
   const glow = (M, o, x, y, z, r) => { if (!(o.light >= 0)) return; const was = M.room; M.room = o.light; M.ball(x, y, z, r, '#fff2c8', MAT.lamp, 1, 10); M.room = was; };
   const PIECES = {
     sofa(M, o) { const w = o.w || 2.1, d = o.d || .92, c = o.c || '#5c636b', q = shadeOf(c, .08), ch = o.chaise; M.box(-w / 2, -d / 2, .06, w / 2, d / 2, .4, shadeOf(c, -.1)); M.box(-w / 2, d / 2 - .24, .4, w / 2, d / 2, .82, c); for (const s of [-1, 1]) M.box(s > 0 ? w / 2 - .2 : -w / 2, -d / 2, .4, s > 0 ? w / 2 : -w / 2 + .2, d / 2, .62, c); const n = max(2, round((w - .4) / .75)), cw = (w - .44) / n; for (let i = 0; i < n; i++) { const x = -w / 2 + .22 + i * cw; M.box(x + .012, -d / 2 + .02, .4, x + cw - .012, d / 2 - .25, .5, q); M.box(x + .03, d / 2 - .36, .5, x + cw - .03, d / 2 - .2, .86, q); }
@@ -414,6 +438,10 @@
     lantern(M, o) { const z = o.h || 1.9; M.box(-.02, -.02, z + .1, .02, .1, z + .14, '#1c1d20'); M.box(-.08, -.16, z - .12, .08, 0, z + .1, '#26282c'); M.box(-.06, -.165, z - .1, .06, .005, z + .08, '#f3e6c0'); M.box(-.1, -.18, z + .1, .1, .02, z + .13, '#1c1d20'); glow(M, o, 0, -.08, z, .115); },
     // a lantern hung on a chain, e.g. in a porch: from h down to z0
     pendant(M, o) { const z = o.z0 || 1.9, h = o.h || 2.5, c = o.c || '#2a2b2e'; M.tube(0, 0, z + .17, h, .008, .008, c, 0, 6); M.tube(0, 0, z + .1, z + .19, .1, .02, c, 0, 4); M.box(-.075, -.075, z - .1, .075, .075, z + .1, '#f3ecd8'); for (const x of [-1, 1]) for (const y of [-1, 1]) M.box(x * .078 - .008, y * .078 - .008, z - .12, x * .078 + .008, y * .078 + .008, z + .11, c); M.box(-.09, -.09, z - .13, .09, .09, z - .1, c); glow(M, o, 0, 0, z, .12); },
+    // in the garden: a light on a post, a spotlight on a spike (it points to its back), and a string of bulbs
+    postlight(M, o) { const h = o.h || .9, c = o.c || '#2a2b2e', big = h > 1.6, w = big ? .13 : .07; M.tube(0, 0, 0, .03, w + .02, w + .02, c, 0, 12); M.tube(0, 0, 0, h - .2, big ? .045 : .05, big ? .035 : .05, c, 0, 10); M.box(-w, -w, h - .2, w, w, h - .18, c); M.box(-w + .015, -w + .015, h - .18, w - .015, w - .015, h - .03, '#f3ecd8'); for (const x of [-1, 1]) for (const y of [-1, 1]) M.box(x * (w - .01) - .008, y * (w - .01) - .008, h - .18, x * (w - .01) + .008, y * (w - .01) + .008, h - .03, c); M.tube(0, 0, h - .03, h + .03, w * 1.35, .02, c, 0, 4); glow(M, o, 0, 0, h - .1, w * 1.25); },
+    spotlight(M, o) { const c = o.c || '#2a2b2e'; M.tube(0, 0, 0, .14, .012, .012, c, 0, 6); M.limb([0, -.07, .13], [0, .07, .25], .045, .06, c, 12); M.limb([0, .07, .25], [0, .078, .257], .052, .052, '#f3ecd8', 12); glow(M, o, 0, .085, .26, .06); },
+    stringlights(M, o) { const c = o.c || '#1f2022', p0 = strung(o, 0), p1 = strung(o, 1), L = hypot(p1[0], p1[1]), n = clamp(round(o.n || L / .45), 2, 40), N = max(8, n); for (let i = 0; i < N; i++) M.limb(strung(o, i / N), strung(o, (i + 1) / N), .009, .009, c, 4); for (let i = 0; i < n; i++) { const [x, y, z] = strung(o, (i + .5) / n); M.tube(x, y, z - .07, z, .014, .014, c, 0, 5); M.ball(x, y, z - .1, .036, '#f3ecd8', 0, 1.15, 6); glow(M, o, x, y, z - .1, .06); } if (o.posts) for (const [x, y, z] of o.posts === 2 ? [p1] : [p0, p1]) M.tube(x, y, 0, z + .04, .035, .035, o.post || '#8a6a4a', 0, 8); },
     // a car, its front to -y: c its colour, roof another for the roof, l and w its size
     car(M, o) {
       const c = o.c || '#23262d', roof = o.roof || c, L = (o.l || 4.2) / 4.06, K = (o.w || 1.78) / 1.78, glass = '#1a2029', dark = '#1b1c1f';
@@ -467,7 +495,10 @@
   function buildRoof(M, B, r) {
     const TILE = r.tiles || B.tiles || '#6a4a3c', mat = MAT[r.mat || 'rooftile']; M.room = -1; M.wall = [0, 0, 0];
     // (a slope: its edge at the bottom from a to b, its top from d to c; tiles run up it)
-    const slope = (a, b, c, d, th = .09) => { const n = unit(cross([0, 1, 2].map((i) => b[i] - a[i]), [0, 1, 2].map((i) => d[i] - a[i]))), N = n[2] < 0 ? n.map((v) => -v) : n, L = hypot(...[0, 1, 2].map((i) => d[i] - a[i])), W = hypot(...[0, 1, 2].map((i) => b[i] - a[i])), up = (p) => p.map((v, i) => v + N[i] * th); M.face([a, b, c, d].map(up), TILE, mat, [[0, 0], [W, 0], [W, L], [0, L]], N); M.face([a, b, c, d], '#e9e4da', 0, null, N.map((v) => -v)); for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) M.face([p, q, up(q), up(p)], shadeOf(TILE, -.3), 0); return {n: N, up}; };
+    const slope = (a, b, c, d, th = .09) => {
+      const e = [0, 1, 2].map((i) => b[i] - a[i]), n = unit(cross(e, [0, 1, 2].map((i) => d[i] - a[i]))), N = n[2] < 0 ? n.map((v) => -v) : n, U = unit(e), V = unit(cross(N, U)), s = V[2] < 0 ? -1 : 1, up = (p) => p.map((v, i) => v + N[i] * th), P = [a, b, c, d].filter((p, i, A) => hypot(...p.map((v, k) => v - A[(i + 1) % 4][k])) > 1e-3);
+      M.face(P.map(up), TILE, mat, P.map((p) => { const q = p.map((v, i) => v - a[i]); return [dot(q, U), s * dot(q, V)]; }), N); M.face(P, '#e9e4da', 0, null, N.map((v) => -v)); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; M.face([p, q, up(q), up(p)], shadeOf(TILE, -.3), 0); }); return {n: N, up};
+    };
     const gutter = (a, b) => { const y = hypot(b[0] - a[0], b[1] - a[1]); M.at(a[0], a[1], a[2], atan2(b[1] - a[1], b[0] - a[0]) * 180 / PI, () => M.box(0, -.07, -.1, y, .05, .0, r.gutter || '#1f2125')); };
     if (r.t === 'gable') {
       const [x0, y0, x1, y1] = r.rect, o = r.over_ ?? .28, my = r.axis === 'y', m = my ? (x0 + x1) / 2 : (y0 + y1) / 2, half = my ? (x1 - x0) / 2 : (y1 - y0) / 2, drop = o * (r.ridge - r.eaves) / half, ez = r.eaves - drop, e0 = r.cut === 'min' ? 0 : r.verge ?? .12, e1 = r.cut === 'max' ? 0 : r.verge ?? .12;
@@ -475,6 +506,19 @@
       M.at(my ? m : x0 - e0, my ? y0 - e0 : m, r.ridge + .05, my ? 90 : 0, () => M.box(0, -.11, 0, (my ? y1 - y0 : x1 - x0) + e0 + e1, .11, .08, shadeOf(TILE, -.12)));
       (r.ends || []).forEach((sk, i) => { if (!sk) return; const [c, k] = SKINS[sk] || SKINS.brick, q = i ? 1 : -1, at = (my ? (i ? y1 : y0) : (i ? x1 : x0)) + q * .012, col = sk === 'brick' && B.brick ? B.brick : c, z0 = r.wallz ?? r.eaves; const P = my ? [[x0, at, z0], [x1, at, z0], [x1, at, r.eaves], [m, at, r.ridge], [x0, at, r.eaves]] : [[at, y0, z0], [at, y1, z0], [at, y1, r.eaves], [at, m, r.ridge], [at, y0, r.eaves]]; M.face(P, col, MAT[k], null, my ? [0, q, 0] : [q, 0, 0]); M.face(P.map((p) => { const t = p.slice(); t[my ? 1 : 0] -= q * .12; return t; }), '#e7e2d9', 0, null, my ? [0, -q, 0] : [-q, 0, 0]);
         if (r.cut !== (i ? 'max' : 'min')) for (const s of [-1, 1]) { const a = my ? [m + s * (half + o), at + q * .12, ez] : [at + q * .12, m + s * (half + o), ez], b = my ? [m, at + q * .12, r.ridge] : [at + q * .12, m, r.ridge]; M.face([a, b, [b[0], b[1], b[2] - .2], [a[0], a[1], a[2] - .2]], r.barge || '#f6f5f0', 0, null, my ? [0, q, 0] : [q, 0, 0]); } });
+    } else if (r.t === 'hip') {
+      // (u along the ridge, v across it; an end left upright is a gable's)
+      const H = hipOf(r), {my, half, E, inset, k, ke} = H, a = my ? 1 : 0, o = r.over_ ?? .28, oe = o * k / ke, ez = r.eaves - o * k, m = (r.rect[1 - a] + r.rect[3 - a]) / 2, P = (u, v, z) => my ? [v, u, z] : [u, v, z], ends = [0, 1].map((i) => { const u = r.rect[a + i * 2], q = i ? 1 : -1; return E[i] ? [u + q * .12, u + q * .12] : [u + q * oe, u - q * inset]; });
+      for (const s of [-1, 1]) { const f = m + s * (half + o); slope(P(ends[0][0], f, ez), P(ends[1][0], f, ez), P(ends[1][1], m, r.ridge), P(ends[0][1], m, r.ridge)); gutter(P(ends[0][0], f, ez + .02), P(ends[1][0], f, ez + .02)); }
+      const cap = shadeOf(TILE, -.12), top = [P(ends[0][1], m, r.ridge + .05), P(ends[1][1], m, r.ridge + .05)]; if (abs(ends[1][1] - ends[0][1]) > .05) M.at(...top[0], my ? 90 : 0, () => M.box(0, -.11, 0, ends[1][1] - ends[0][1], .11, .08, cap));
+      [0, 1].forEach((i) => { const [u, w] = ends[i], q = i ? 1 : -1;
+        if (!E[i]) { slope(P(u, m - half - o, ez), P(u, m + half + o, ez), P(w, m, r.ridge), P(w, m, r.ridge)); gutter(P(u, m - half - o, ez + .02), P(u, m + half + o, ez + .02)); for (const s of [-1, 1]) M.limb(P(u, m + s * (half + o), ez + .09), P(w, m, r.ridge + .09), .08, .08, cap, 6); return; }
+        const [c, sk] = SKINS[E[i]] || SKINS.brick, col = E[i] === 'brick' && B.brick ? B.brick : c, at = r.rect[a + i * 2] + q * .012, z0 = r.wallz ?? r.eaves, W = (at) => [P(at, m - half, z0), P(at, m + half, z0), P(at, m + half, r.eaves), P(at, m, r.ridge), P(at, m - half, r.eaves)], N = P(q, 0, 0); M.face(W(at), col, MAT[sk], null, N); M.face(W(at - q * .12), '#e7e2d9', 0, null, N.map((v) => -v));
+        for (const s of [-1, 1]) { const g = P(at + q * .12, m + s * (half + o), ez), t = P(at + q * .12, m, r.ridge), d = (p) => [p[0], p[1], p[2] - .2]; M.face([g, t, d(t), d(g)], r.barge || '#f6f5f0', 0, null, N); } });
+    } else if (r.t === 'flat') {
+      // (z the top of it; with a parapet its walls carry on up round it, or else it hangs over them a little)
+      const [x0, y0, x1, y1] = r.rect, p = r.parapet || 0, o = p ? -.02 : r.over_ ?? .12, c = r.c || '#5d5f63', trim = r.trim || '#f3f2ee'; M.box(x0 - o, y0 - o, r.z - .2, x1 + o, y1 + o, r.z - .02, trim); M.box(x0 - o + .03, y0 - o + .03, r.z - .02, x1 + o - .03, y1 + o - .03, r.z, c, MAT.concrete);
+      if (p) { const [k, mt] = SKINS[r.skin || 'brick'] || SKINS.brick, col = (r.skin || 'brick') === 'brick' && B.brick ? B.brick : k, w = .22, t = r.z + p; for (const b of [[x0, y0, x1, y0 + w], [x0, y1 - w, x1, y1], [x0, y0 + w, x0 + w, y1 - w], [x1 - w, y0 + w, x1, y1 - w]]) { M.box(b[0], b[1], r.z - .24, b[2], b[3], t, col, MAT[mt]); M.box(b[0] - .03, b[1] - .03, t, b[2] + .03, b[3] + .03, t + .05, r.coping || '#cfcac0', MAT.concrete); } }
     } else if (r.t === 'lean') { const [x0, y0, x1, y1] = r.rect, k = (r.z1 - r.z0) / (y1 - y0), o = .22; slope([x0 - .08, y1 + o, r.z1 + k * o], [x1 + .02, y1 + o, r.z1 + k * o], [x1 + .02, y0, r.z0], [x0 - .08, y0, r.z0]); gutter([x0 - .08, y1 + o, r.z1 + k * o + .02], [x1 + .02, y1 + o, r.z1 + k * o + .02]); } else if (r.t === 'frontgable') {
       // (a small gable over a bay: its face, and its roof running back into the main one)
       const {x0, x1, y, eaves, ridge, back} = r, m = (x0 + x1) / 2, o = .2, dz = o * (ridge - eaves) / ((x1 - x0) / 2); M.face([[x0, y, eaves], [x1, y, eaves], [m, y, ridge]], r.c || '#f2f0ea', MAT.render, null, [0, -1, 0]); M.face([[x0, y, r.wallz ?? eaves], [x1, y, r.wallz ?? eaves], [x1, y, eaves], [x0, y, eaves]], r.c || '#f2f0ea', MAT.render, null, [0, -1, 0]);
@@ -482,8 +526,8 @@
       M.at(m, y - .16, ridge + .05, 90, () => M.box(0, -.09, 0, back - y + .1, .09, .07, shadeOf(TILE, -.12)));
     } else if (r.t === 'chimney') { const {x, y, z0, z1, w = .6, d = 1} = r; M.box(x - w / 2, y - d / 2, z0, x + w / 2, y + d / 2, z1, r.c || B.brick || '#a9553c', MAT.brick); M.box(x - w / 2 - .06, y - d / 2 - .06, z1 - .14, x + w / 2 + .06, y + d / 2 + .06, z1, shadeOf(r.c || B.brick || '#a9553c', -.08), MAT.brick); for (let i = 0; i < (r.pots || 2); i++) M.tube(x, y - d / 2 + (i + .5) * d / (r.pots || 2), z1, z1 + .32, .11, .09, '#c06a48', 0, 12); } else if (r.t === 'solar' || r.t === 'rooflight') {
       // (laid on the slope under it: x, y its middle; w along the ridge, l up the slope)
-      const on = B.roofs.find((q) => q.id === r.on) || B.roofs[0], z = (x, y) => { const v = on.rect; return on.t === 'lean' ? lerp(on.z0, on.z1, (y - v[1]) / (v[3] - v[1])) : on.axis === 'y' ? lerp(on.ridge, on.eaves, abs(x - (v[0] + v[2]) / 2) / ((v[2] - v[0]) / 2)) : lerp(on.ridge, on.eaves, abs(y - (v[1] + v[3]) / 2) / ((v[3] - v[1]) / 2)); };
-      const e = .02, n = unit([-(z(r.x + e, r.y) - z(r.x - e, r.y)) / (2 * e), -(z(r.x, r.y + e) - z(r.x, r.y - e)) / (2 * e), 1]), side = on.axis === 'y', a = side ? [0, 1, 0] : [1, 0, 0], b = unit(cross(n, a)), O = [r.x, r.y, z(r.x, r.y)], Q = (u, v, h) => O.map((q, i) => q + a[i] * u + b[i] * v + n[i] * h), cnt = r.n || 1, gap = .03, W = r.w, L = r.l;
+      const on = B.roofs.find((q) => q.id === r.on && q.rect) || B.roofs.find((q) => q.rect && q.over === r.over); if (!on) return; const z = (x, y) => roofZ(on, x, y) + (on.t === 'flat' ? .11 : 0);
+      const e = .02, gx = (z(r.x + e, r.y) - z(r.x - e, r.y)) / (2 * e), gy = (z(r.x, r.y + e) - z(r.x, r.y - e)) / (2 * e), n = unit([-gx, -gy, 1]), a = abs(gx) > abs(gy) ? [0, 1, 0] : [1, 0, 0], b = unit(cross(n, a)), O = [r.x, r.y, z(r.x, r.y)], Q = (u, v, h) => O.map((q, i) => q + a[i] * u + b[i] * v + n[i] * h), cnt = r.n || 1, gap = .03, W = r.w, L = r.l;
       for (let i = 0; i < cnt; i++) { const c0 = (i - (cnt - 1) / 2) * (W + gap), P = (h, k = 0) => [Q(c0 - W / 2 + k, -L / 2 + k, h), Q(c0 + W / 2 - k, -L / 2 + k, h), Q(c0 + W / 2 - k, L / 2 - k, h), Q(c0 - W / 2 + k, L / 2 - k, h)], lo = P(.08), hi = P(r.t === 'solar' ? .17 : .16); M.room = -1; for (let j = 0; j < 4; j++) M.face([lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j]], r.t === 'solar' ? '#14161c' : '#4b4a48'); M.face(hi, r.t === 'solar' ? '#101a30' : '#4b4a48', r.t === 'solar' ? MAT.solar : 0, r.t === 'solar' ? [[0, 0], [W, 0], [W, L], [0, L]] : null, n); if (r.t === 'rooflight') { M.room = r.room ?? -1; M.face(P(.17, .07), '#a9c6da', MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], n); M.room = -1; } }
     }
   }
@@ -610,7 +654,10 @@
       const take = (B, out) => { for (const F of B.floors || []) { this.floors.push({F, B, out, i: this.floors.length}); for (const r of F.rooms) { r.i = this.rooms.length < MAXR ? this.rooms.length : -1; r.mid = middle(r.poly); r.area = abs(area2(r.poly)) / 2; r.lamps = (r.lamps || [r.mid]).map((p) => [p[0], p[1], p[2] ?? min((F.height || 2.5) - .32, F.attic ? 1.75 : 9)]); r.F = F; if (r.i >= 0) this.rooms.push(r); } } };
       take(H, false); for (const o of H.outbuildings || []) { o.brick = o.brick || H.brick; take(o, true); }
       // (an outside light with an id is much like a room: it has lights, a glow and a panel)
-      const lamps = (list, F) => { for (const it of list || []) if (it.id && LIGHTS.includes(it.t) && this.rooms.length < MAXR) { const a = (it.r || 0) * PI / 180, n = [sin(a), -cos(a)], z = it.t === 'pendant' ? it.z0 || 1.9 : it.h || 1.9, p = [it.x + n[0] * .08, it.y + n[1] * .08]; it.light = this.rooms.length; this.rooms.push({id: it.id, name: it.name || it.id, i: it.light, out: true, n, F, at: [...p, z + (F.z || 0)], mid: p, area: .4, poly: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [it.x + x * .9, it.y + y * .9]), lamps: [[...p, z]]}); } };
+      const lamps = (list, F) => { for (const it of list || []) if (it.id && LIGHTS.includes(it.t) && this.rooms.length < MAXR) {
+        const a = (it.r || 0) * PI / 180, c = cos(a), s = sin(a), z0 = F.id ? 0 : it.z ?? 0, at = shineAt(it).map(([x, y, z]) => [it.x + x * c - y * s, it.y + x * s + y * c, z + z0]), p = at[at.length >> 1]; it.light = this.rooms.length;
+        this.rooms.push({id: it.id, name: it.name || it.id, i: it.light, out: true, n: it.t === 'lantern' || it.t === 'pendant' ? [s, -c] : [0, 0], F, at: [p[0], p[1], p[2] + (F.z || 0)], glows: at.map((q) => [q[0], q[1], q[2] + (F.z || 0)]), mid: [p[0], p[1]], area: .4, poly: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [it.x + x * .9, it.y + y * .9]), lamps: [p]});
+      } };
       for (const f of this.floors) lamps((f.F.items || []).filter((it) => it.out), f.F); lamps((H.site || {}).items, {z: 0});
       this.moving = new Map(); this.link(true); this.now = this.rooms.map(() => [1, .8, .5, 0]); if (!this.views().some(([k]) => k === this.view)) this.view = 'house'; if (this.sel && !this.rooms.some((r) => r.id === this.sel)) this.sel = null;
       this.cv.setAttribute('aria-label', `${H.name || 'House'} in 3D. Drag to turn it, pinch or scroll to zoom, tap a room to go to it.`);
@@ -619,7 +666,7 @@
     views() { const L = this.floors || []; return [['house', 'House'], ...(L.length > 1 ? [['all', 'All floors']] : []), ...L.map((f) => [f.F.id, f.F.name || f.F.id])]; }
     build() {
       const gl = this.gl; if (!gl || !this.house) return; for (const g of this.groups) { gl.deleteBuffer(g.buf); gl.deleteVertexArray(g.vao); if (g.ao) gl.deleteTexture(g.ao); }
-      const H = this.house, G = this.groups = [], rid = (id) => (this.rooms.find((r) => r.id === id) || {i: -1}).i; this.shKey = ''; this.wins = this.rooms.filter((r) => r.out && !this.floors.some((f) => f.F === r.F)).map((r) => ({x: r.at[0], y: r.at[1], z: r.at[2], a: 2.6, room: r.i, f: null}));
+      const H = this.house, G = this.groups = [], rid = (id) => (this.rooms.find((r) => r.id === id) || {i: -1}).i; this.shKey = ''; this.wins = this.rooms.filter((r) => r.out && !this.floors.some((f) => f.F === r.F)).flatMap((r) => r.glows.map(([x, y, z]) => ({x, y, z, a: 2.6 / Math.sqrt(r.glows.length), room: r.i, f: null})));
       if (H.site) {
         const M = new Mesh(); buildSite(M, H.site); G.push(this.group('site', M, {z: -.07}));
         // (what comes and goes or moves: a car or a cable by its id, a bin, a gate)
@@ -640,7 +687,7 @@
     thing(it) { const q = new Mesh(), a = (it.r || 0) * PI / 180; if (it.line) buildFence(q, this.house.site, it); else q.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(q, it)); return this.group('thing', q, {z: -.07, it, go: it.t === 'car' ? [sin(a), -cos(a)] : [0, 0]}); }
     floorOf(f) {
       const {F, B} = f, M = new Mesh(), out = buildFloor(M, F, B, f.i), base = F.z || 0; this.wins = this.wins.filter((w) => w.f !== f); for (const w of out.wins) this.wins.push({...w, z: w.z + base, f});
-      for (const r of this.rooms) if (r.out && r.F === F) this.wins.push({x: r.at[0] + r.n[0] * .12, y: r.at[1] + r.n[1] * .12, z: r.at[2], a: 2.6, room: r.i, f});
+      for (const r of this.rooms) if (r.out && r.F === F) for (const [x, y, z] of r.glows) this.wins.push({x: x + r.n[0] * .12, y: y + r.n[1] * .12, z, a: 2.6 / Math.sqrt(r.glows.length), room: r.i, f});
       return this.group('floor', M, {f, z: base, shell: M.shell, ...this.dark2(F, out, M)});
     }
     // One part drawn again, in its place: something in it moved

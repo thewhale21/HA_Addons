@@ -96,8 +96,9 @@ card.
   file with an `id`.
 - **Control from the house:** on, lights and heating can be changed by tapping
   the house; off, it only shows them.
-- **Outside lights** are under Outside in Rooms and lights: each `lantern` or
-  `pendant` in the house file with an `id`. One glows while it's on, and lights
+- **Outside lights** are under Outside in Rooms and lights: each lantern,
+  pendant, post light, spotlight or string of lights in the house file with an
+  `id`. One glows while it's on, and lights
   what's round it after dark.
 - **Daylight:** as outside (from Home Assistant's sun), always day or always
   evening. Which way the front of the house faces puts the sun on the right
@@ -203,7 +204,7 @@ House file › **Download**.
   bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
   basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture, officechair, curtains, clock, mirror,
   shelf, treadmill, pedalbin, rack, walllight. In the garden: car, charger, cable,
-  battery, outdoorunit, pipe, trunking, lantern, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
+  battery, outdoorunit, pipe, trunking, lantern, postlight, spotlight, stringlights, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
   (`lid` for another colour on top), or with `food: 1` a food waste caddy.
 - **More about some items:** bed `padded` (the headboard's colour); wardrobe
   `n` doors, `panels`, `louvre: 1`, `handle` (colour); desk `screens`, `legs`,
@@ -219,6 +220,9 @@ House file › **Download**.
   `h`, `c`.
 - **Outside lights:** lantern (on a wall, `h` its height) and pendant (hung
   from `h` down to `z0`), in a floor's `items` with `out: 1` or in the garden.
+  In the garden: postlight (`h`), spotlight (shines towards its back), and
+  stringlights from `x`, `y` at height `z0` to `to` `[x, y, z]` (`n` bulbs,
+  `sag`, `posts`: 1 for one at each end, 2 for the far end only).
   With an `id` and a `name` it's in Settings › Rooms and lights.
 - **On a wall:** `ext: 1` for something inside, on an outside wall, that's
   cut away with it (e.g. curtains); `cut: 1` on an inside wall. `out: 1` for
@@ -232,7 +236,10 @@ House file › **Download**.
   or r) and `wind` how long the turned part is, in metres.
 - **Roofs:** `over` is the floor it covers (lifted off to see it). gable
   (`rect`, `eaves` and `ridge` heights from the ground, `axis: "y"` for a
-  ridge running front to back), lean (`rect`, `z0` at the front, `z1` at the
+  ridge running front to back), hip (the same, but its ends slope too, and its
+  ridge runs along the longer side unless `axis` says; `ends: ["hip", "brick"]`
+  keeps one upright), flat (`rect`, `z` the height of its top, `parapet` how
+  far its walls rise above it, `skin` theirs), lean (`rect`, `z0` at the front, `z1` at the
   back), frontgable, chimney, solar and rooflight (`on` a roof's `id`, `x`,
   `y`, `w`, `l`; `n` panels).
 - **Outbuildings:** `outbuildings` is a list of buildings like the house, each
