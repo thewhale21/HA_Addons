@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 — Outside lights on their own floor
+
+- **Fix:** an outside light could only be tapped with the whole house in view.
+  It's now with its own floor (a porch light on the ground floor), and with
+  all the floors side by side. Its name is easier to tap.
+- **Change:** no names on the whole house: outside lights still glow there, and
+  a tap opens the floor, as it does anywhere else on the house.
+
 ## 0.6.0 — Outside lights
 
 - **Feature:** a porch light, or any other outside light in your house file.

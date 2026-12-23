@@ -792,9 +792,15 @@
         const c = [(g.box[0] + g.box[3]) / 2, (g.box[1] + g.box[4]) / 2, 1], m = dot(c.map((v, i) => v + g.off[i] - this.eye[i]), d), R = 12; for (let s = max(0, m - R); s < m + R; s += .12) { if (best && s > best.s) break; const p = at(s); if (p[2] < 0 || p[2] > (F.height || 2.5) + .2) continue; const roof = roofAt(g.f.B.roofs, p[0], p[1], F.id); if (roof !== null && p[2] + g.z > roof) continue; const r = F.rooms.find((q) => inside(p[0], p[1], q.poly)); if (r) { best = {s, f: g.f, r}; break; } } }
       return best;
     }
-    // where an outside light with lights chosen is in the picture, if it's this side of the house (or null)
-    shines(r) { const L = this.lights[r.id]; if (this.view !== 'house' || !L || !L.lights.length || r.n[0] * sin(this.cam.yaw) - r.n[1] * cos(this.cam.yaw) < .08) return null; const p = this.project(r.at); return p[2] > 0 ? p : null; }
-    tap(x, y) { for (const r of this.rooms) if (r.out) { const p = this.shines(r); if (p && (hypot(p[0] - x, p[1] - y) < 24 || abs(p[0] - x) < 60 && abs(p[1] - 26 - y) < 18)) { if (this.straight && this.pages[r.id] && this.opt.open?.(this.pages[r.id])) return; this.pick(this.sel === r.id ? null : r.id); return; } }
+    // where an outside light with lights chosen is in the picture, or null. As a room, it's named and tapped on
+    // its own floor (where its wall may be cut away) and with all the floors in view, not on the whole house.
+    // One standing in the garden is with the ground floor.
+    shines(r) {
+      const L = this.lights[r.id], F = r.F.id ? r.F : (this.floors[0] || {}).F, all = this.view === 'all'; if (this.view === 'house' || !L || !L.lights.length || all && (!r.F.id || this.W <= 600 && !L.level)) return null;
+      const g = this.groups.find((q) => q.kind === 'floor' && q.f.F === F); if (!g || !g.seen || g.open.v < .6 || g.show.v < .8) return null;
+      const p = this.project(r.F.id ? [r.mid[0] + g.off[0], r.mid[1] + g.off[1], min(r.lamps[0][2], this.walls === 'up' ? 9 : .9) + g.off[2]] : r.at); return p[2] > 0 ? p : null;
+    }
+    tap(x, y) { for (const r of this.rooms) if (r.out) { const p = this.shines(r); if (p && (hypot(p[0] - x, p[1] - y) < 28 || abs(p[0] - x) < 62 && abs(p[1] - 26 - y) < 20)) { if (this.straight && this.pages[r.id] && this.opt.open?.(this.pages[r.id])) return; this.pick(this.sel === r.id ? null : r.id, this.view === 'all' ? r.F.id : undefined); return; } }
       const h = this.under(x, y), all = this.view === 'all'; if (!h) { if (this.sel || this.heating) this.pick(null); return; } if (this.straight && this.pages[h.r.id] && (all || h.f.F.id === this.view) && this.opt.open?.(this.pages[h.r.id])) return; if (h.f.F.id === this.view) this.pick(this.sel === h.r.id ? null : h.r.id); else this.pick(all ? h.r.id : null, h.f.F.id); }
     hands() {
       const cv = this.cv, P = new Map(); let moved = 0, was = null, t0 = 0; const spot = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };

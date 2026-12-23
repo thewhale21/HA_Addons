@@ -19,7 +19,8 @@ con.
 - **The walls button** (bottom right, with a floor open) changes that: walls
   cut away, all **up**, or all **down**. W on a keyboard does the same. This
   browser remembers it.
-- **Tap an outside light** that has lights chosen, or its name, for its panel.
+- **Tap an outside light** that has lights chosen, or its name, for its panel:
+  on its own floor, or with all the floors in view.
 - **The Heating button** (bottom left) shows the whole house's temperature and
   opens its thermostat. Orange means it's heating, blue cooling.
 - With your device's reduced motion setting on, it goes straight from one
