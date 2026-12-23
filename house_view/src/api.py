@@ -182,9 +182,9 @@ async def handle_sample_house(request: web.Request) -> web.Response:
 
 async def handle_get_rooms(request: web.Request) -> web.Response:
     """The house's floors and rooms, and the lights chosen for each."""
-    from src.house import cars, floors
+    from src.house import cars, floors, places
     app = request.app
-    return web.json_response({"floors": floors(app["store"].house), "rooms": app["app_settings"].data["rooms"],
+    return web.json_response({"floors": floors(app["store"].house), "places": places(app["store"].house), "rooms": app["app_settings"].data["rooms"],
                               "climate": app["app_settings"].data["climate"], "control": app["app_settings"].data["control"],
                               "cars": cars(app["store"].house), "home": app["app_settings"].data["cars"],
                               "pages": app["app_settings"].data["pages"], "tap": app["app_settings"].data["tap"]})
@@ -192,7 +192,7 @@ async def handle_get_rooms(request: web.Request) -> web.Response:
 
 async def handle_suggest_rooms(request: web.Request) -> web.Response:
     """Lights that look like they're in a room, by their area or name (src/lights.py suggest)."""
-    from src.house import floors
+    from src.house import places
     from src.lights import suggest
     app = request.app
     link = app["ha_link"]
@@ -207,7 +207,7 @@ async def handle_suggest_rooms(request: web.Request) -> web.Response:
     except Exception as err:
         logger.info("Home Assistant's areas couldn't be read (%s): suggesting by name only", err)
         areas = {}
-    found = suggest(floors(app["store"].house), [{**e, "area": areas.get(e["entity_id"])} for e in entities],
+    found = suggest(places(app["store"].house), [{**e, "area": areas.get(e["entity_id"])} for e in entities],
                     app["app_settings"].data["rooms"])
     return web.json_response({"rooms": found})
 

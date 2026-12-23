@@ -140,8 +140,12 @@ def check(data) -> dict:
     _building(data, seen, rooms)
     for o in _list(data, "outbuildings", ""):
         _building(o, seen, rooms)
+    for it in _outside(data):
+        if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in rooms:
+            raise ValueError(f"Light id {it['id']!r}: each needs its own, in a-z, 0-9 and _")
+        rooms.add(it["id"])
     if len(rooms) > MAX_ROOMS or len(seen) > MAX_FLOORS:
-        raise ValueError(f"Up to {MAX_ROOMS} rooms and {MAX_FLOORS} floors")
+        raise ValueError(f"Up to {MAX_ROOMS} rooms (with outside lights) and {MAX_FLOORS} floors")
     site = data.get("site")
     if site is not None:
         if not isinstance(site, dict):
@@ -167,10 +171,26 @@ def floors(house: dict) -> list[dict]:
     return out
 
 
+LIGHTS = ("lantern", "pendant")  # items that can be an outside light, with an id
+
+
+def _outside(house: dict) -> list[dict]:
+    """The outside lights' items: fixed to a building's walls (out: 1), or in the garden."""
+    fixed = [it for b in [house, *(house.get("outbuildings") or [])] for f in b["floors"]
+             for it in f.get("items") or [] if it.get("out")]
+    return [it for it in fixed + ((house.get("site") or {}).get("items") or []) if it.get("t") in LIGHTS and "id" in it]
+
+
+def places(house: dict) -> list[dict]:
+    """Where lights can be: floors(), and the outside lights as a floor of their own ("*outside")."""
+    out = [{"id": it["id"], "name": str(it.get("name") or it["id"])} for it in _outside(house)]
+    return floors(house) + ([{"id": "*outside", "name": "Outside", "rooms": out}] if out else [])
+
+
 def cars(house: dict) -> list[dict]:
     """[{"id", "name", "t"}]: what's outside that comes and goes (cars, a charging cable)."""
     return [{"id": it["id"], "name": str(it.get("name") or it["id"]), "t": it.get("t")}
-            for it in (house.get("site") or {}).get("items") or [] if it.get("id")]
+            for it in (house.get("site") or {}).get("items") or [] if it.get("id") and it.get("t") not in LIGHTS]
 
 
 class HouseStore:

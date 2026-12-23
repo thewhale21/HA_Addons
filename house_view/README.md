@@ -136,7 +136,7 @@ ROOFS, a list beside "floors". Heights are from the ground. "over" is the id of 
 OUTSIDE
 - "outbuildings": [{"id", "name", "floors", "roofs"}] for a garage or shed: the same format and the same x and y.
 - "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for brick, "railings" for black railings on a low wall, "wire" for posts and wire, "gate" for a boarded gate between panels, with "gate": [from, to] in metres along the line), "hedges": [[x0, y0, x1, y1, height, width, colour]], "trees": [[x, y, height, "fir", "bare" or "spiky"]], "items": []}. In front of the house y is negative. Areas shouldn't overlap.
-- Items for the site: car, bin, bbq, pots, table, chair, steps, battery, outdoorunit, pier. The car takes c, roof (colour) and l (length), and faces the street at r 0; give each car an "id" and a "name" ("Blue car"), so it can be shown only while it's home; pier is a brick gate pier. Fixed to an outside wall, put pipe, lantern and charger in the floor's items with "out": 1.
+- Items for the site: car, bin, bbq, pots, table, chair, steps, battery, outdoorunit, pier. The car takes c, roof (colour) and l (length), and faces the street at r 0; give each car an "id" and a "name" ("Blue car"), so it can be shown only while it's home; pier is a brick gate pier. Fixed to an outside wall, put pipe, lantern and charger in the floor's items with "out": 1, and a hanging porch light as pendant (z0 = its height). Give each outside light an "id" and a "name" ("Porch light"), so it can be controlled.
 
 A SMALL WORKING EXAMPLE
 {"format": 1, "name": "Example", "brick": "#a8573f", "tiles": "#5b4a45", "facing": 180,

@@ -19,6 +19,7 @@ con.
 - **The walls button** (bottom right, with a floor open) changes that: walls
   cut away, all **up**, or all **down**. W on a keyboard does the same. This
   browser remembers it.
+- **Tap an outside light** that has lights chosen, or its name, for its panel.
 - **The Heating button** (bottom left) shows the whole house's temperature and
   opens its thermostat. Orange means it's heating, blue cooling.
 - With your device's reduced motion setting on, it goes straight from one
@@ -68,6 +69,9 @@ card.
   file with an `id`.
 - **Control from the house:** on, lights and heating can be changed by tapping
   the house; off, it only shows them.
+- **Outside lights** are under Outside in Rooms and lights: each `lantern` or
+  `pendant` in the house file with an `id`. One glows while it's on, and lights
+  what's round it after dark.
 - **Daylight:** as outside (from Home Assistant's sun), always day or always
   evening. Which way the front of the house faces puts the sun on the right
   side. **Opens on** is what the page and the card show first.
@@ -185,6 +189,9 @@ House file › **Download**.
   goes with. cable: from `x`, `y` at height `z0` to `to`
   `[x, y, z]`. trunking: `path` `[[across, up], …]` along the wall. pier: `w`,
   `h`, `c`.
+- **Outside lights:** lantern (on a wall, `h` its height) and pendant (hung
+  from `h` down to `z0`), in a floor's `items` with `out: 1` or in the garden.
+  With an `id` and a `name` it's in Settings › Rooms and lights.
 - **On a wall:** `ext: 1` for something inside, on an outside wall, that's
   cut away with it (e.g. curtains); `cut: 1` on an inside wall. `out: 1` for
   something fixed outside, in the floor's `items`, its back to the wall.

@@ -17,7 +17,7 @@ from src.config import load_config
 from src.debug_tools import DebugTools, install_log_buffer
 from src.ha_link import HaLink
 from src.health import Health
-from src.house import HouseStore, cars, floors
+from src.house import HouseStore, cars, floors, places
 from src.shared_state import SharedState
 
 logger = logging.getLogger("house_view")
@@ -82,7 +82,7 @@ async def run() -> None:
 
     def in_use() -> dict:
         """The lights chosen, for the rooms this house has."""
-        have = {r["id"] for f in floors(store.house) for r in f["rooms"]}
+        have = {r["id"] for f in places(store.house) for r in f["rooms"]}
         return {r: ids for r, ids in settings.data["rooms"].items() if r in have}
 
     def thermostats() -> set:
@@ -99,7 +99,7 @@ async def run() -> None:
 
     def show_lights() -> None:
         rooms = in_use()
-        names = {r["id"]: r["name"] for f in floors(store.house) for r in f["rooms"]}
+        names = {r["id"]: r["name"] for f in places(store.house) for r in f["rooms"]}
         state.lights = lights.trimmed(link.states, sorted({e for ids in rooms.values() for e in ids}))
         state.climate = controls.trimmed(link.states, sorted(thermostats()))
         state.cars = {e: {"state": link.states[e].get("state")} for e in sorted(car_sensors()) if e in link.states}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0 — Outside lights
+
+- **Feature:** a porch light, or any other outside light in your house file.
+  Choose what works it in **Settings › Rooms and lights**, under Outside. It
+  glows while it's on and lights up what's round it after dark; tap it (or its
+  name) for its switch and brightness.
+- **Feature:** for house files: give a `lantern` an `id` and a `name` to make
+  it an outside light. And `pendant`, a lantern hung on a chain in a porch.
+
 ## 0.5.0 — Room dashboards
 
 - **Feature:** open a dashboard from a room, for its other sensors. Pick one
