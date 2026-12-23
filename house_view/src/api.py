@@ -23,7 +23,7 @@ LIVE_FIELDS: set = set()
 
 
 def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_settings=None,
-                   store=None, card_data=None, changed=None) -> web.Application:
+                   store=None, card_data=None, changed=None, controllable=None) -> web.Application:
     app = web.Application()
     app["shared_state"] = shared_state  # src.shared_state.SharedState
     app["ha_link"] = ha_link  # src.ha_link.HaLink, or None
@@ -33,6 +33,7 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app["store"] = store  # src.house.HouseStore
     app["card_data"] = card_data  # src.card_data.CardData: the dashboard card's house file, or None
     app["changed"] = changed or (lambda: None)  # called when the house or a setting changes
+    app["controllable"] = controllable or set  # -> the entities that may be controlled from here
     app["events_stop"] = asyncio.Event()
     app["event_clients"] = {"gui": 0}
     app["static_dir"] = Path(__file__).parent / "static"
@@ -49,6 +50,7 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.router.add_post("/api/house/sample", handle_sample_house)
     app.router.add_get("/api/rooms", handle_get_rooms)
     app.router.add_get("/api/rooms/suggest", handle_suggest_rooms)
+    app.router.add_post("/api/control", handle_control)
     app.router.add_post("/api/card/token", handle_card_token)
     # Your Home Assistant entities (Settings tab)
     app.router.add_get("/api/sensors", handle_get_sensors)
@@ -181,7 +183,8 @@ async def handle_get_rooms(request: web.Request) -> web.Response:
     """The house's floors and rooms, and the lights chosen for each."""
     from src.house import floors
     app = request.app
-    return web.json_response({"floors": floors(app["store"].house), "rooms": app["app_settings"].data["rooms"]})
+    return web.json_response({"floors": floors(app["store"].house), "rooms": app["app_settings"].data["rooms"],
+                              "climate": app["app_settings"].data["climate"], "control": app["app_settings"].data["control"]})
 
 
 async def handle_suggest_rooms(request: web.Request) -> web.Response:
@@ -204,6 +207,26 @@ async def handle_suggest_rooms(request: web.Request) -> web.Response:
     found = suggest(floors(app["store"].house), [{**e, "area": areas.get(e["entity_id"])} for e in entities],
                     app["app_settings"].data["rooms"])
     return web.json_response({"rooms": found})
+
+
+async def handle_control(request: web.Request) -> web.Response:
+    """{"domain", "service", "data"}: a light turned on or off, or the heating set (src/controls.py).
+    The dashboard card asks Home Assistant itself, as whoever's signed in."""
+    from src.controls import request as wanted
+    app = request.app
+    link = app["ha_link"]
+    try:
+        domain, service, data, ids = wanted(await request.json(), app["controllable"]())
+    except (ValueError, TypeError, json.JSONDecodeError) as err:
+        return _bad_request(err)
+    if link is None or not link.connected:
+        return web.json_response({"status": "error", "message": "Not connected to Home Assistant"}, status=502)
+    try:
+        await link.call_service(domain, service, data, {"entity_id": ids})
+    except Exception as err:
+        logger.info("%s.%s for %s didn't work: %s", domain, service, ", ".join(ids), err)
+        return web.json_response({"status": "error", "message": str(err) or "Home Assistant didn't answer"}, status=502)
+    return web.json_response({"status": "ok"})
 
 
 async def handle_card_token(request: web.Request) -> web.Response:

@@ -9,7 +9,7 @@ import re
 
 DOMAINS = ("light", "switch", "input_boolean")
 MAX_PER_ROOM = 30
-KEEP = ("friendly_name", "brightness", "rgb_color")
+KEEP = ("friendly_name", "brightness", "rgb_color", "supported_color_modes")
 # Words that say nothing about which room it is
 _COMMON = {"room", "light", "lights", "lamp", "lamps", "the", "a", "ceiling", "floor", "switch", "main", "and", "my"}
 _SAME = {"lounge": "living", "sitting": "living", "toilet": "cloakroom", "wc": "cloakroom", "loo": "cloakroom", "hallway": "hall",

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.0 — Lights and heating
+
+- **Feature:** turn lights on and off from the house. Tap a room for a switch
+  for each light, a brightness slider for those that dim, and one switch for
+  the whole room.
+- **Feature:** heating and air con. A **Heating** button on the house opens
+  your main thermostat; a room with its own air con or thermostat has it in
+  its panel, and its temperature by its name. Say where each one is in
+  **Settings › Heating and air con**.
+- **Change:** until now the add-on only showed things. It can now change the
+  lights and thermostats you've chosen, and nothing else. To go back, turn off
+  **Settings › Control from the house**, or add `control: false` to one card.
+- **Improvement:** on a phone, the room you tap now sits below its panel
+  instead of behind it.
+- **Improvement:** a better car, with its size and the colour of its roof up
+  to you.
+- **Feature:** for house files: boarded side gates, railings on a low wall,
+  post and wire fences, brick gate piers, charging cables, air con trunking,
+  spiky plants, coloured hedges, and `z` for an area laid over another.
+
 ## 0.2.1 — Make your own house
 
 - **Docs:** the README has how to make your own house file: what to

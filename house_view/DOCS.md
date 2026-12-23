@@ -1,7 +1,8 @@
 # House View
 
 Your home as a 3D doll's house. A room glows while any of its lights is on,
-in the light's own colour and brightness.
+in the light's own colour and brightness. Tap it to control its lights and air
+con.
 
 ## Looking round
 
@@ -11,12 +12,15 @@ in the light's own colour and brightness.
   drag) to move it. Double-click puts it back. On a keyboard: the arrow
   keys, + and −, and Escape to go back.
 - **Tap the house** to open the floor you tapped. **Tap a room** to go to it:
-  a panel lists its lights and which are on. Tap it again to go back.
+  a panel has its lights, and its air con or thermostat if it has one. Tap it
+  again to go back.
 - Walls between you and the rooms are cut low, and change as you turn it. So
   is the garden's fence on the side nearest you.
 - **The walls button** (bottom right, with a floor open) changes that: walls
   cut away, all **up**, or all **down**. W on a keyboard does the same. This
   browser remembers it.
+- **The Heating button** (bottom left) shows the whole house's temperature and
+  opens its thermostat. Orange means it's heating, blue cooling.
 - With your device's reduced motion setting on, it goes straight from one
   view to the next.
 
@@ -24,12 +28,35 @@ A slower device draws it a little coarser while it moves, and sharp again
 once it's still. Nothing's drawn while nothing changes, so it can stay up on
 a wall tablet.
 
+## Lights and heating
+
+In a room's panel:
+
+- **Lights:** a switch for each, a slider for those that dim, and, with more
+  than one, a switch at the top for them all (off if any are on, else on).
+- **Air con or thermostat:** the temperature now and what it's doing, − and +
+  for what it's set to, and buttons for the modes it has. A few taps on − or +
+  are sent as one change. While it's off, only the modes show.
+
+What you ask for shows at once. If Home Assistant can't do it, the panel says
+so and goes back to how things are.
+
+It can only change the lights and thermostats chosen in Settings. On the
+add-on's page, the add-on asks Home Assistant; on a dashboard, the card asks as
+whoever is signed in, so it can't do what they can't. To only show things,
+turn off **Settings › Control from the house**, or add `control: false` to one
+card.
+
 ## Settings
 
 - **Rooms and lights:** which lights are in each room. **Suggest lights**
   matches the ones not in a room yet, by the name of their area in Home
   Assistant or their own name, and can be undone. Lights, switches and
   input booleans can be added by hand; a light can be in more than one room.
+- **Heating and air con:** where each of your thermostats and air conditioners
+  (climate entities) is: the whole house, or a room.
+- **Control from the house:** on, lights and heating can be changed by tapping
+  the house; off, it only shows them.
 - **Daylight:** as outside (from Home Assistant's sun), always day or always
   evening. Which way the front of the house faces puts the sun on the right
   side. **Opens on** is what the page and the card show first.
@@ -53,7 +80,8 @@ It fills the screen in a **panel** view. All optional:
 | --- | --- |
 | `view` | What it opens on: `house`, `all`, or a floor's id (e.g. `ground`) |
 | `daylight` | `sun`, `day` or `evening`, instead of the add-on's setting |
-| `buttons: false` | Without the row of buttons and the walls button |
+| `buttons: false` | Without the row of buttons, and the Heating and walls buttons |
+| `control: false` | Only shows the lights and heating |
 | `walls` | `cut`, `up` or `down` to start with, until the walls button is used in that browser |
 | `height` | e.g. `500px`, outside a panel view |
 
@@ -131,8 +159,8 @@ House file › **Download**.
   sofa, armchair, table, chair, stool, bed, bedside, wardrobe, drawers, desk,
   bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
   basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture, officechair, curtains, clock, mirror,
-  shelf, treadmill, pedalbin, rack, walllight. In the garden: car, charger,
-  battery, outdoorunit, pipe, lantern, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
+  shelf, treadmill, pedalbin, rack, walllight. In the garden: car, charger, cable,
+  battery, outdoorunit, pipe, trunking, lantern, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
   (`lid` for another colour on top), or with `food: 1` a food waste caddy.
 - **More about some items:** bed `padded` (the headboard's colour); wardrobe
   `n` doors, `panels`, `louvre: 1`, `handle` (colour); desk `screens`, `legs`,
@@ -140,6 +168,10 @@ House file › **Download**.
   units `has: [["sink", x], ["hob", x], ["washer", x, colour]]`; wallunits
   `glass: 1`; bedside `lamp: "square"`; curtains `w`, `z0`, `z1`, `pole`;
   clock and mirror `r0` (radius) and `z0`.
+- **Outside items:** car `c`, `roof` (its roof's colour), `l` and `w`; at `r`
+  0 it faces the street. cable: from `x`, `y` at height `z0` to `to`
+  `[x, y, z]`. trunking: `path` `[[across, up], …]` along the wall. pier: `w`,
+  `h`, `c`.
 - **On a wall:** `ext: 1` for something inside, on an outside wall, that's
   cut away with it (e.g. curtains); `cut: 1` on an inside wall. `out: 1` for
   something fixed outside, in the floor's `items`, its back to the wall.
@@ -158,7 +190,10 @@ House file › **Download**.
 - **Outbuildings:** `outbuildings` is a list of buildings like the house, each
   with its own `floors` and `roofs`, in the same x and y.
 - **Garden:** `site` with its `rect`, `areas` (lawn, patio, gravel, drive,
-  pave, bed), `fences`, `hedges`, `trees` (`[x, y, height, "fir"]`, or `"bare"`) and `items`.
+  pave, bed), `fences`, `hedges`, `trees` (`[x, y, height, "fir"]`, or `"bare"` or `"spiky"`) and
+  `items`. An area's `z` lays it over another. A fence's `t`: wall, railings,
+  wire, or gate (`gate`: `[from, to]` along the line, `open` in degrees,
+  `lights: 1` for solar lights on its posts). A hedge is `[x0, y0, x1, y1, height, width, colour]`.
 
 A file with a mistake in it isn't loaded: a message says what's wrong.
 Anything it doesn't know (e.g. another kind of furniture) is left out.

@@ -10,7 +10,7 @@ from typing import Optional
 
 from aiohttp import web
 
-from src import card_data, card_install, lights, log_filters
+from src import card_data, card_install, controls, lights, log_filters
 from src.api import create_api_app
 from src.app_settings import AppSettings
 from src.config import load_config
@@ -85,23 +85,32 @@ async def run() -> None:
         have = {r["id"] for f in floors(store.house) for r in f["rooms"]}
         return {r: ids for r, ids in settings.data["rooms"].items() if r in have}
 
+    def thermostats() -> set:
+        have = {r["id"] for f in floors(store.house) for r in f["rooms"]} | {controls.WHOLE_HOUSE}
+        return {e for e, place in settings.data["climate"].items() if place in have}
+
+    def controllable() -> set:
+        """What the page may turn on and off or set: only what's chosen, and nothing if that's off."""
+        return {e for ids in in_use().values() for e in ids} | thermostats() if settings.data["control"] else set()
+
     def show_lights() -> None:
         rooms = in_use()
         names = {r["id"]: r["name"] for f in floors(store.house) for r in f["rooms"]}
         state.lights = lights.trimmed(link.states, sorted({e for ids in rooms.values() for e in ids}))
+        state.climate = controls.trimmed(link.states, sorted(thermostats()))
         state.lit = [names[r] for r in names if r in lights.lit(rooms, link.states)]
         sun = (link.states.get("sun.sun") or {}).get("attributes") or {}
         state.sun = {k: sun[k] for k in ("azimuth", "elevation") if k in sun}
 
     def changed(_changes: Optional[dict] = None) -> None:
-        """The house or a setting changed: follow its lights, and tell the page and the card."""
-        link.watch({e for ids in in_use().values() for e in ids})
+        """The house or a setting changed: follow its lights and thermostats, and tell the page and the card."""
+        link.watch({e for ids in in_use().values() for e in ids} | thermostats())
         show_lights()
         state.house_version += 1
         wake.set()
 
     async def entity_changed(entity_id: str, st: Optional[dict]) -> None:
-        """A light (or the sun) changed in Home Assistant (src/ha_link.py)."""
+        """A light, a thermostat or the sun changed in Home Assistant (src/ha_link.py)."""
         show_lights()
 
     link = HaLink(data_dir, state, on_entity_changed=entity_changed)
@@ -110,7 +119,7 @@ async def run() -> None:
     debug = DebugTools(config=config, log_buffer=log_buffer, settings=settings)
 
     app = create_api_app(state, ha_link=link, health=health, debug=debug, app_settings=settings,
-                         store=store, card_data=cdata, changed=changed)
+                         store=store, card_data=cdata, changed=changed, controllable=controllable)
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()

@@ -5,7 +5,8 @@
 
 Your home as a 3D doll's house, as a page and a dashboard card. Take the
 roof off, slide the floors apart, and see which rooms have a light on: each
-room glows in its lights' own colour and brightness.
+room glows in its lights' own colour and brightness. Tap a room to control its
+lights and air con.
 
 [Full documentation][docs] (also the add-on's **Documentation** tab).
 
@@ -38,11 +39,14 @@ change it.
    one](#make-your-own-house)), or skip this and use the sample house.
 2. **Settings › Rooms and lights:** press **Suggest lights** to match your
    lights to rooms by their area and name, then add or remove any.
-3. **Settings › Daylight:** say which way the front of the house faces.
-4. **On a dashboard:** add a **Manual** card with
+3. **Settings › Heating and air con:** say which thermostat is for the whole
+   house, and which rooms have their own.
+4. **Settings › Daylight:** say which way the front of the house faces.
+5. **On a dashboard:** add a **Manual** card with
    `type: custom:house-view-card`.
 
-It only shows your lights: it never turns anything on or off.
+It can only change the lights and thermostats you've chosen. To have it just
+show them, turn off **Settings › Control from the house**.
 
 ## Make your own house
 
@@ -127,8 +131,8 @@ ROOFS, a list beside "floors". Heights are from the ground. "over" is the id of 
 
 OUTSIDE
 - "outbuildings": [{"id", "name", "floors", "roofs"}] for a garage or shed: the same format and the same x and y.
-- "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for a brick one), "hedges": [[x0, y0, x1, y1, height, width]], "trees": [[x, y, height, "fir" or "bare"]], "items": []}. In front of the house y is negative. Areas shouldn't overlap.
-- Items for the site: car, bin, bbq, pots, table, chair, steps, battery, outdoorunit. Fixed to an outside wall, put pipe, lantern and charger in the floor's items with "out": 1.
+- "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for brick, "railings" for black railings on a low wall, "wire" for posts and wire, "gate" for a boarded gate between panels, with "gate": [from, to] in metres along the line), "hedges": [[x0, y0, x1, y1, height, width, colour]], "trees": [[x, y, height, "fir", "bare" or "spiky"]], "items": []}. In front of the house y is negative. Areas shouldn't overlap.
+- Items for the site: car, bin, bbq, pots, table, chair, steps, battery, outdoorunit, pier. The car takes c, roof (colour) and l (length), and faces the street at r 0; pier is a brick gate pier. Fixed to an outside wall, put pipe, lantern and charger in the floor's items with "out": 1.
 
 A SMALL WORKING EXAMPLE
 {"format": 1, "name": "Example", "brick": "#a8573f", "tiles": "#5b4a45", "facing": 180,

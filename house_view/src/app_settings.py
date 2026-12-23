@@ -8,6 +8,7 @@ import logging
 import os
 from typing import Callable, Optional
 
+from src.controls import valid_climate
 from src.lights import valid_rooms
 
 logger = logging.getLogger(__name__)
@@ -53,8 +54,11 @@ DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always eve
 
 # rooms: which lights are in which room, by the room's id (so it's kept when the house file changes);
 # facing: what the front of the house looks at, in degrees from north (None: as the house file says);
+# climate: where each thermostat is: a room's id, or "*" for the whole house (src/controls.py);
+# control: whether the page and the card can turn things on and off, or only show them;
 # start: what it opens on ("house", "all" or a floor's id)
-DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "daylight": "sun", "facing": None, "start": "house"}
+DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "control": True,
+            "daylight": "sun", "facing": None, "start": "house"}
 
 
 class AppSettings:
@@ -87,6 +91,12 @@ class AppSettings:
             out["seasons"] = valid_seasons(body["seasons"])
         if "rooms" in body:
             out["rooms"] = valid_rooms(body["rooms"])
+        if "climate" in body:
+            out["climate"] = valid_climate(body["climate"])
+        if "control" in body:
+            if not isinstance(body["control"], bool):
+                raise ValueError("control must be true or false")
+            out["control"] = body["control"]
         if "daylight" in body:
             if body["daylight"] not in DAYLIGHT:
                 raise ValueError("daylight must be one of: " + ", ".join(DAYLIGHT))

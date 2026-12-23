@@ -401,14 +401,23 @@
   <section id="tab-settings" class="stack" hidden>
     <div class="bnr" data-season-hero>
       <div class="top" style="margin-bottom:8px"><span class="ttl"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>Settings</span></div>
-      <div class="sm" style="margin-left:26px">Which lights are in which room, how the house looks, and its dashboard card. Changes are saved as you make them.</div>
+      <div class="sm" style="margin-left:26px">Which lights and thermostats are in which room, how the house looks, and its dashboard card. Changes are saved as you make them.</div>
     </div>
     <div class="section-title">Everyday</div>
     <div class="masonry">
       <div class="card">
         <h2>Rooms and lights</h2>
-        <div class="row" style="margin-top:0"><div class="grow note" style="margin:0">A room glows while any of its lights is on, in the light's own colour and brightness. Lights, and switches or helpers that work one, can be added. It only shows them: nothing here turns a light on or off.</div><button class="btn small" id="rl-suggest">Suggest lights</button></div>
+        <div class="row" style="margin-top:0"><div class="grow note" style="margin:0">A room glows while any of its lights is on, in the light's own colour and brightness. Lights, and switches or helpers that work one, can be added. Tap a room on the house to turn them on and off (Control from the house, below).</div><button class="btn small" id="rl-suggest">Suggest lights</button></div>
         <div id="rl-list"></div>
+      </div>
+      <div class="card">
+        <h2>Heating and air con</h2>
+        <div class="note" style="margin:0 0 4px">Say where each thermostat is. One for the <b>whole house</b> is behind the Heating button on the house; one in a <b>room</b> is in that room's panel, with its temperature by the room's name.</div>
+        <div id="cl-list"></div>
+      </div>
+      <div class="card">
+        <h2>Control from the house<span class="spacer"></span><label class="switch"><input type="checkbox" id="ctl-on" aria-label="Control from the house"><span></span></label></h2>
+        <div class="note" style="margin:0">Lights can be turned on, off and dimmed, and the heating set, by tapping the house here and on the dashboard card. Only the lights and thermostats chosen above. Off: it only shows them. <details class="more"><summary>More</summary><div>For one card that only shows them, e.g. on a screen anyone can reach, add <code>control: false</code> to that card. On a dashboard, Home Assistant is asked as whoever is signed in, so what they aren't allowed to change stays that way.</div></details></div>
       </div>
       <div class="card">
         <h2>Daylight</h2>
@@ -444,7 +453,7 @@
       </div>
       <div class="card">
         <h2>Dashboard card</h2>
-        <div class="note" style="margin:0 0 8px">The house on your dashboards. It fills the screen in a <b>panel</b> view (one card on the page), and fits phones, tablets and wall screens. <details class="more"><summary>How</summary><div>Edit a dashboard, add a <b>Manual</b> card (or a view with the view type <b>Panel (single card)</b> and that card in it) with:<pre style="margin:6px 0;white-space:pre-wrap"><code>type: custom:house-view-card</code></pre>Optional: <code>view: all</code> (what it opens on: <code>house</code>, <code>all</code> or a floor's id), <code>daylight: evening</code>, <code>buttons: false</code> (without the row of floors), <code>height: 500px</code> (outside a panel view). Any signed-in user can see it.</div></details></div>
+        <div class="note" style="margin:0 0 8px">The house on your dashboards. It fills the screen in a <b>panel</b> view (one card on the page), and fits phones, tablets and wall screens. <details class="more"><summary>How</summary><div>Edit a dashboard, add a <b>Manual</b> card (or a view with the view type <b>Panel (single card)</b> and that card in it) with:<pre style="margin:6px 0;white-space:pre-wrap"><code>type: custom:house-view-card</code></pre>Optional: <code>view: all</code> (what it opens on: <code>house</code>, <code>all</code> or a floor's id), <code>daylight: evening</code>, <code>control: false</code> (only shows the lights and heating), <code>buttons: false</code> (without the row of floors), <code>height: 500px</code> (outside a panel view). Any signed-in user can see it.</div></details></div>
         <dl class="kv" id="s-card"></dl>
         <div class="note" style="margin:8px 0 0">The add-on keeps the house for the card in a file in Home Assistant's <code>www</code> folder with a long, private name, which only signed-in users are told: anyone with the name could open it. If you think it's got out (e.g. in a screenshot of the status sensor), make a new one: cards pick it up by themselves.</div>
         <div class="row" style="margin-top:8px"><div class="grow note" style="margin:0" id="s-card-file"></div><button class="btn small" id="s-card-token">New private name</button></div>
@@ -719,7 +728,7 @@ async function loadHouse() {
   try { hv.data = await api('house'); } catch (e) { hv.version = -1; return; }
   if (!window.HouseView) return;
   const text = JSON.stringify(hv.data.house), first = !hv.view;
-  if (first) { hv.view = new HouseView($('house')); window.houseView = hv.view; }
+  if (first) { hv.view = new HouseView($('house'), {control: (domain, service, data) => api('control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, service, data})})}); window.houseView = hv.view; }
   if (text !== hv.text) { hv.text = text; lightHouse(); hv.view.setHouse(hv.data.house); if (first) hv.view.show(hv.data.view.start, null, true); }
   lightHouse(); drawTip();
   if (activeTab === 'settings') refreshRooms();
@@ -728,6 +737,7 @@ function lightHouse() {
   if (!hv.view || !hv.data) return;
   const s = state || {};
   hv.view.setLights(HouseView.roomLights(hv.data.rooms, s.lights));
+  hv.view.setClimate(HouseView.placeClimate(hv.data.climate, s.climate), hv.data.control !== false);
   hv.view.setSun(HouseView.sunFrom(hv.data.view, {attributes: s.sun || {}}));
 }
 // (the title bar's height, for the house to fill the rest)
@@ -743,10 +753,10 @@ function drawTip() {
 }
 $('ht-x').addEventListener('click', () => { $('house-tip').hidden = true; try { localStorage.setItem('house-view-tip', '1'); } catch (e) {} });
 function renderState(s) {
-  const was = JSON.stringify([(state || {}).lights, (state || {}).sun]);
+  const was = JSON.stringify([(state || {}).lights, (state || {}).climate, (state || {}).sun]);
   state = s;
   if (s.house_version !== hv.version) { hv.version = s.house_version; loadHouse(); }
-  else if (JSON.stringify([s.lights, s.sun]) !== was) { lightHouse(); if (activeTab === 'settings') drawChips(); }
+  else if (JSON.stringify([s.lights, s.climate, s.sun]) !== was) { lightHouse(); if (activeTab === 'settings') drawChips(); }
   const c = s.card || {}, el = $('s-card');
   const html = kv([['Card', !c.status ? 'Setting up…' : c.status === 'manual'
     ? `<span class="chip warn">Add it by hand</span><div class="sub">${esc(c.detail || '')}. Settings › Dashboards › ⋮ › Resources: <code>${esc(c.url || '')}</code> (JavaScript module)</div>`
@@ -761,8 +771,8 @@ const FACING = [['', 'As the house file says'], [0, 'North'], [45, 'North-east']
 async function refreshRooms(force) {
   let d, s; try { [d, s] = await Promise.all([api('rooms'), api('settings')]); } catch (e) { return; }
   if (force || !rl.ents.length || Date.now() - rl.at > 60000) { try { rl.ents = (await api('sensors/entities')).entities; rl.at = Date.now(); } catch (e) { rl.ents = []; } }
-  rl.settings = s;
-  const same = JSON.stringify([rl.floors, rl.rooms, rl.n]) === JSON.stringify([d.floors, d.rooms, rl.ents.length]); rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length;
+  rl.settings = s;  $('ctl-on').checked = d.control !== false;
+  const same = JSON.stringify([rl.floors, rl.rooms, rl.n]) === JSON.stringify([d.floors, d.rooms, rl.ents.length]); rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; drawClimate(d.climate || {});
   if (!same && !(document.activeElement && document.activeElement.closest('#rl-list'))) drawRooms(); else drawChips();
   $('dl-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.daylight));
   if (document.activeElement !== $('dl-facing')) { $('dl-facing').innerHTML = FACING.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('dl-facing').value = s.facing == null ? '' : String(s.facing); }
@@ -775,7 +785,7 @@ function drawRooms() {
   const where = {}; for (const f of rl.floors) for (const r of f.rooms) for (const e of rl.rooms[r.id] || []) (where[e] = where[e] || []).push(r.name);
   $('rl-list').querySelectorAll('.rl').forEach((el) => {
     const id = el.dataset.room, mine = rl.rooms[id] || [];
-    const opts = [{value: '', label: 'Add a light…', sub: ''}, ...rl.ents.filter((e) => !mine.includes(e.entity_id)).sort((a, b) => a.entity_id.startsWith('light.') === b.entity_id.startsWith('light.') ? 0 : a.entity_id.startsWith('light.') ? -1 : 1)
+    const opts = [{value: '', label: 'Add a light…', sub: ''}, ...rl.ents.filter((e) => !mine.includes(e.entity_id) && !e.entity_id.startsWith('climate.')).sort((a, b) => a.entity_id.startsWith('light.') === b.entity_id.startsWith('light.') ? 0 : a.entity_id.startsWith('light.') ? -1 : 1)
       .map((e) => ({value: e.entity_id, label: e.name, sub: e.entity_id + (where[e.entity_id] ? ` · in ${where[e.entity_id].join(', ')}` : '')}))];
     setupCombo(el.querySelector('.combo'), id, opts, (v) => setRoom(id, [...(rl.rooms[id] || []), v]));
   });
@@ -788,6 +798,17 @@ function drawChips() {
     const box = el.querySelector('.rl-chips'); if (box._was !== html) { box._was = html; box.innerHTML = html; }
   });
 }
+// where each thermostat is: the whole house, a room, or not used
+function drawClimate(climate) {
+  const box = $('cl-list'); if (box.contains(document.activeElement)) return; const S = (state || {}).climate || {};
+  rl.climate = climate; const list = rl.ents.filter((e) => e.entity_id.startsWith('climate.')); for (const e of Object.keys(climate)) if (!list.some((x) => x.entity_id === e)) list.push({entity_id: e, name: ((S[e] || {}).attributes || {}).friendly_name || e});
+  const opts = `<option value="">Not used</option><option value="*">The whole house</option>` + rl.floors.map((f) => `<optgroup label="${esc(f.name)}">${f.rooms.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</optgroup>`).join('');
+  const html = list.length ? list.map((e) => `<div class="row"><div class="grow" style="min-width:0">${esc(e.name)}<div class="note" style="margin:0;overflow-wrap:anywhere">${esc(e.entity_id)}</div></div><select data-climate="${esc(e.entity_id)}" aria-label="Where ${esc(e.name)} is">${opts}</select></div>`).join('') : '<div class="note">No thermostats or air conditioners (climate entities) found in Home Assistant.</div>';
+  if (box._was !== html) { box._was = html; box.innerHTML = html; } box.querySelectorAll('select').forEach((s) => { s.value = climate[s.dataset.climate] || ''; if (s.selectedIndex < 0) s.value = ''; });
+}
+async function saveClimate(climate, before) { if (!await post('settings', {climate})) { refreshRooms(); return; } drawClimate(climate); if (before) undoToast('Saved', () => saveClimate(before)); }
+$('cl-list').addEventListener('change', (e) => { const id = e.target.dataset.climate; if (!id) return; const v = e.target.value, before = rl.climate, climate = {...before}; e.target.blur(); if (v) climate[id] = v; else delete climate[id]; saveClimate(climate, before); });
+$('ctl-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {control: v})) toast(v ? 'Lights and heating can be controlled from the house' : 'The house only shows them now'); else e.target.checked = !v; });
 async function saveRooms(rooms, msg, before) {
   if (!await post('settings', {rooms})) { refreshRooms(true); return; }
   rl.rooms = rooms; if (document.activeElement) document.activeElement.blur(); drawRooms();
@@ -1129,6 +1150,8 @@ function setupRows() {
   // settings in one or the other
   rowList('tab-settings', 'Everyday', [
     {t: 'Rooms and lights', id: 'rooms', icon: 'bulb', sum: () => { const all = rl.floors.flatMap((f) => f.rooms), n = all.filter((r) => (rl.rooms[r.id] || []).length).length, lit = (state || {}).lit || []; return !all.length ? '' : n ? `${n} of ${all.length} rooms have lights · ${lit.length ? 'lit now: ' + esc(lit.join(', ')) : 'none lit now'}` : '<span class="chip warn">Choose lights</span>'; }},
+    {t: 'Heating and air con', id: 'climate', icon: 'replug', sum: () => { const n = Object.values(rl.climate || {}); return n.length ? `${n.filter((v) => v === '*').length ? 'Whole house' : ''}${n.some((v) => v === '*') && n.some((v) => v !== '*') ? ' and ' : ''}${n.filter((v) => v !== '*').length ? n.filter((v) => v !== '*').length + (n.filter((v) => v !== '*').length === 1 ? ' room' : ' rooms') : ''}` : 'Say where your thermostats are'; }},
+    {t: 'Control from the house', id: 'control', icon: 'bulb', sum: () => chk('ctl-on') ? 'On: tap a room for its lights and heating' : 'Off: it only shows them'},
     {t: 'Daylight', id: 'daylight', icon: 'sun', sum: () => segOn('dl-mode') + ($('dl-facing').value ? ` · faces ${esc($('dl-facing').selectedOptions[0].textContent.toLowerCase())}` : '')},
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
     {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},

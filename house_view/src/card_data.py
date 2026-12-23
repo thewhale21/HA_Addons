@@ -23,9 +23,10 @@ TOKEN_FILE = "card_token"
 
 
 def payload(house: dict, settings: dict) -> dict:
-    """What the page and the card draw: {"house", "rooms", "view"}."""
+    """What the page and the card draw: {"house", "rooms", "climate", "control", "view"}."""
     facing = settings.get("facing")
-    return {"house": house, "rooms": settings.get("rooms") or {},
+    return {"house": house, "rooms": settings.get("rooms") or {}, "climate": settings.get("climate") or {},
+            "control": settings.get("control", True),
             "view": {"daylight": settings.get("daylight"), "start": settings.get("start"),
                      "facing": facing if facing is not None else house.get("facing") or 0}}
 

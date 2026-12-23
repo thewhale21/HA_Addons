@@ -68,3 +68,10 @@ async def test_settings_and_log_level(client):
     assert resp.status == 200
     data = await (await client.get("/api/debug/info?lines=5")).json()
     assert data["log_level"] == "info"
+
+
+@pytest.mark.asyncio
+async def test_control(client):
+    ask = {"domain": "light", "service": "turn_on", "data": {"entity_id": "light.a"}}
+    assert (await client.post("/api/control", json=ask)).status == 400  # not one of the house's
+    assert (await client.post("/api/control", data="{nope")).status == 400
