@@ -147,6 +147,13 @@ def check(data) -> dict:
         if not isinstance(site, dict):
             raise ValueError("site must be an object")
         _rect(site.get("rect"), "site")
+        ids: set = set()
+        for it in _list(site, "items", "site: "):
+            _need(it, ("x", "y"), f"site item {it.get('t')}")
+            if "id" in it:
+                if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in ids:
+                    raise ValueError(f"Car id {it['id']!r}: each needs its own, in a-z, 0-9 and _")
+                ids.add(it["id"])
     return data
 
 
@@ -158,6 +165,12 @@ def floors(house: dict) -> list[dict]:
             out.append({"id": f["id"], "name": f.get("name") or f["id"],
                         "rooms": [{"id": r["id"], "name": r.get("name") or r["id"]} for r in f["rooms"]]})
     return out
+
+
+def cars(house: dict) -> list[dict]:
+    """[{"id", "name", "t"}]: what's outside that comes and goes (cars, a charging cable)."""
+    return [{"id": it["id"], "name": str(it.get("name") or it["id"]), "t": it.get("t")}
+            for it in (house.get("site") or {}).get("items") or [] if it.get("id")]
 
 
 class HouseStore:

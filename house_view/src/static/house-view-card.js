@@ -510,7 +510,7 @@
       if (k === 'spiky') { for (let i = 0; i < 46; i++) { const a = i * 2.4, e = .25 + hash(i, 1) * 1.2, l = h * (.75 + hash(i, 2) * .4), d = [cos(a) * cos(e), sin(a) * cos(e), sin(e)], n = [-sin(a) * .035, cos(a) * .035, 0], m = d.map((v, j) => [x, y, .1][j] + v * l * .55), q = d.map((v, j) => [x, y, .02][j] + v * l * (j === 2 ? .88 : 1)); M.face([[x, y, .1], m.map((v, j) => v + n[j]), q, m.map((v, j) => v - n[j])], ['#6f9a4c', '#86ad5c', '#5b8542'][i % 3], 0, null, unit([-d[0] * .4, -d[1] * .4, 1])); } continue; }
       if (k === 'fir') { M.tube(x, y, 0, h * .2, h * .03, h * .025, '#5b4330'); for (let i = 0; i < 4; i++) M.tube(x, y, h * (.14 + i * .2), h * (.46 + i * .18), h * (.24 - i * .045), .03, ['#3c6a4a', '#437552', '#4b805a', '#548b63'][i], MAT.leaves, 14, false); continue; } M.tube(x, y, 0, h * .55, h * .026, h * .016, '#7a5c41', 0, 8); for (let i = 0; i < 6; i++) { const a = i * 2.4 + x, q = h * .16 * (i ? 1 : 0); M.ball(x + cos(a) * q, y + sin(a) * q, h * (.6 + .07 * i), h * (.23 - .014 * i), ['#6f9e4d', '#7fae58', '#5f8d44', '#8bb863'][i % 4], MAT.leaves, .85, 10, .3, i + x); } }
     for (const b of S.hedges || []) { const [ax, ay, bx, by, h = 1.2, w = .8, hc] = b, L = hypot(bx - ax, by - ay), n = max(1, round(L / .7)); for (let i = 0; i <= n; i++) { const t = i / n; for (const k of [0, 1]) M.ball(lerp(ax, bx, t) + (hash(i, k) - .5) * .2, lerp(ay, by, t) + (hash(k, i) - .5) * .2, h * (.36 + k * .34), w * (.62 + .12 * hash(i, 5)), hc ? shadeOf(hc, [0, .12, -.14][(i + k) % 3]) : ['#5c8a45', '#6b9a50', '#4f7b3d'][(i + k) % 3], MAT.leaves, .8, 9, .35, i * 3 + k); } }
-    for (const it of S.items || []) M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it));
+    for (const it of S.items || []) if (!it.id) M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it));   // (what can come and go is a part of its own)
   }
   // ---------- the view ----------
   const STYLE = `
@@ -595,7 +595,9 @@
         if (kind === 'floor') b[2] = max(b[2], -.2);   // (not the depth of a stairwell)
         const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW); let at = 0; [3, 3, 3, 2, 2, 3].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, at * 4); at += n; }); gl.bindVertexArray(null);
         G.push({kind, vao, buf, n: v.length / STRIDE, box: b, z: 0, show: {v: 1, t: 1}, open: {v: 0, t: 0}, off: [0, 0, 0], ...x}); };
-      if (H.site) { const M = new Mesh(); buildSite(M, H.site); add('site', M, {z: -.07}); }
+      if (H.site) { const M = new Mesh(); buildSite(M, H.site); add('site', M, {z: -.07});
+        // (what comes and goes, by its id: a car, a charging cable)
+        for (const it of H.site.items || []) if (it.id) { const q = new Mesh(); q.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(q, it)); const a = (it.r || 0) * PI / 180; add('thing', q, {z: -.07, it, go: it.t === 'car' ? [sin(a), -cos(a)] : [0, 0]}); } }
       for (const f of this.floors) {
         const {F, B} = f, M = new Mesh(), out = buildFloor(M, F, B, f.i); const base = F.z || 0;
         add('floor', M, {f, z: base, shell: M.shell, ...this.dark2(F, out, M)}); for (const w of out.wins) this.wins.push({...w, z: w.z + base, f});
@@ -615,6 +617,9 @@
 
     // ---------- lights, and the time of day ----------
     // rooms: {room id: {level 0..1, rgb [r, g, b] 0..255, lights: [{name, on, rgb}]}}
+    // which cars are home (HouseView.whatsHome): one that isn't known is drawn, and a cable goes with its car
+    setHere(here) { const was = JSON.stringify(this.here || {}); this.here = {...this.here, ...here}; if (JSON.stringify(this.here) === was) return; for (const g of this.groups) if (g.kind === 'thing') g.show.t = this.view === 'all' || !this.isHere(g.it) ? 0 : 1; this.wake(); }
+    isHere(it) { const H = this.here || {}; return H[it.id] !== false && !(it.car && H[it.car] === false); }
     // the thermostats (HouseView.placeClimate), and whether things can be turned on and off from here
     setClimate(places, can) { this.climate = places || {}; this.can = !!can && !!this.opt.control; const H = this.climate['*'] || [], c = H[0], t = c && !c.missing && c.now !== null ? this.deg(c.now) : ''; this.hbtn.hidden = !c; if (!c) this.heating = false; const html = `<svg viewBox="0 0 24 24" aria-hidden="true" class="${this.tone(c)}"><path d="M10 13.6V5a2 2 0 1 1 4 0v8.6a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></svg><span>Heating${t ? ' ' + t : ''}</span>`; if (this.hbtnWas !== html) { this.hbtnWas = html; this.hbtn.innerHTML = html; } this.names(); this.tell(); }
     deg(v) { return (round(v * 10) / 10).toFixed(v % 1 ? 1 : 0) + '°'; }
@@ -637,7 +642,7 @@
     // Which parts show, open and lifted off, for this view; and the camera to see them
     goal(quick) {
       const v = this.view, cur = this.floors.find((q) => q.F.id === v), all = v === 'all';
-      for (const g of this.groups) { const f = g.f; let show = 1, open = 0; if (g.kind === 'site') show = all ? 0 : 1; else if (all) { show = g.kind === 'floor' ? 1 : 0; open = 1; } else if (cur && f.B === cur.B) { if (g.kind === 'floor') { show = f.i <= cur.i ? 1 : 0; open = f === cur ? 1 : 0; } else show = f.i < cur.i ? 1 : 0; } g.show.t = show; g.open.t = open; if (quick) { g.show.v = show; g.open.v = open; } }
+      for (const g of this.groups) { const f = g.f; let show = 1, open = 0; if (g.kind === 'site') show = all ? 0 : 1; else if (g.kind === 'thing') show = all || !this.isHere(g.it) ? 0 : 1; else if (all) { show = g.kind === 'floor' ? 1 : 0; open = 1; } else if (cur && f.B === cur.B) { if (g.kind === 'floor') { show = f.i <= cur.i ? 1 : 0; open = f === cur ? 1 : 0; } else show = f.i < cur.i ? 1 : 0; } g.show.t = show; g.open.t = open; if (quick) { g.show.v = show; g.open.v = open; } }
       this.apart.t = all ? 1 : 0; if (quick) this.apart.v = this.apart.t; if (quick) { this.to.yaw = this.base().yaw; this.to.pitch = this.base().pitch; this.night.v = this.night.t; }
       this.aim(); if (quick) this.cam = {...this.to};
     }
@@ -645,7 +650,7 @@
     subject() {
       const r = this.sel && this.rooms.find((q) => q.id === this.sel), out = [], box = (b, z) => { for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const q of [b[2], b[5]]) out.push([x, y, q + z]); };
       if (r) { const X = r.poly.map((p) => p[0]), Y = r.poly.map((p) => p[1]); box([min(...X) - .5, min(...Y) - .5, 0, max(...X) + .5, max(...Y) + .5, 1.2], r.F.z || 0); return out; }
-      for (const g of this.groups) { if (this.view === 'house' ? g.kind !== 'site' && !g.f.out : g.kind === 'floor' && g.f.F.id === this.view) { const b = g.box.slice(); if (this.view !== 'house') b[5] = this.walls === 'up' ? 2.5 : 1.2; box(b, g.z); } } return out;
+      for (const g of this.groups) { if (this.view === 'house' ? g.f && !g.f.out : g.kind === 'floor' && g.f.F.id === this.view) { const b = g.box.slice(); if (this.view !== 'house') b[5] = this.walls === 'up' ? 2.5 : 1.2; box(b, g.z); } } return out;
     }
     // every floor side by side, in as many rows as fill the picture best: where each one's middle goes, as seen
     cells(at) {
@@ -673,7 +678,7 @@
     tick(now) {
       this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false; if (this.sharp) { this.sharp = false; this.fitCanvas(); }
       const ease = (o, k) => { const d = o.t - o.v; if (abs(d) < .002 || this.still) { if (d) busy = busy || !this.still; o.v = o.t; } else { o.v += d * (1 - Math.exp(-dt * k)); busy = true; } };
-      for (const g of this.groups) { ease(g.show, 6); ease(g.open, 6); } ease(this.apart, 5); for (const q of this.wall) ease(q, 6); ease(this.night, 4);
+      for (const g of this.groups) { ease(g.show, g.kind === 'thing' ? 2.2 : 6); ease(g.open, 6); } ease(this.apart, 5); for (const q of this.wall) ease(q, 6); ease(this.night, 4);
       this.rooms.forEach((r, i) => { const L = this.lights[r.id], a = L ? clamp(L.level) : 0, c = this.now[i], rgb = (L && L.rgb || [255, 200, 130]).map((v) => pow22(v / 255)), k = this.still ? 1 : 1 - Math.exp(-dt * 7); if (a > 0 || c[3] > .003) for (let j = 0; j < 3; j++) { const t = a > 0 ? rgb[j] : c[j], d = t - c[j]; if (abs(d) > .003) busy = true; c[j] += c[3] < .01 ? d : d * k; } const d = a - c[3]; if (abs(d) > .003) { c[3] += d * k; busy = true; } else c[3] = a; });
       if (!this.held && hypot(...this.spin) > .02) { this.to.yaw += this.spin[0] * dt; this.to.pitch = clamp(this.to.pitch + this.spin[1] * dt, .08, 1.5); const f = Math.exp(-dt * 4.2); this.spin = this.spin.map((v) => v * f); this.aim(); busy = true; } else if (!this.held) this.spin = [0, 0];
       const k = this.still ? 1 : 1 - Math.exp(-dt * (this.held ? 26 : 6.5)); for (const q of ['x', 'y', 'z', 'yaw', 'pitch', 'dist']) { const d = this.to[q] - this.cam[q]; if (abs(d) > (q === 'yaw' || q === 'pitch' ? .0004 : .003)) { this.cam[q] += d * k; busy = true; } else this.cam[q] = this.to[q]; }
@@ -686,7 +691,7 @@
     // where each part is just now
     place() {
       const c = this.cam, A = this.axes(c), ap = smooth(this.apart.v); let q = null; if (ap > 0) { q = this.cells(c); q.L.forEach((g, n) => { const [X, Y] = q.spots[n], m = [(g.box[0] + g.box[3]) / 2, (g.box[1] + g.box[4]) / 2, .6]; g.cell = [0, 1, 2].map((i) => A.r[i] * X + A.u[i] * Y - m[i]); }); }
-      for (const g of this.groups) { const s = g.show.v, lift = s < 1 ? (1 - s) * (1 - s) * 5 : 0; g.off = [0, 0, g.z + lift]; if (ap > 0) { if (g.cell && g.kind === 'floor') g.off = g.off.map((v, i) => lerp(v, g.cell[i], ap)); } g.seen = s > .02; g.alpha = clamp(s * 1.25 - .12); if (s > .99) g.alpha = 1; if (g.kind === 'site' && ap > 0) { g.alpha *= clamp(1 - ap * 3); g.seen = g.seen && g.alpha > .02; } }
+      for (const g of this.groups) { const s = g.show.v, lift = s < 1 ? (1 - s) * (1 - s) * 5 : 0; g.off = [0, 0, g.z + lift]; if (ap > 0) { if (g.cell && g.kind === 'floor') g.off = g.off.map((v, i) => lerp(v, g.cell[i], ap)); } g.seen = s > .02; g.alpha = clamp(s * 1.25 - .12); if (s > .99) g.alpha = 1; if (g.kind === 'thing') { g.off = [g.go[0] * (1 - s) * 5, g.go[1] * (1 - s) * 5, g.z]; g.alpha = s > .99 ? 1 : clamp(s * 1.7 - .05); } if (!g.f && ap > 0) { g.alpha *= clamp(1 - ap * 3); g.seen = g.seen && g.alpha > .02; } }
     }
     draw() {
       const gl = this.gl; if (!gl || !this.groups.length || !this.W) return; this.place(); const c = this.cam, A = this.axes(c), eye = [0, 1, 2].map((i) => [c.x, c.y, c.z][i] - A.f[i] * c.dist), S = this.sunNow(), apart = this.apart.v > .01;
@@ -712,7 +717,7 @@
     }
     // (is the floor open to the sky, so what's in it shows? its roof is off, or the floor above)
     bare(g) { const top = this.groups.filter((q) => q !== g && q.f && q.f.B === g.f.B && (q.kind === 'roof' ? q.f === g.f : q.f.i === g.f.i + 1)); return !top.length || top.some((q) => q.show.v < .99); }
-    middle() { if (this.mid) return this.mid; const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const g of this.groups) if (g.kind !== 'site') for (let k = 0; k < 3; k++) { b[k] = min(b[k], g.box[k]); b[k + 3] = max(b[k + 3], g.box[k + 3]); } for (const it of (this.house.site || {}).items || []) { b[0] = min(b[0], it.x - 1); b[1] = min(b[1], it.y - 1); b[3] = max(b[3], it.x + 1); b[4] = max(b[4], it.y + 1); } return {at: [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 2], r: hypot(b[3] - b[0], b[4] - b[1]) / 2 + 2.5}; }
+    middle() { if (this.mid) return this.mid; const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const g of this.groups) if (g.f) for (let k = 0; k < 3; k++) { b[k] = min(b[k], g.box[k]); b[k + 3] = max(b[k + 3], g.box[k + 3]); } for (const it of (this.house.site || {}).items || []) { b[0] = min(b[0], it.x - 1); b[1] = min(b[1], it.y - 1); b[3] = max(b[3], it.x + 1); b[4] = max(b[4], it.y + 1); } return {at: [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 2], r: hypot(b[3] - b[0], b[4] - b[1]) / 2 + 2.5}; }
 
     // ---------- names, buttons, the panel ----------
     project(p) { const m = this.VP, w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]; return [(m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w * .5 * this.W + this.W / 2, this.H / 2 - (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w * .5 * this.H, w]; }
@@ -810,6 +815,11 @@
     return out;
   }
   HouseView.roomLights = roomLights;
+  // cars: {a car's id in the house file: the entity that says it's home}. What isn't known just now is
+  // left out, so it stays as it was
+  HouseView.whatsHome = (cars, states) => {
+    const out = {}; for (const [id, e] of Object.entries(cars || {})) { const st = (states || {})[e], s = st && st.state; if (s && s !== 'unknown' && s !== 'unavailable') out[id] = s === 'home' || s === 'on'; } return out;
+  };
   // the thermostats, by where they are: {'*' (the whole house) or a room's id: [{id, name, mode, modes...}]}
   HouseView.placeClimate = (climate, states) => {
     const out = {}, num = (v) => typeof v === 'number' && isFinite(v) ? v : null;
@@ -853,7 +863,7 @@
       try {
         // (checked with the server each time, so it's only downloaded again when it's changed)
         const r = await fetch(url, {credentials: 'same-origin', cache: 'no-cache'}); if (!r.ok) throw Error(`The house couldn’t be read (${r.status}): is the House View add-on running?`);
-        const text = await r.text(); if (text === this._text) return; const d = JSON.parse(text), same = this._data && JSON.stringify(this._data.house) === JSON.stringify(d.house); this._text = text; this._data = d; this._ids = [...new Set([...Object.values(d.rooms || {}).flat(), ...Object.keys(d.climate || {})]), 'sun.sun']; this._seen = null;
+        const text = await r.text(); if (text === this._text) return; const d = JSON.parse(text), same = this._data && JSON.stringify(this._data.house) === JSON.stringify(d.house); this._text = text; this._data = d; this._ids = [...new Set([...Object.values(d.rooms || {}).flat(), ...Object.keys(d.climate || {}), ...Object.values(d.cars || {})]), 'sun.sun']; this._seen = null;
         if (!this.isConnected) return; if (!this._view || !same) this._open(); this._live();
       } catch (e) { if (!this._data) this._say(e.message); }
     }
@@ -863,7 +873,7 @@
     }
     _sun() { const w = this._data.view || {}; return HouseView.sunFrom({daylight: this._config.daylight || w.daylight, facing: w.facing}, this._hass.states['sun.sun']); }
     _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = this._ids.map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); }
-    _climate() { this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
+    _climate() { this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
   }
   if (!customElements.get('house-view-card')) customElements.define('house-view-card', HouseViewCard);
   window.customCards = window.customCards || [];

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from typing import Callable, Optional
 
 from src.controls import valid_climate
@@ -50,14 +51,30 @@ def valid_seasons(value) -> dict:
         parts[k] = v
     return {"on": on, "months": out, **parts}
 
+CAR_DOMAINS = ("device_tracker", "person", "binary_sensor", "input_boolean")  # home, or on: it's here
+
+
+def valid_cars(value) -> dict:
+    """{a car's id in the house file: the entity that says it's home}. Raises ValueError."""
+    if not isinstance(value, dict) or len(value) > 40:
+        raise ValueError("cars must be an object: {car: entity}")
+    for car, entity in value.items():
+        if not re.fullmatch(r"[a-z0-9_]{1,40}", str(car)):
+            raise ValueError(f"Unknown car: {car}")
+        if not isinstance(entity, str) or not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", entity) or entity.split(".", 1)[0] not in CAR_DOMAINS:
+            raise ValueError(f"{entity} isn't a device tracker, person, binary sensor or input boolean")
+    return dict(value)
+
+
 DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always evening
 
 # rooms: which lights are in which room, by the room's id (so it's kept when the house file changes);
 # facing: what the front of the house looks at, in degrees from north (None: as the house file says);
 # climate: where each thermostat is: a room's id, or "*" for the whole house (src/controls.py);
+# cars: what says each car is home, by the car's id in the house file;
 # control: whether the page and the card can turn things on and off, or only show them;
 # start: what it opens on ("house", "all" or a floor's id)
-DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "control": True,
+DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "control": True,
             "daylight": "sun", "facing": None, "start": "house"}
 
 
@@ -93,6 +110,8 @@ class AppSettings:
             out["rooms"] = valid_rooms(body["rooms"])
         if "climate" in body:
             out["climate"] = valid_climate(body["climate"])
+        if "cars" in body:
+            out["cars"] = valid_cars(body["cars"])
         if "control" in body:
             if not isinstance(body["control"], bool):
                 raise ValueError("control must be true or false")

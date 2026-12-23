@@ -181,10 +181,11 @@ async def handle_sample_house(request: web.Request) -> web.Response:
 
 async def handle_get_rooms(request: web.Request) -> web.Response:
     """The house's floors and rooms, and the lights chosen for each."""
-    from src.house import floors
+    from src.house import cars, floors
     app = request.app
     return web.json_response({"floors": floors(app["store"].house), "rooms": app["app_settings"].data["rooms"],
-                              "climate": app["app_settings"].data["climate"], "control": app["app_settings"].data["control"]})
+                              "climate": app["app_settings"].data["climate"], "control": app["app_settings"].data["control"],
+                              "cars": cars(app["store"].house), "home": app["app_settings"].data["cars"]})
 
 
 async def handle_suggest_rooms(request: web.Request) -> web.Response:

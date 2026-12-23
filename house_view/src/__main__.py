@@ -17,7 +17,7 @@ from src.config import load_config
 from src.debug_tools import DebugTools, install_log_buffer
 from src.ha_link import HaLink
 from src.health import Health
-from src.house import HouseStore, floors
+from src.house import HouseStore, cars, floors
 from src.shared_state import SharedState
 
 logger = logging.getLogger("house_view")
@@ -89,6 +89,10 @@ async def run() -> None:
         have = {r["id"] for f in floors(store.house) for r in f["rooms"]} | {controls.WHOLE_HOUSE}
         return {e for e, place in settings.data["climate"].items() if place in have}
 
+    def car_sensors() -> set:
+        have = {c["id"] for c in cars(store.house)}
+        return {e for car, e in settings.data["cars"].items() if car in have}
+
     def controllable() -> set:
         """What the page may turn on and off or set: only what's chosen, and nothing if that's off."""
         return {e for ids in in_use().values() for e in ids} | thermostats() if settings.data["control"] else set()
@@ -98,19 +102,20 @@ async def run() -> None:
         names = {r["id"]: r["name"] for f in floors(store.house) for r in f["rooms"]}
         state.lights = lights.trimmed(link.states, sorted({e for ids in rooms.values() for e in ids}))
         state.climate = controls.trimmed(link.states, sorted(thermostats()))
+        state.cars = {e: {"state": link.states[e].get("state")} for e in sorted(car_sensors()) if e in link.states}
         state.lit = [names[r] for r in names if r in lights.lit(rooms, link.states)]
         sun = (link.states.get("sun.sun") or {}).get("attributes") or {}
         state.sun = {k: sun[k] for k in ("azimuth", "elevation") if k in sun}
 
     def changed(_changes: Optional[dict] = None) -> None:
         """The house or a setting changed: follow its lights and thermostats, and tell the page and the card."""
-        link.watch({e for ids in in_use().values() for e in ids} | thermostats())
+        link.watch({e for ids in in_use().values() for e in ids} | thermostats() | car_sensors())
         show_lights()
         state.house_version += 1
         wake.set()
 
     async def entity_changed(entity_id: str, st: Optional[dict]) -> None:
-        """A light, a thermostat or the sun changed in Home Assistant (src/ha_link.py)."""
+        """A light, a thermostat, a car or the sun changed in Home Assistant (src/ha_link.py)."""
         show_lights()
 
     link = HaLink(data_dir, state, on_entity_changed=entity_changed)

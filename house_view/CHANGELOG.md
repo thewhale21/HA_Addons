@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 — Who's home
+
+- **Feature:** cars that come and go. In **Settings › Cars**, pick what says
+  each one is home (a device tracker, a person, a binary sensor or a helper),
+  and it drives in and out as that changes. With nothing picked, it's always
+  there.
+- **Feature:** a charging cable goes with its car, and can have a sensor of
+  its own, to show only while the car's plugged in.
+- **Feature:** for house files: give a car an `id` and a `name` and it's
+  listed in Settings › Cars.
+
 ## 0.3.0 — Lights and heating
 
 - **Feature:** turn lights on and off from the house. Tap a room for a switch

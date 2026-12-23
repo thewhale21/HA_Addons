@@ -12,6 +12,7 @@ class SharedState:
     house_version: int = 0  # goes up when the house or a setting changes: the page reads /api/house again
     lights: dict = field(default_factory=dict)  # entity id -> its state, trimmed (src/lights.py)
     climate: dict = field(default_factory=dict)  # thermostat -> its state, trimmed (src/controls.py)
+    cars: dict = field(default_factory=dict)  # what says a car's home -> {"state"}
     lit: list = field(default_factory=list)  # names of the rooms with a light on
     sun: dict = field(default_factory=dict)  # {"azimuth", "elevation"}
     card: dict = field(default_factory=dict)  # the dashboard card's setting-up (src/card_install.py)

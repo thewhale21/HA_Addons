@@ -12,7 +12,7 @@ homeassistant_api: true in config.yaml gives the add-on SUPERVISOR_TOKEN.
 Outside Home Assistant (development, tests) there's no token: the link
 stays off and the rest of the add-on still runs.
 
-The entities followed are the rooms' lights and the thermostats (watch(), from src/app_settings.py)
+The entities followed are the rooms' lights the thermostats and what says a car's home (watch(), from src/app_settings.py)
 and the sun.
 """
 
@@ -34,7 +34,7 @@ SUPERVISOR_API = "http://supervisor/core/api"
 RECONNECT_DELAYS = (2, 5, 10, 20, 30, 60)
 STEADY_S = 30  # a link that lasted this long was working: the next reconnection starts from the shortest wait
 ENTITY_LIST_TTL_S = 30
-PICKER_DOMAINS = ("light", "switch", "input_boolean", "climate")
+PICKER_DOMAINS = ("light", "switch", "input_boolean", "climate", "device_tracker", "person", "binary_sensor")
 ALWAYS_WATCHED = ("sun.sun",)  # (the daylight on the house)
 
 # The entity pickers on the Settings tab: key -> domain(s) allowed

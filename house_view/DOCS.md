@@ -55,6 +55,11 @@ card.
   input booleans can be added by hand; a light can be in more than one room.
 - **Heating and air con:** where each of your thermostats and air conditioners
   (climate entities) is: the whole house, or a room.
+- **Cars:** what says each car is home: a device tracker or person that's
+  *home*, or a binary sensor or helper that's *on*. The car drives in and out
+  as it changes. With nothing picked it's always there; if Home Assistant
+  doesn't know just now, it stays as it was. The cars are those in the house
+  file with an `id`.
 - **Control from the house:** on, lights and heating can be changed by tapping
   the house; off, it only shows them.
 - **Daylight:** as outside (from Home Assistant's sun), always day or always
@@ -169,7 +174,9 @@ House file › **Download**.
   `glass: 1`; bedside `lamp: "square"`; curtains `w`, `z0`, `z1`, `pole`;
   clock and mirror `r0` (radius) and `z0`.
 - **Outside items:** car `c`, `roof` (its roof's colour), `l` and `w`; at `r`
-  0 it faces the street. cable: from `x`, `y` at height `z0` to `to`
+  0 it faces the street. With an `id` (a-z, 0-9 and _) and a `name` it's in
+  Settings › Cars. A cable can have them too, and `car`, the id of the car it
+  goes with. cable: from `x`, `y` at height `z0` to `to`
   `[x, y, z]`. trunking: `path` `[[across, up], …]` along the wall. pier: `w`,
   `h`, `c`.
 - **On a wall:** `ext: 1` for something inside, on an outside wall, that's
