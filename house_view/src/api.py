@@ -50,6 +50,7 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.router.add_post("/api/house/sample", handle_sample_house)
     app.router.add_get("/api/rooms", handle_get_rooms)
     app.router.add_get("/api/rooms/suggest", handle_suggest_rooms)
+    app.router.add_get("/api/pages", handle_pages)
     app.router.add_post("/api/control", handle_control)
     app.router.add_post("/api/card/token", handle_card_token)
     # Your Home Assistant entities (Settings tab)
@@ -185,7 +186,8 @@ async def handle_get_rooms(request: web.Request) -> web.Response:
     app = request.app
     return web.json_response({"floors": floors(app["store"].house), "rooms": app["app_settings"].data["rooms"],
                               "climate": app["app_settings"].data["climate"], "control": app["app_settings"].data["control"],
-                              "cars": cars(app["store"].house), "home": app["app_settings"].data["cars"]})
+                              "cars": cars(app["store"].house), "home": app["app_settings"].data["cars"],
+                              "pages": app["app_settings"].data["pages"], "tap": app["app_settings"].data["tap"]})
 
 
 async def handle_suggest_rooms(request: web.Request) -> web.Response:
@@ -208,6 +210,18 @@ async def handle_suggest_rooms(request: web.Request) -> web.Response:
     found = suggest(floors(app["store"].house), [{**e, "area": areas.get(e["entity_id"])} for e in entities],
                     app["app_settings"].data["rooms"])
     return web.json_response({"rooms": found})
+
+
+async def handle_pages(request: web.Request) -> web.Response:
+    """Your dashboards and their views, for the rooms to open (src/pages.py)."""
+    from src.pages import find
+    link = request.app["ha_link"]
+    if link is None or not link.connected:
+        return web.json_response({"status": "error", "message": "Not connected to Home Assistant"}, status=502)
+    try:
+        return web.json_response({"pages": await find(link.query)})
+    except Exception as err:
+        return web.json_response({"status": "error", "message": f"Couldn't list your dashboards: {err}"}, status=502)
 
 
 async def handle_control(request: web.Request) -> web.Response:

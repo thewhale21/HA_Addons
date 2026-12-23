@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — Room dashboards
+
+- **Feature:** open a dashboard from a room, for its other sensors. Pick one
+  for each room in **Settings › Room dashboards** (a dashboard, a view in it,
+  or a pasted address), and its panel gets a **More on this room** button.
+- **Feature:** or skip the panel: set **Tapping a room** to **Opens its
+  dashboard**. Rooms without one still show their panel.
+
 ## 0.4.0 — Who's home
 
 - **Feature:** cars that come and go. In **Settings › Cars**, pick what says

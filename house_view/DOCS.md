@@ -55,6 +55,12 @@ card.
   input booleans can be added by hand; a light can be in more than one room.
 - **Heating and air con:** where each of your thermostats and air conditioners
   (climate entities) is: the whole house, or a room.
+- **Room dashboards:** a dashboard for a room, or a view in one, for its other
+  sensors. The room's panel gets a **More on this room** button that opens it,
+  here and on the dashboard card. Pick from yours, or paste an address in this
+  Home Assistant (`/lovelace/loft`). **Tapping a room** can open it straight
+  away instead of showing the panel; then that room's lights and heating
+  aren't in reach from the house. The browser's Back button comes back.
 - **Cars:** what says each car is home: a device tracker or person that's
   *home*, or a binary sensor or helper that's *on*. The car drives in and out
   as it changes. With nothing picked it's always there; if Home Assistant

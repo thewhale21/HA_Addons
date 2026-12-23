@@ -416,6 +416,12 @@
         <div id="cl-list"></div>
       </div>
       <div class="card">
+        <h2>Room dashboards</h2>
+        <div class="note" style="margin:0 0 4px">A dashboard for a room's other sensors. Its panel gets a <b>More on this room</b> button that opens it. Pick one of your dashboards or a view in it, or paste its address.</div>
+        <div class="row" style="margin-top:8px"><div class="grow">Tapping a room<div class="note" style="margin:0" id="pg-note"></div></div><div class="seg" id="pg-tap" role="group" aria-label="Tapping a room"><button data-v="panel">Shows its panel</button><button data-v="page">Opens its dashboard</button></div></div>
+        <div id="pg-list"></div>
+      </div>
+      <div class="card">
         <h2>Cars</h2>
         <div class="note" style="margin:0 0 4px">A car is on the drive only while what you pick here says it's home: a device tracker or person that's <b>home</b>, or a binary sensor or helper that's <b>on</b>. With nothing picked it's always there. <details class="more"><summary>More</summary><div>If Home Assistant doesn't know just now, the car stays as it was. A charging cable goes with its car, and can have a sensor of its own, e.g. the charger's for a car being plugged in. The cars are the ones in your house file with an <code>id</code> and a <code>name</code>.</div></details></div>
         <div id="cr-list"></div>
@@ -733,7 +739,7 @@ async function loadHouse() {
   try { hv.data = await api('house'); } catch (e) { hv.version = -1; return; }
   if (!window.HouseView) return;
   const text = JSON.stringify(hv.data.house), first = !hv.view;
-  if (first) { hv.view = new HouseView($('house'), {control: (domain, service, data) => api('control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, service, data})})}); window.houseView = hv.view; }
+  if (first) { hv.view = new HouseView($('house'), {open: openPage, control: (domain, service, data) => api('control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, service, data})})}); window.houseView = hv.view; }
   if (text !== hv.text) { hv.text = text; lightHouse(); hv.view.setHouse(hv.data.house); if (first) hv.view.show(hv.data.view.start, null, true); }
   lightHouse(); drawTip();
   if (activeTab === 'settings') refreshRooms();
@@ -742,6 +748,7 @@ function lightHouse() {
   if (!hv.view || !hv.data) return;
   const s = state || {};
   hv.view.setLights(HouseView.roomLights(hv.data.rooms, s.lights));
+  hv.view.setPages(hv.data.pages, hv.data.tap === 'page');
   hv.view.setHere(HouseView.whatsHome(hv.data.cars, s.cars));
   hv.view.setClimate(HouseView.placeClimate(hv.data.climate, s.climate), hv.data.control !== false);
   hv.view.setSun(HouseView.sunFrom(hv.data.view, {attributes: s.sun || {}}));
@@ -778,7 +785,7 @@ async function refreshRooms(force) {
   let d, s; try { [d, s] = await Promise.all([api('rooms'), api('settings')]); } catch (e) { return; }
   if (force || !rl.ents.length || Date.now() - rl.at > 60000) { try { rl.ents = (await api('sensors/entities')).entities; rl.at = Date.now(); } catch (e) { rl.ents = []; } }
   rl.settings = s;  $('ctl-on').checked = d.control !== false;
-  const same = JSON.stringify([rl.floors, rl.rooms, rl.n]) === JSON.stringify([d.floors, d.rooms, rl.ents.length]); rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {});
+  const same = JSON.stringify([rl.floors, rl.rooms, rl.n]) === JSON.stringify([d.floors, d.rooms, rl.ents.length]); rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {}); drawPages(d.pages || {}, d.tap);
   if (!same && !(document.activeElement && document.activeElement.closest('#rl-list'))) drawRooms(); else drawChips();
   $('dl-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.daylight));
   if (document.activeElement !== $('dl-facing')) { $('dl-facing').innerHTML = FACING.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('dl-facing').value = s.facing == null ? '' : String(s.facing); }
@@ -811,6 +818,26 @@ function drawClimate(climate) {
   const opts = `<option value="">Not used</option><option value="*">The whole house</option>` + rl.floors.map((f) => `<optgroup label="${esc(f.name)}">${f.rooms.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('')}</optgroup>`).join('');
   const html = list.length ? list.map((e) => `<div class="row"><div class="grow" style="min-width:0">${esc(e.name)}<div class="note" style="margin:0;overflow-wrap:anywhere">${esc(e.entity_id)}</div></div><select data-climate="${esc(e.entity_id)}" aria-label="Where ${esc(e.name)} is">${opts}</select></div>`).join('') : '<div class="note">No thermostats or air conditioners (climate entities) found in Home Assistant.</div>';
   if (box._was !== html) { box._was = html; box.innerHTML = html; } box.querySelectorAll('select').forEach((s) => { s.value = climate[s.dataset.climate] || ''; if (s.selectedIndex < 0) s.value = ''; });
+}
+// the dashboard each room opens
+const asPath = (t) => { t = t.trim(); try { if (/^https?:/i.test(t)) { const u = new URL(t); t = u.pathname + u.search; } } catch (e) { return null; } return /^\/(?!\/)[A-Za-z0-9_\-./?=&%~+:,]*$/.test(t) && t.length > 1 && t.length <= 200 ? t : null; };
+async function drawPages(pages, tap) {
+  const box = $('pg-list'); if (box.contains(document.activeElement)) return; rl.pages = pages; rl.tap = tap;
+  $('pg-tap').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === tap)); $('pg-note').textContent = tap === 'page' ? 'Rooms without one still show their panel. Lights and heating can\'t be changed from the house in rooms that open a dashboard.' : '';
+  if (!rl.boards || Date.now() - rl.boardsAt > 60000) { rl.boardsAt = Date.now(); try { rl.boards = (await api('pages')).pages; } catch (e) { rl.boards = rl.boards || []; } if (rl.pages !== pages || box.contains(document.activeElement)) return; }
+  const name = (p) => { const b = rl.boards.find((x) => x.path === p); return !b ? p : b.name === b.board ? b.name : `${b.board} › ${b.name}`; };
+  const html = rl.floors.map((f) => `<div class="rl-floor">${esc(f.name)}</div>` + f.rooms.map((r) => { const p = pages[r.id]; return `<div class="rl" data-proom="${esc(r.id)}"><b>${esc(r.name)}</b><div class="rl-r"><div class="rl-chips">${p ? `<span class="rl-chip" title="${esc(p)}"><span>${esc(name(p))}</span><button type="button" data-rmpage="${esc(r.id)}" aria-label="Remove ${esc(name(p))}">×</button></span>` : ''}</div><div class="combo"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="pg-${esc(r.id)}" aria-label="Dashboard for ${esc(r.name)}" autocomplete="off" spellcheck="false"><ul class="combo-list" id="pg-${esc(r.id)}" role="listbox" hidden></ul></div></div></div>`; }).join('')).join('');
+  const sig = html + JSON.stringify(rl.boards); if (box._was === sig) return; box._was = sig; box.innerHTML = html;
+  box.querySelectorAll('[data-proom]').forEach((el) => { const id = el.dataset.proom; setupCombo(el.querySelector('.combo'), 'page-' + id, [{value: '', label: pages[id] ? 'Change it…' : 'Pick a dashboard…', sub: ''}, ...rl.boards.map((b) => ({value: b.path, label: b.name === b.board ? b.name : `${b.board} › ${b.name}`, sub: b.path}))], (v) => savePages({...rl.pages, [id]: v}, rl.pages), asPath); });
+}
+async function savePages(pages, before) { if (!await post('settings', {pages})) { refreshRooms(); return; } if (document.activeElement) document.activeElement.blur(); await refreshRooms(); if (before) undoToast('Saved', () => savePages(before)); }
+$('pg-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rmpage]'); if (b) { const pages = {...rl.pages}; delete pages[b.dataset.rmpage]; savePages(pages, rl.pages); } });
+$('pg-tap').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {tap: v})) refreshRooms(); });
+// (this page is a frame inside Home Assistant's: its address is what changes)
+function openPage(path) {
+  let ha = null; try { ha = window.top !== window && window.top.document.querySelector('home-assistant') ? window.top : null; } catch (e) { /* not in Home Assistant */ }
+  if (!ha || !asPath(path || '')) { toast('Dashboards open from here only inside Home Assistant'); return false; }
+  ha.history.pushState(null, '', path); ha.dispatchEvent(new ha.CustomEvent('location-changed', {detail: {replace: false}})); return true;
 }
 // what says each car's home
 const HERE = {device_tracker: 0, person: 1, binary_sensor: 2, input_boolean: 3};
@@ -864,7 +891,7 @@ $('s-card-token').addEventListener('click', async () => { if (await post('card/t
 
 // A text box that filters the list as you type (every word must match the
 // name, entity ID or reading). Arrow keys + Enter, or click, to choose.
-function setupCombo(box, key, opts, pick) {
+function setupCombo(box, key, opts, pick, typed) {   // typed: what else may be typed, tidied up (or null)
   const input = box.querySelector('input'), ul = box.querySelector('ul');
   let shown = [], active = -1;
   const showValue = () => { input.value = ''; input.placeholder = opts[0].label; };
@@ -878,8 +905,9 @@ function setupCombo(box, key, opts, pick) {
   const draw = (q) => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     shown = opts.filter((o, n) => (n > 0 && words.every((w) => (o.label + ' ' + o.sub).toLowerCase().includes(w))));
+    const own = typed && !shown.length && typed(q); if (own) shown = [{value: own, label: own, sub: 'Use this address'}];
     ul.innerHTML = shown.length ? shown.map((o, n) => `<li role="option" id="co-${key}-${n}" data-n="${n}" aria-selected="false">${esc(o.label)}${o.sub ? `<div class="sub">${esc(o.sub)}</div>` : ''}</li>`).join('')
-      : '<li class="empty">No entities match</li>';
+      : `<li class="empty">${typed ? 'No dashboards match. An address starts with /' : 'No entities match'}</li>`;
     ul.hidden = false; input.setAttribute('aria-expanded', 'true');
     setActive(shown.length ? 0 : -1);
   };
@@ -896,7 +924,7 @@ function setupCombo(box, key, opts, pick) {
     } else if (ev.key === 'Enter') {
       ev.preventDefault();
       if (active >= 0 && shown[active]) choose(shown[active]);
-      else if (/^[a-z_]+\.[a-z0-9_]+$/.test(input.value.trim())) choose({value: input.value.trim()});  // typed an entity ID
+      else if (!typed && /^[a-z_]+\.[a-z0-9_]+$/.test(input.value.trim())) choose({value: input.value.trim()});  // typed an entity ID
     } else if (ev.key === 'Escape') { close(); showValue(); input.blur(); }
   });
   input.addEventListener('blur', () => { close(); showValue(); });
@@ -1168,6 +1196,7 @@ function setupRows() {
   rowList('tab-settings', 'Everyday', [
     {t: 'Rooms and lights', id: 'rooms', icon: 'bulb', sum: () => { const all = rl.floors.flatMap((f) => f.rooms), n = all.filter((r) => (rl.rooms[r.id] || []).length).length, lit = (state || {}).lit || []; return !all.length ? '' : n ? `${n} of ${all.length} rooms have lights · ${lit.length ? 'lit now: ' + esc(lit.join(', ')) : 'none lit now'}` : '<span class="chip warn">Choose lights</span>'; }},
     {t: 'Heating and air con', id: 'climate', icon: 'replug', sum: () => { const n = Object.values(rl.climate || {}); return n.length ? `${n.filter((v) => v === '*').length ? 'Whole house' : ''}${n.some((v) => v === '*') && n.some((v) => v !== '*') ? ' and ' : ''}${n.filter((v) => v !== '*').length ? n.filter((v) => v !== '*').length + (n.filter((v) => v !== '*').length === 1 ? ' room' : ' rooms') : ''}` : 'Say where your thermostats are'; }},
+    {t: 'Room dashboards', id: 'pages', icon: 'dash', sum: () => { const have = new Set(rl.floors.flatMap((f) => f.rooms.map((r) => r.id))), n = Object.keys(rl.pages || {}).filter((r) => have.has(r)).length; return n ? `${n} room${n === 1 ? '' : 's'}${rl.tap === 'page' ? ' · opened by a tap' : ''}` : 'Open a dashboard from a room'; }},
     {t: 'Cars', id: 'cars', icon: 'home', sum: () => { const S = (state || {}).cars || {}, L = (rl.cars || []).filter((c) => c.t === 'car'), here = L.filter((c) => { const e = (rl.home || {})[c.id], s = e && S[e] && S[e].state; return !e || s === 'home' || s === 'on'; }); return !L.length ? 'None in your house file' : !L.some((c) => (rl.home || {})[c.id]) ? 'Always on the drive: pick what says they\'re home' : here.length ? 'Here: ' + esc(here.map((c) => c.name).join(', ')) : 'All out'; }},
     {t: 'Control from the house', id: 'control', icon: 'bulb', sum: () => chk('ctl-on') ? 'On: tap a room for its lights and heating' : 'Off: it only shows them'},
     {t: 'Daylight', id: 'daylight', icon: 'sun', sum: () => segOn('dl-mode') + ($('dl-facing').value ? ` · faces ${esc($('dl-facing').selectedOptions[0].textContent.toLowerCase())}` : '')},

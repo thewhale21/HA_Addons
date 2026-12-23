@@ -537,6 +537,7 @@
     .cl { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(120,135,150,.28); } .cl:first-of-type.solo { border: 0; padding: 0; margin-top: 4px; } .cl header { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-weight: 600; } .cl header small { text-align: right; font-weight: 500; }
     .set { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 2px; } .set output { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; } .set button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgba(120,135,150,.18); color: inherit; font: 400 26px/1 system-ui; cursor: pointer; } .set button:disabled { opacity: .35; cursor: default; }
     .modes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .modes button { flex: 1 0 auto; min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: rgba(120,135,150,.16); color: inherit; font: inherit; font-weight: 600; cursor: pointer; } .modes button[aria-pressed=true] { background: #1f4f8f; color: #fff; } .night .modes button[aria-pressed=true] { background: #3b78c9; }
+    .more { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin-top: 12px; padding: 0 10px 0 14px; border: 0; border-radius: 10px; background: rgba(31,111,208,.13); color: inherit; font: inherit; font-weight: 600; cursor: pointer; } .more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .night .more { background: rgba(90,150,230,.25); }
     .info button:focus-visible, .info input:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; } .info .oops { margin: 10px 0 0; padding: 8px 10px; border-radius: 9px; background: #fde8e6; color: #8f1d14; font-size: 12px; } .info .oops:empty { display: none; }
     .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; } .msg[hidden] { display: none; }
     @media (prefers-reduced-motion: reduce) { .lab, .info, .sw::before, .sw::after { transition: none; } }`;
@@ -548,7 +549,7 @@
     constructor(box, opt = {}) {
       this.box = box; this.opt = opt; const root = this.root = box.shadowRoot || box.attachShadow({mode: 'open'});
       root.innerHTML = `<style>${STYLE}</style><div class="hv"><div class="sky day"></div><div class="sky night"></div><canvas tabindex="0" role="img"></canvas><div class="labels"></div><div class="info" aria-live="polite"></div><div class="bar" role="group" aria-label="View"></div><button class="heat" type="button" hidden></button><button class="walls" type="button" hidden></button><div class="msg" hidden></div></div>`;
-      const q = (s) => root.querySelector(s); this.el = q('.hv'); this.cv = q('canvas'); this.labs = q('.labels'); this.info = q('.info'); this.bar = q('.bar'); this.msg = q('.msg'); this.wbtn = q('.walls'); this.hbtn = q('.heat'); this.hbtn.onclick = () => { this.heating = !this.heating; if (this.heating && this.sel) this.pick(null, null, true); this.tell(); }; this.climate = {}; this.can = false; this.pend = {}; this.wait = {}; this.oops = '';
+      const q = (s) => root.querySelector(s); this.el = q('.hv'); this.cv = q('canvas'); this.labs = q('.labels'); this.info = q('.info'); this.bar = q('.bar'); this.msg = q('.msg'); this.wbtn = q('.walls'); this.hbtn = q('.heat'); this.hbtn.onclick = () => { this.heating = !this.heating; if (this.heating && this.sel) this.pick(null, null, true); this.tell(); }; this.climate = {}; this.pages = {}; this.can = false; this.pend = {}; this.wait = {}; this.oops = '';
       this.info.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) this.press(b.dataset); });
       this.info.addEventListener('input', (e) => { if (e.target.dataset.dim) { this.holding = true; const s = this.info.querySelector(`[data-pct="${e.target.dataset.dim}"]`); if (s) s.textContent = e.target.value + '%'; } });
       this.info.addEventListener('change', (e) => { const id = e.target.dataset.dim, v = Number(e.target.value); if (!id) return; this.holding = false; this.expect(id, {on: true, pct: v}); this.ask('light', 'turn_on', {entity_id: id, brightness_pct: v}); });
@@ -617,6 +618,8 @@
 
     // ---------- lights, and the time of day ----------
     // rooms: {room id: {level 0..1, rgb [r, g, b] 0..255, lights: [{name, on, rgb}]}}
+    // the dashboards rooms open: {room id: path}, and whether a tap goes straight there
+    setPages(pages, straight) { this.pages = pages || {}; this.straight = !!straight; this.tell(); }
     // which cars are home (HouseView.whatsHome): one that isn't known is drawn, and a cable goes with its car
     setHere(here) { const was = JSON.stringify(this.here || {}); this.here = {...this.here, ...here}; if (JSON.stringify(this.here) === was) return; for (const g of this.groups) if (g.kind === 'thing') g.show.t = this.view === 'all' || !this.isHere(g.it) ? 0 : 1; this.wake(); }
     isHere(it) { const H = this.here || {}; return H[it.id] !== false && !(it.car && H[it.car] === false); }
@@ -740,7 +743,7 @@
     }
     onoff(ids, on) { const by = {}; for (const id of ids) { this.expect(id, {on}); (by[id.split('.')[0]] = by[id.split('.')[0]] || []).push(id); } for (const [d, l] of Object.entries(by)) this.ask(d, on ? 'turn_on' : 'turn_off', {entity_id: l}); }
     press({a, id, v}) {
-      if (a === 'close') { this.heating = false; this.oops = ''; if (this.sel) this.pick(null); else this.tell(); return; } if (!this.can) return;
+      if (a === 'close') { this.heating = false; this.oops = ''; if (this.sel) this.pick(null); else this.tell(); return; } if (a === 'page') { this.opt.open?.(this.pages[this.sel]); return; } if (!this.can) return;
       if (a === 'light') this.onoff([id], v === '1');
       else if (a === 'all') this.onoff((this.lights[this.sel] || {lights: []}).lights.filter((l) => !l.missing).map((l) => l.id), v === '1');
       else {
@@ -764,7 +767,7 @@
       if (heat) html = `<h3>Heating</h3>${this.climateHtml(this.climate['*'] || [], (this.climate['*'] || []).length === 1)}`;
       else {
         const L = ((this.lights[r.id] || {}).lights || []).map((l) => this.seen(l)), on = L.filter((l) => l.on).length, C = this.climate[r.id] || [], sw = (a, v, name, id) => `<button type="button" class="sw" role="switch" aria-checked="${v}" aria-label="${esc(name)}" data-a="${a}" data-v="${v ? 0 : 1}"${id ? ` data-id="${esc(id)}"` : ''}></button>`, usable = L.filter((l) => !l.missing).length;
-        html = `<h3>${esc(r.name || r.id)}</h3><div class="all"><small>${L.length ? (on ? `${on} of ${L.length} ${L.length === 1 ? 'light' : 'lights'} on` : 'Lights off') : 'No lights chosen for this room'}</small>${this.can && usable > 1 ? sw('all', on > 0, 'All the lights in ' + (r.name || r.id)) : ''}</div>${L.length ? `<ul>${L.map((l) => { const can = this.can && !l.missing; return `<li class="${l.on ? 'on' : ''}${can ? ' can' : ''}" style="--c:${css(l.rgb)}"><i></i><span>${esc(l.name)}</span><small data-pct="${esc(l.id)}">${l.on ? (l.pct ? l.pct + '%' : 'On') : l.missing ? 'Not available' : 'Off'}</small>${can ? sw('light', !!l.on, l.name, l.id) : ''}</li>${can && l.on && l.dim ? `<li class="dim"><input type="range" min="1" max="100" value="${l.pct || 100}" data-dim="${esc(l.id)}" aria-label="${esc(l.name)}: brightness"></li>` : ''}`; }).join('')}</ul>` : ''}${this.climateHtml(C)}`;
+        html = `<h3>${esc(r.name || r.id)}</h3><div class="all"><small>${L.length ? (on ? `${on} of ${L.length} ${L.length === 1 ? 'light' : 'lights'} on` : 'Lights off') : 'No lights chosen for this room'}</small>${this.can && usable > 1 ? sw('all', on > 0, 'All the lights in ' + (r.name || r.id)) : ''}</div>${L.length ? `<ul>${L.map((l) => { const can = this.can && !l.missing; return `<li class="${l.on ? 'on' : ''}${can ? ' can' : ''}" style="--c:${css(l.rgb)}"><i></i><span>${esc(l.name)}</span><small data-pct="${esc(l.id)}">${l.on ? (l.pct ? l.pct + '%' : 'On') : l.missing ? 'Not available' : 'Off'}</small>${can ? sw('light', !!l.on, l.name, l.id) : ''}</li>${can && l.on && l.dim ? `<li class="dim"><input type="range" min="1" max="100" value="${l.pct || 100}" data-dim="${esc(l.id)}" aria-label="${esc(l.name)}: brightness"></li>` : ''}`; }).join('')}</ul>` : ''}${this.climateHtml(C)}${this.pages[r.id] && this.opt.open ? '<button type="button" class="more" data-a="page"><span>More on this room</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' : ''}`;
       }
       html += `<p class="oops" role="alert">${esc(this.oops)}</p><button type="button" class="x" data-a="close" aria-label="Close">×</button>`;
       if (html !== this.infoWas) { const f = this.root.activeElement, d = f && this.info.contains(f) && {...f.dataset}, top = this.info.scrollTop; this.infoWas = html; this.info.innerHTML = html; this.info.scrollTop = top; if (d) [...this.info.querySelectorAll('button, input')].find((b) => d.dim ? b.dataset.dim === d.dim : b.dataset.a === d.a && b.dataset.id === d.id && (d.a === 'light' || d.a === 'all' || b.dataset.v === d.v))?.focus({preventScroll: true}); if (r && this.W < 600 && this.info.offsetHeight !== this.headWas) { this.headWas = this.info.offsetHeight; this.aim(); this.wake(); } }
@@ -781,7 +784,7 @@
         const c = [(g.box[0] + g.box[3]) / 2, (g.box[1] + g.box[4]) / 2, 1], m = dot(c.map((v, i) => v + g.off[i] - this.eye[i]), d), R = 12; for (let s = max(0, m - R); s < m + R; s += .12) { if (best && s > best.s) break; const p = at(s); if (p[2] < 0 || p[2] > (F.height || 2.5) + .2) continue; const roof = roofAt(g.f.B.roofs, p[0], p[1], F.id); if (roof !== null && p[2] + g.z > roof) continue; const r = F.rooms.find((q) => inside(p[0], p[1], q.poly)); if (r) { best = {s, f: g.f, r}; break; } } }
       return best;
     }
-    tap(x, y) { const h = this.under(x, y), all = this.view === 'all'; if (!h) { if (this.sel || this.heating) this.pick(null); return; } if (h.f.F.id === this.view) this.pick(this.sel === h.r.id ? null : h.r.id); else this.pick(all ? h.r.id : null, h.f.F.id); }
+    tap(x, y) { const h = this.under(x, y), all = this.view === 'all'; if (!h) { if (this.sel || this.heating) this.pick(null); return; } if (this.straight && this.pages[h.r.id] && (all || h.f.F.id === this.view) && this.opt.open?.(this.pages[h.r.id])) return; if (h.f.F.id === this.view) this.pick(this.sel === h.r.id ? null : h.r.id); else this.pick(all ? h.r.id : null, h.f.F.id); }
     hands() {
       const cv = this.cv, P = new Map(); let moved = 0, was = null, t0 = 0; const spot = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       const pair = () => { const [a, b] = [...P.values()]; return {d: hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], a: atan2(b[1] - a[1], b[0] - a[0])}; };
@@ -868,12 +871,14 @@
       } catch (e) { if (!this._data) this._say(e.message); }
     }
     _open() {
-      if (!this._view) { const box = document.createElement('div'); box.className = 'box'; this._root.querySelector('ha-card').append(box); this._view = new HouseView(box, {walls: this._config.walls, control: (d, s, data) => this._hass.callService(d, s, data), onview: (v) => { this._keep = v; }}); this._size(); }
+      if (!this._view) { const box = document.createElement('div'); box.className = 'box'; this._root.querySelector('ha-card').append(box); this._view = new HouseView(box, {walls: this._config.walls, control: (d, s, data) => this._hass.callService(d, s, data), open: (p) => this._go(p), onview: (v) => { this._keep = v; }}); this._size(); }
       this._say(''); this._seen = null; const v = this._view, c = this._config; v.setSun(this._sun()); v.setLights(roomLights(this._data.rooms, this._hass.states)); this._climate(); v.setHouse(this._data.house); v.bar.style.display = v.wbtn.style.display = v.hbtn.style.display = c.buttons === false ? 'none' : ''; v.show(this._keep || c.view || (this._data.view || {}).start || 'house', null, true); this._live();
     }
     _sun() { const w = this._data.view || {}; return HouseView.sunFrom({daylight: this._config.daylight || w.daylight, facing: w.facing}, this._hass.states['sun.sun']); }
     _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = this._ids.map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); }
-    _climate() { this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
+    // to another page of Home Assistant, as its own links do
+    _go(path) { if (!/^\/(?!\/)/.test(path || '')) return false; history.pushState(null, '', path); window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}})); return true; }
+    _climate() { this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
   }
   if (!customElements.get('house-view-card')) customElements.define('house-view-card', HouseViewCard);
   window.customCards = window.customCards || [];

@@ -43,8 +43,10 @@ change it.
    house, and which rooms have their own.
 4. **Settings › Cars:** pick what says each car is home, and it's on the drive
    only when it is.
-5. **Settings › Daylight:** say which way the front of the house faces.
-6. **On a dashboard:** add a **Manual** card with
+5. **Settings › Room dashboards:** if you like, pick a dashboard for a room to
+   open, for its other sensors.
+6. **Settings › Daylight:** say which way the front of the house faces.
+7. **On a dashboard:** add a **Manual** card with
    `type: custom:house-view-card`.
 
 It can only change the lights and thermostats you've chosen. To have it just
