@@ -183,3 +183,24 @@ def test_ha_link_supplier_plan():
     plan = link.supplier_plan()
     assert plan["found"] and plan["provider"] == "Octopus Energy" and plan["supplier_ready"] == "07:30:00"
     assert len(plan["slots"]) == 1
+
+
+def test_one_refusal_isnt_a_warning_two_are(caplog):
+    """2.145.2 (23 Dec): Octopus failed to take the ready time at 15:00:13 and took it at 15:01:14, but
+    the first had already been sent to the phone as a warning."""
+    import logging
+    from src.automation import Automation, apply_ready_time
+    a = Automation(None)
+    now = datetime.datetime(2026, 12, 23, 15, 0, 13).astimezone()
+    a._clock = lambda: now.timestamp()
+    a._now = lambda: now
+    a.next_unplug = lambda _now: now + datetime.timedelta(hours=1)
+
+    async def refuses(_unplug):
+        return {"error": "Home Assistant refused the ready time"}
+    levels = lambda: [r.levelno for r in caplog.records if r.getMessage().startswith("Ready time not set")]
+    with caplog.at_level(logging.INFO):
+        _run(apply_ready_time(a, refuses))
+        assert levels() == [logging.INFO] and a.ready_retry["tries"] == 1
+        _run(apply_ready_time(a, refuses, retry=True))
+        assert levels() == [logging.INFO, logging.WARNING]

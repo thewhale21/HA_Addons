@@ -745,7 +745,8 @@ Turning the card off puts back anything its events changed.
   08:00. At scheduled plug-ins, and again whenever that unplug moves while
   it's plugged in for it (you change or drag the slot, a saving session
   moves it, the hours over are removed...), after a restart, and (if your
-  supplier fails to take it) a few times more. Ready times are in 30-minute steps:
+  supplier fails to take it) a few times more; it warns from the second
+  failure on. Ready times are in 30-minute steps:
   Octopus Energy accepts any time of day, EDF Energy 04:00 to 11:00. While
   it's on, unplug times in the schedule are limited to those (the slot
   editor only offers those). E.ON Next's integration

@@ -244,3 +244,34 @@ def test_after_putting_it_back_its_plan_to_the_moved_time_isnt_a_problem(tmp_pat
     _run(n.stopped()); sup.plugged = False
     _run(n.tick())
     assert n.after is None and n.shown_slots(slots) == slots
+
+
+def test_the_plan_checks_view_after_putting_it_back(tmp_path):
+    """2.145.2 (23 Dec): moved from 14:30 to 15:00, Octopus planned 14:03–15:00, put back at 14:06:50, and
+    a second later the plan check warned the slot ran past the 14:30 unplug. Through what the add-on
+    itself uses (shown_plan) and the check as it is, until Octopus planned again at 14:10."""
+    local = datetime.datetime(2026, 12, 23, 14, 1, 40).astimezone()
+    clock, sup = Clock(local.timestamp()), Supplier(ready="14:30")
+    sup.plan = [("14:00", "14:30", "SMART")]
+    n = sup.nudge(tmp_path, clock)
+    at = lambda h, m: local.replace(hour=h, minute=m, second=0).isoformat()
+    plan = lambda end: {"found": True, "supplier_ready": sup.ready, "slots": [{"start": at(14, 3), "end": end}]}
+    same = lambda got, h, m: datetime.datetime.fromisoformat(got["slots"][0]["end"]) == local.replace(hour=h, minute=m, second=0)
+    assert n.shown_plan(plan(at(15, 0))) == plan(at(15, 0))  # (nothing moved: as it is)
+    _run(n.stopped())
+    assert n.shown_plan(plan(at(15, 0)))["supplier_ready"] == "14:30" and same(n.shown_plan(plan(at(15, 0))), 14, 30)
+    sup.plan = [("14:03", "15:00", "SMART")]
+    clock.t += 310
+    _run(n.tick())
+    assert sup.ready == "14:30" and not n.active
+    assert same(n.shown_plan(plan(at(15, 0))), 14, 30)  # (just put back: it warned here)
+    assert same(n.shown_plan(plan(at(15, 30))), 15, 30)  # (past the moved time too: a real one)
+    assert n.shown_plan({"found": False}) == {"found": False}
+    sup.plan = [("14:09", "14:30", "SMART")]
+    assert same(n.shown_plan(plan(at(15, 0))), 15, 0)
+
+
+def test_the_add_on_uses_it():
+    import inspect
+    from src import __main__ as main
+    assert "nudge.shown_plan(ha_link.supplier_plan())" in inspect.getsource(main)

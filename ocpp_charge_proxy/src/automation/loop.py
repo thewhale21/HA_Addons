@@ -34,7 +34,10 @@ async def apply_ready_time(automation: "Automation",
         automation.ready_retry = {"tries": tries + 1, "at": automation._clock() + wait * 60, "unplug": unplug.isoformat()}
         result = {**result, "retry_at": _iso_from_epoch(automation.ready_retry["at"])}
         if log_errors:
-            logger.warning("Ready time not set: %s (trying again in %d min)", result["error"], wait)
+            # (the first is often a blip at the supplier's end, over by the next try: only a warning, which
+            # can be sent to your phone, if that fails too)
+            logger.log(logging.WARNING if tries else logging.INFO,
+                       "Ready time not set: %s (trying again in %d min)", result["error"], wait)
     elif result.get("error") and log_errors:
         logger.warning("Ready time not set: %s", result["error"])
     elif retry:

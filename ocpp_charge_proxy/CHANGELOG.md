@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.145.2 — No false alarms when the ready time moves
+
+- **Fix:** just after a moved ready time was put back, the schedule check still warned that
+  your supplier's plan ran past the unplug (e.g. "plans a slot 14:03–15:00, past the
+  schedule's unplug at 14:30"). 2.143.1 was meant to stop this, but its wait for a new plan
+  never took effect. It does now: it warns only if your supplier hasn't planned again within
+  30 minutes, or its plan runs past the moved time too.
+- **Improvement:** your supplier refusing the ready time once is no longer a warning (or a
+  message to your phone), as it's usually over by the next try a minute later. It warns if
+  that fails too.
+
 ## 2.145.1 — Seasonal surprises, smoother on phones
 
 - **Improvement:** the seasonal surprises take much less work to draw, so they run more

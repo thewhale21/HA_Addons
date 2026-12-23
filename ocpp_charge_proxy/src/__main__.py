@@ -455,12 +455,8 @@ async def run() -> None:
 
     def supplier_plan() -> dict:
         """For the schedule's plan check: while the ready time's moved, the one it was, and the
-        supplier's slots planned to the moved time as if to that one."""
-        plan = ha_link.supplier_plan()
-        if plan.get("found") and nudge.active:
-            plan = {**plan, "supplier_ready": nudge.shown_ready(plan.get("supplier_ready")),
-                    "slots": nudge.shown_slots(plan.get("slots") or [])}
-        return plan
+        supplier's slots planned to the moved time as if to that one (until it plans again)."""
+        return nudge.shown_plan(ha_link.supplier_plan())
 
     async def stop_watch_loop() -> None:
         while True:

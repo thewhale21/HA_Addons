@@ -122,6 +122,15 @@ class ReadyNudge:
             out.append({**s, "end": orig.isoformat()} if orig < end <= moved else s)
         return out
 
+    def shown_plan(self, plan: dict) -> dict:
+        """The supplier's plan as the schedule's plan check should see it: while the ready time's moved,
+        and after it's put back until the supplier plans again (2.145.2: only while it was moved, so
+        2.143.1's wait after it never happened)."""
+        if not plan.get("found") or (self.state is None and self._after() is None):
+            return plan
+        return {**plan, "supplier_ready": self.shown_ready(plan.get("supplier_ready")),
+                "slots": self.shown_slots(plan.get("slots") or [])}
+
     def _after(self) -> Optional[dict]:
         """Just put back, and the supplier hasn't planned again yet (its plan's the one it had
         then): its slots to the moved time are still the plan it made for it."""
