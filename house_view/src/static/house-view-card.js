@@ -210,14 +210,16 @@
     for (const w of list) {
       w.ext = w.sides.length === 1; w.t = w.ext ? EXT : INT;
       for (const [x0, y0, x1, y1, t] of F.thick || []) { const l = hypot(x1 - x0, y1 - y0), v = [(x1 - x0) / l, (y1 - y0) / l], m = [(w.a[0] + w.b[0]) / 2 - x0, (w.a[1] + w.b[1]) / 2 - y0], s = m[0] * v[0] + m[1] * v[1]; if (abs(m[0] * v[1] - m[1] * v[0]) < .06 && s > 0 && s < l && abs(v[0] * w.u[1] - v[1] * w.u[0]) < .05) w.t = t; }
+    }
+    for (const w of list) {
       if (w.ext) { w.n = w.sides[0].n; w.open = w.sides[0].skin === 'none'; }
       // (its corners filled, however sharp)
-      const fill = (p, dir) => { const o = (w.ext ? outer : list).find((q) => q !== w && (near(q.a, p) || near(q.b, p)) && abs(q.u[0] * w.u[1] - q.u[1] * w.u[0]) > .02); if (!o) return 0; const v = near(o.a, p) ? o.u : [-o.u[0], -o.u[1]], c = clamp(v[0] * dir[0] + v[1] * dir[1], -.95, .95); return w.ext ? w.t / 2 * tan(Math.acos(c) / 2) : w.t / 2; };
+      const fill = (p, dir) => { const o = (w.ext ? outer : list).find((q) => q !== w && (near(q.a, p) || near(q.b, p)) && abs(q.u[0] * w.u[1] - q.u[1] * w.u[0]) > .02); if (!o) return 0; const v = near(o.a, p) ? o.u : [-o.u[0], -o.u[1]], c = clamp(v[0] * dir[0] + v[1] * dir[1], -.95, .95); return w.ext ? w.t / 2 * tan(Math.acos(c) / 2) : min(w.t, o.t) / 2 - .003; };   // (an inside wall stops within the one it meets, however thick it is)
       w.ea = fill(w.a, [-w.u[0], -w.u[1]]); w.eb = fill(w.b, w.u);
     }
-    const top = (x, y) => { const z = roofAt(B.roofs, x, y, F.id); return z === null ? h + slab - .012 : clamp(z - F.z - .05, .02, F.attic ? 9 : h + slab + 3); };
-    // (where a wall's top changes: under a ridge, or past the side of a lean-to)
-    const ridgeCuts = (w) => { const out = []; for (const r of B.roofs || []) if (r.t === 'lean' && r.over === F.id && abs(w.u[0]) > .1) for (const x of [r.rect[0] - .03, r.rect[2] + .03]) { const s = (x - w.a[0]) / w.u[0]; if (s > .05 && s < w.L - .05) out.push(s - .002, s + .002); } for (const r of B.roofs || []) if (r.rect && r.over === F.id && r.t !== 'lean') { const m = r.axis === 'y' ? (r.rect[0] + r.rect[2]) / 2 : (r.rect[1] + r.rect[3]) / 2, i = r.axis === 'y' ? 0 : 1; if (abs(w.u[i]) > .1) { const s = (m - w.a[i]) / w.u[i]; if (s > .05 && s < w.L - .05) out.push(s); } } return out; };
+    const top = (x, y) => { const z = roofAt(B.roofs, x, y, F.id); return z === null ? h + slab - .012 : clamp(z - F.z - (F.attic ? .05 : .025), .02, F.attic ? 9 : h + slab + 3); };
+    // (where a wall's top changes: under a ridge, or past the edge of a lean-to)
+    const ridgeCuts = (w) => { const out = []; for (const r of B.roofs || []) if (r.t === 'lean' && r.over === F.id) for (const i of [0, 1]) if (abs(w.u[i]) > .1) for (const x of [r.rect[i] - .03, r.rect[i + 2] + .03]) { const s = (x - w.a[i]) / w.u[i]; if (s > .05 && s < w.L - .05) out.push(s - .003, s + .003); } for (const r of B.roofs || []) if (r.rect && r.over === F.id && r.t !== 'lean') { const m = r.axis === 'y' ? (r.rect[0] + r.rect[2]) / 2 : (r.rect[1] + r.rect[3]) / 2, i = r.axis === 'y' ? 0 : 1; if (abs(w.u[i]) > .1) { const s = (m - w.a[i]) / w.u[i]; if (s > .05 && s < w.L - .05) out.push(s); } } return out; };
     const wins = [], open = (F.openings || []).map((o) => {
       let best = null; for (const w of list) { const d = [o.at[0] - w.a[0], o.at[1] - w.a[1]], s = d[0] * w.u[0] + d[1] * w.u[1], off = abs(d[0] * w.u[1] - d[1] * w.u[0]); if (s > -.05 && s < w.L + .05 && off < .35 && (!best || off < best.off)) best = {w, s, off}; }
       const K = {window: [.95, 2.1], door: [0, 2.03], french: [0, 2.08], front: [0, 2.08], arch: [0, 2.1], garage: [0, 2.1], gap: [0, 2.35]}[o.k] || [0, 2];

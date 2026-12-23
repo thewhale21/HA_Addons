@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2 — Lean-to walls
+
+- **Fix:** a wall running on from the house under a lean-to roof now follows
+  the roof's slope, instead of leaving a gap under it.
+- **Fix:** a thick inside wall no longer shows through the outside wall it
+  meets.
+
 ## 0.1.1 — Bins, and seeing over the fence
 
 - **Feature:** wheelie bins in any colour, and a food waste caddy, for the
