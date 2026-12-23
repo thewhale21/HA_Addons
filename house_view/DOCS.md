@@ -14,6 +14,9 @@ in the light's own colour and brightness.
   a panel lists its lights and which are on. Tap it again to go back.
 - Walls between you and the rooms are cut low, and change as you turn it. So
   is the garden's fence on the side nearest you.
+- **The walls button** (bottom right, with a floor open) changes that: walls
+  cut away, all **up**, or all **down**. W on a keyboard does the same. This
+  browser remembers it.
 - With your device's reduced motion setting on, it goes straight from one
   view to the next.
 
@@ -50,7 +53,8 @@ It fills the screen in a **panel** view. All optional:
 | --- | --- |
 | `view` | What it opens on: `house`, `all`, or a floor's id (e.g. `ground`) |
 | `daylight` | `sun`, `day` or `evening`, instead of the add-on's setting |
-| `buttons: false` | Without the row of buttons |
+| `buttons: false` | Without the row of buttons and the walls button |
+| `walls` | `cut`, `up` or `down` to start with, until the walls button is used in that browser |
 | `height` | e.g. `500px`, outside a panel view |
 
 In an ordinary view, swiping up or down on the card scrolls the dashboard;
@@ -103,10 +107,12 @@ The easiest start is the sample: Settings › House file › **Download**.
 - **Rooms** (up to 32): `poly` is the room's outline along the **middle** of
   its walls. An edge two rooms share is an inside wall; any other is an
   outside one, so rooms next to each other must share exact corners. `floor`:
-  oak, laminate, tiles, carpet, creamcarpet, greycarpet, marble, stone,
+  oak, herring (herringbone), laminate, tiles, carpet, creamcarpet, greycarpet, marble, stone,
   concrete, white (`floorColor` to change its colour). `wall` is their colour,
   and `walls` one side's (`{"n": "#…"}`: n is the back, s the front, e and w
-  the sides). `dado`: `{h, color, mat}`, the lower part of the walls.
+  the sides). `dado`: `{h, color, mat}`, the lower part of the walls (`skip`:
+  boxes `[x0, y0, x1, y1]` around walls without it). `inlay`: a line let into
+  the floor, `{line: [[x, y], …], w, color}`.
   `lamps`: where the light comes from, `[[x, y], …]`; the middle if left out.
   `skin`: what an edge is outside (`{"0": "render"}`: brick, render, timber,
   plain, party).
@@ -114,14 +120,28 @@ The easiest start is the sample: Settings › House file › **Download**.
   gap; `at` a point on the wall; `w` its width; `sill` and `head` its bottom
   and top. Windows: `cols`, `rows` and `lead` (thin bars). Doors:
   `hinge: "b"` for the other side, `swing: "-"` for the other way, `open` in
-  degrees, `color`.
+  degrees, `color`, `boards: 1` for a boarded one. `front`: `lights: 2` for
+  glazed strips, `top` the height of a light above (with a higher `head`).
+  `folding`: `leaves`, and `open: 0` for closed.
 - **Items:** `t`, `x`, `y`, `r` (turned, in degrees; at 0 its back is towards
   the back of the house), usually `w`, `d`, `h` (size) and `c` (colour):
   sofa, armchair, table, chair, stool, bed, bedside, wardrobe, drawers, desk,
   bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
-  basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture. In the
-  garden: car, battery, outdoorunit, pipe, lantern, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
+  basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture, officechair, curtains, clock, mirror,
+  shelf, treadmill, pedalbin, rack, walllight. In the garden: car, charger,
+  battery, outdoorunit, pipe, lantern, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
   (`lid` for another colour on top), or with `food: 1` a food waste caddy.
+- **More about some items:** bed `padded` (the headboard's colour); wardrobe
+  `n` doors, `panels`, `louvre: 1`, `handle` (colour); desk `screens`, `legs`,
+  `mat`, `chair: "office"` (0 for none); table `round: 1`, `wire: 1`, `legs`;
+  units `has: [["sink", x], ["hob", x], ["washer", x, colour]]`; wallunits
+  `glass: 1`; bedside `lamp: "square"`; curtains `w`, `z0`, `z1`, `pole`;
+  clock and mirror `r0` (radius) and `z0`.
+- **On a wall:** `ext: 1` for something inside, on an outside wall, that's
+  cut away with it (e.g. curtains); `cut: 1` on an inside wall. `out: 1` for
+  something fixed outside, in the floor's `items`, its back to the wall.
+- **Eaves:** a floor's `plates` are outlines of what's beyond its rooms, under
+  the roof: insulation between joists, or boards with `"eaves": "boards"`.
 - **Stairs:** `stairs` on the floor they start from: `run` and `rise` (how far
   along and up), `n` steps, `to` how many are drawn, `rail` l or r. And
   `stairwell` on the floor they reach, over the opening: `w` and `d` its size,
@@ -135,7 +155,7 @@ The easiest start is the sample: Settings › House file › **Download**.
 - **Outbuildings:** `outbuildings` is a list of buildings like the house, each
   with its own `floors` and `roofs`, in the same x and y.
 - **Garden:** `site` with its `rect`, `areas` (lawn, patio, gravel, drive,
-  pave, bed), `fences`, `hedges`, `trees` and `items`.
+  pave, bed), `fences`, `hedges`, `trees` (`[x, y, height, "fir"]`, or `"bare"`) and `items`.
 
 A file with a mistake in it isn't loaded: a message says what's wrong.
 Anything it doesn't know (e.g. another kind of furniture) is left out.

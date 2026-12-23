@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.0 — Walls up, and more to furnish with
+
+- **Feature:** a walls button on every floor: cut away (so you can see in, as
+  before), up, or down. W does it on a keyboard. Each browser keeps your
+  choice, and a card can start with `walls: up` or `walls: down`.
+- **Change:** the space under the eaves is drawn as what it is: insulation
+  between the joists, in the dark. For a boarded one, give the floor
+  `"eaves": "boards"`.
+- **Improvement:** with the walls cut away, the ones behind the rooms stand
+  taller, so more of what's on them shows.
+- **Feature:** new pieces for house files: office chair, curtains, clock,
+  mirror, shelf, treadmill, pedal bin, shoe rack, wall light and car charger.
+- **Feature:** more ways to draw what was there: herringbone floors with an
+  inlaid line, boarded doors, front doors with glazed strips and a light
+  above, closed glazed doors, padded headboards, panelled and louvred
+  wardrobes, round tables, washing machines, glass cupboards, bare trees, and
+  a dado that climbs with the stairs.
+- **Feature:** `out: 1` on a pipe, lantern or charger fixes it to the outside
+  of a wall, so it's cut away with it instead of left standing.
+
 ## 0.1.4 — Clear stairs
 
 - **Fix:** walls on the floor below no longer come up through the stairs.
