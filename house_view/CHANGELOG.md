@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — Make your own house
+
+- **Docs:** the README has how to make your own house file: what to
+  photograph, a prompt to give an AI assistant with the pictures, and how to
+  load the result and put it right.
+
 ## 0.2.0 — Walls up, and more to furnish with
 
 - **Feature:** a walls button on every floor: cut away (so you can see in, as

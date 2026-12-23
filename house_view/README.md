@@ -18,8 +18,8 @@ room glows in its lights' own colour and brightness.
 - A browser with WebGL 2: any phone, tablet or computer from the last few
   years.
 - A house file, to see your own house instead of the sample one: a JSON
-  file saying where its rooms, windows and roof are (see the
-  [documentation][docs]).
+  file saying where its rooms, windows and roof are. An AI assistant can
+  write it from your photos: see [Make your own house](#make-your-own-house).
 
 ## Install
 
@@ -34,8 +34,8 @@ change it.
 
 ## Set it up
 
-1. **Settings › House file:** load your house file (or skip this and use the
-   sample house).
+1. **Settings › House file:** load your house file ([how to make
+   one](#make-your-own-house)), or skip this and use the sample house.
 2. **Settings › Rooms and lights:** press **Suggest lights** to match your
    lights to rooms by their area and name, then add or remove any.
 3. **Settings › Daylight:** say which way the front of the house faces.
@@ -43,6 +43,168 @@ change it.
    `type: custom:house-view-card`.
 
 It only shows your lights: it never turns anything on or off.
+
+## Make your own house
+
+Your house is one file: a list of its rooms, windows, doors, roof and
+furniture, in metres. You can write it by hand, but the easy way is to give an
+AI assistant your photos and the prompt below. It needs to be one that can
+look at pictures (Claude, ChatGPT, Gemini and so on).
+
+### 1. Collect some pictures
+
+- **A floor plan**, if you can find one: it makes the biggest difference. Try
+  the estate agent's listing from when you moved in. Without one, measure each
+  room's length and width, and sketch how they join.
+- **Two photos of each room**, from opposite corners, so every wall is in one
+  of them. Say which room each is.
+- **The outside:** front, back and any side you can see, and one from further
+  away that shows the roof. A satellite view helps with the garden.
+- **Which way the front faces**, for the sun.
+
+The pictures go to whichever AI service you use, so check you're happy with
+its privacy terms, and leave out anything with your address, post, number
+plate or people in it. The add-on itself never sees the photos, and doesn't
+send your house anywhere.
+
+### 2. Give the AI this prompt
+
+Start a new chat, attach the pictures, and paste all of this (the copy button
+is at its top right on GitHub). With a lot of photos, send them a few at a
+time, and paste the prompt with the first ones.
+
+```text
+Make a "house file" of my home for the House View add-on for Home Assistant: a JSON file it draws as a 3D doll's house. I'm attaching photos, and a floor plan or room sizes if I have them.
+
+HOW TO WORK
+1. First look at everything and reply with only: the floors and rooms you can see, each with its size in metres and whether that's measured or a guess; which photo shows which room; and up to 8 questions about what matters most (sizes, how rooms join, which wall a door or window is on, which way the front faces). Wait for my answers.
+2. Then make the shell: floors, rooms, openings, stairs, roofs. Give me the whole file so I can load it and check it.
+3. Then add colours, floors, furniture and the garden from the photos, one floor at a time. Always give me the whole file again, never only the changed part.
+Work from what the pictures show. Tell me what you guessed; don't invent rooms. Leave out people, and anything private: no address, house number, names or number plates.
+
+THE RULES OF THE FILE
+- Plain JSON: no comments, no trailing commas. If you can make files, give me my_house.json; if not, one code block.
+- Everything is in metres. x goes left to right across the front, as seen from the street. y goes from the front (0) to the back. z is up from the ground. The house's outside front left corner is 0, 0.
+- Colours are "#rrggbb" only. Ids use a-z, 0-9 and _ only, and no two floors or rooms anywhere share one ("house" and "all" are taken). Up to 32 rooms and 8 floors, outbuildings included. No text over 80 characters.
+
+- At the top level: format (1), name, brick and tiles (the colours of the walls and roof), facing (the compass direction the front looks, in degrees: 90 east, 180 south), floors, roofs, outbuildings, site.
+
+ROOMS
+- "poly" is the room's outline along the MIDDLE of its walls, corners in order. Outside walls are 0.26 thick and inside walls 0.12. So from a plan's inside sizes, add 0.13 for each outside wall and 0.06 for each inside one, and an outside wall's middle is 0.13 in from the house's outside face.
+- A wall between two rooms must have exactly the same x or y in both. A gap or overlap, even of 0.05, makes it two outside walls. Leave no gaps inside the house: landings, halls and cupboards are rooms too.
+- Fields: id, name, poly, floor (oak, herring, laminate, tiles, carpet, creamcarpet, greycarpet, marble, stone, concrete), floorColor, wall (colour), walls (one side's colour: {"n": "#..."}, n = back, s = front, w = left, e = right), dado ({"h": 0.95, "color": "#..."}), lamps ([[x, y]], where its light comes from).
+- A bay window is part of its room's outline: add its corners.
+- "skin" on a floor is what its outside walls are: brick, render, timber, plain. "skin" on a room changes single edges by number, from 0: {"2": "party"} for a wall joined to next door.
+
+FLOORS
+- z is the floor's height (0, then about 2.7, then about 5.4), height the ceiling's (about 2.45).
+- A room in the roof: "attic": true on its floor, so its walls follow the roof's slope. The rooms are only the part you can stand in; "plates": [[[x, y], ...]] is the outline of the whole roof space, for the eaves around them.
+
+OPENINGS, in the floor's "openings"
+- {"k": kind, "at": [x, y], "w": width}. "at" is the middle of the opening and must be on a wall's middle line, clear of the corners.
+- Kinds: window, door (inside or back door), front (front door), french, folding, garage, arch, gap (no door).
+- Windows: sill and head (heights of the bottom and top), cols and rows (panes). Doors: color, hinge "b" for the other side, swing "-" to open the other way, open (degrees), boards 1 for a boarded door.
+
+ITEMS, in the floor's "items"
+- {"t": type, "x": x, "y": y, "r": degrees}, x and y its middle. r turns it: 0 = its back to the back of the house, 180 = its back to the front, 90 = its back to the left side, -90 = its back to the right side. A sofa against the left wall is r 90.
+- w is its width along its own back, d its depth, h its height, c its colour. To stand against a wall, its middle is the wall's middle line, plus half the wall's thickness, plus half of d.
+- Types: sofa (chaise "l" or "r"), armchair, table (round 1 with wire 1), chair, stool, bed (frame colour, padded = headboard colour), bedside, wardrobe, drawers, desk, officechair, bookcase, cube, tv (wallz = height, if on the wall), fireplace, radiator (column 1), rug, plant, lamp, box (any plain block), picture, clock, mirror, shelf, rack, curtains, aircon, treadmill, pedalbin, toilet, basin, bath.
+- Kitchen: units (w needed; top = worktop colour; has = [["sink", x], ["hob", x], ["washer", x]], x along it from its middle), wallunits (w needed), tall (a tall unit or fridge freezer; oven 1).
+- Curtains, and anything high on an OUTSIDE wall, also need "ext": 1.
+- Inside walls are drawn cut at 1.15 m, so leave out what hangs higher on them, or place it lower.
+- Keep doorways and the way through each room clear, and don't let things overlap.
+
+STAIRS
+- On the lower floor: {"t": "stairs", "x", "y", "r", "w": 0.85, "n": 13, "rise": the next floor's z less this one's, "run": length, "to": 9, "rail": "l" or "r"}. Here x, y is the middle of the BOTTOM edge, and they climb towards the back at r 0, the left at 90, the front at 180, the right at -90. "to" is how many steps are drawn.
+- On the upper floor, over the top of them: {"t": "stairwell", "x", "y", "r": the same, "w": the same, "d": about 1.8, "rail"}. Here x, y is its middle; it ends where the stairs end, and is all inside one room (the landing).
+
+ROOFS, a list beside "floors". Heights are from the ground. "over" is the id of the floor it sits on.
+- {"t": "gable", "id", "over", "rect": [left, front, right, back], "eaves", "ridge", "ends": ["brick", "brick"]}: its ridge runs left to right, or front to back with "axis": "y". Eaves are about the top floor's z + height (lower for an attic).
+- {"t": "lean", "id", "over", "rect", "z0": height at its front, "z1": at its back}: a single slope, e.g. on a rear extension.
+- {"t": "frontgable", "over", "x0", "x1", "y", "eaves", "ridge", "back", "backlow"}: a small gable over a bay; back and backlow are the y where its ridge and its eaves meet the main roof.
+- {"t": "chimney", "over", "x", "y", "z0", "z1", "w", "d", "pots"}; {"t": "rooflight" or "solar", "over", "on": the roof's id, "x", "y", "w", "l", "n": how many}.
+- Hipped and flat roofs aren't drawn: use the nearest gable, or a lean that's almost level.
+
+OUTSIDE
+- "outbuildings": [{"id", "name", "floors", "roofs"}] for a garage or shed: the same format and the same x and y.
+- "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for a brick one), "hedges": [[x0, y0, x1, y1, height, width]], "trees": [[x, y, height, "fir" or "bare"]], "items": []}. In front of the house y is negative. Areas shouldn't overlap.
+- Items for the site: car, bin, bbq, pots, table, chair, steps, battery, outdoorunit. Fixed to an outside wall, put pipe, lantern and charger in the floor's items with "out": 1.
+
+A SMALL WORKING EXAMPLE
+{"format": 1, "name": "Example", "brick": "#a8573f", "tiles": "#5b4a45", "facing": 180,
+ "floors": [
+  {"id": "ground", "name": "Ground floor", "z": 0, "height": 2.45, "skin": "brick",
+   "rooms": [
+    {"id": "hall", "name": "Hall", "poly": [[0.13, 0.13], [2.2, 0.13], [2.2, 5], [0.13, 5]], "floor": "tiles", "wall": "#efece4"},
+    {"id": "living", "name": "Living room", "poly": [[2.2, 0.13], [6.87, 0.13], [6.87, 5], [2.2, 5]], "floor": "oak", "wall": "#dfe3da"},
+    {"id": "kitchen", "name": "Kitchen", "poly": [[0.13, 5], [6.87, 5], [6.87, 7.87], [0.13, 7.87]], "floor": "laminate", "wall": "#f1efe8", "lamps": [[1.8, 6.4], [5, 6.4]]}],
+   "openings": [
+    {"k": "front", "at": [1.5, 0.13], "w": 0.95, "color": "#2f5d73"},
+    {"k": "window", "at": [4.5, 0.13], "w": 2.1, "sill": 0.8, "head": 2.1, "cols": 3},
+    {"k": "door", "at": [2.2, 4.3], "w": 0.8}, {"k": "door", "at": [1.6, 5], "w": 0.8},
+    {"k": "window", "at": [1.7, 7.87], "w": 1.4, "sill": 1.1, "head": 2.1, "cols": 2}, {"k": "french", "at": [5, 7.87], "w": 1.7}],
+   "items": [
+    {"t": "stairs", "x": 0.7, "y": 1.1, "w": 0.85, "n": 13, "rise": 2.7, "run": 2.9, "to": 9, "rail": "r"},
+    {"t": "sofa", "x": 2.75, "y": 2.2, "r": 90, "w": 2.1, "c": "#6b7f93"}, {"t": "tv", "x": 6.5, "y": 2.2, "r": -90},
+    {"t": "rug", "x": 4.5, "y": 2.2, "w": 1.6, "d": 2.2, "c": "#b9a58c"},
+    {"t": "units", "x": 1.9, "y": 7.44, "w": 3, "c": "#3f5a4c", "has": [["sink", -0.2], ["hob", 0.9]]},
+    {"t": "table", "x": 5, "y": 6.3, "w": 1.4, "d": 0.85}, {"t": "chair", "x": 4.7, "y": 5.7, "r": 180}, {"t": "chair", "x": 5.3, "y": 5.7, "r": 180}]},
+  {"id": "first", "name": "First floor", "z": 2.7, "height": 2.45, "skin": "render",
+   "rooms": [
+    {"id": "office", "name": "Office", "poly": [[0.13, 0.13], [2.2, 0.13], [2.2, 2], [0.13, 2]], "floor": "laminate", "wall": "#dbe4ea"},
+    {"id": "landing", "name": "Landing", "poly": [[0.13, 2], [2.2, 2], [2.2, 5], [0.13, 5]], "floor": "greycarpet", "wall": "#efece4"},
+    {"id": "bed1", "name": "Main bedroom", "poly": [[2.2, 0.13], [6.87, 0.13], [6.87, 5], [2.2, 5]], "floor": "carpet", "wall": "#d9d2c6"},
+    {"id": "bathroom", "name": "Bathroom", "poly": [[0.13, 5], [1.4, 5], [1.4, 7.87], [0.13, 7.87]], "floor": "marble", "wall": "#f4f5f5"},
+    {"id": "bed2", "name": "Bedroom 2", "poly": [[1.4, 5], [6.87, 5], [6.87, 7.87], [1.4, 7.87]], "floor": "carpet", "wall": "#cfd9c9"}],
+   "openings": [
+    {"k": "window", "at": [1.2, 0.13], "w": 1}, {"k": "window", "at": [4.5, 0.13], "w": 1.8, "cols": 3}, {"k": "window", "at": [0.75, 7.87], "w": 0.6, "sill": 1.2, "cols": 1}, {"k": "window", "at": [4.2, 7.87], "w": 1.6, "cols": 2},
+    {"k": "door", "at": [1.7, 2], "w": 0.75}, {"k": "door", "at": [2.2, 4.3], "w": 0.8}, {"k": "door", "at": [0.75, 5], "w": 0.7}, {"k": "door", "at": [1.85, 5], "w": 0.65}],
+   "items": [
+    {"t": "stairwell", "x": 0.7, "y": 3.1, "w": 0.85, "d": 1.8, "rail": "r"},
+    {"t": "desk", "x": 1.1, "y": 0.6, "r": 180, "w": 1.3},
+    {"t": "bed", "x": 5.7, "y": 2.4, "r": -90, "w": 1.5}, {"t": "bed", "x": 5.7, "y": 6.6, "r": -90, "w": 1},
+    {"t": "bath", "x": 0.63, "y": 6.9, "r": 90, "w": 1.6}, {"t": "toilet", "x": 0.55, "y": 5.75, "r": 90}]}],
+ "roofs": [{"t": "gable", "id": "main", "over": "first", "rect": [0, 0, 7, 8], "eaves": 5.2, "ridge": 7.6, "ends": ["render", "render"]},
+  {"t": "chimney", "over": "first", "x": 6.6, "y": 4, "z0": 6.6, "z1": 8.4, "w": 0.6, "d": 0.9, "pots": 2}],
+ "site": {"rect": [-2, -6.5, 9, 16], "areas": [{"t": "drive", "rect": [-2, -6.5, 3, 0]}, {"t": "lawn", "rect": [3, -6.5, 9, 0]}, {"t": "patio", "rect": [0, 8, 7, 10.5]}, {"t": "lawn", "rect": [-2, 10.5, 9, 16]}],
+  "fences": [{"line": [-2, 16, 9, 16]}, {"line": [9, 3, 9, 16]}, {"line": [-2, 3, -2, 16]}], "trees": [[7, 13.5, 4]], "items": [{"t": "car", "x": 0.3, "y": -3.4}]}}
+
+BEFORE YOU GIVE ME A FILE, check that:
+- it's valid JSON and follows the rules above;
+- every wall two rooms share is at exactly the same x or y in both, and the rooms fill each floor with no gaps;
+- every opening is on a wall, and every room can be reached through one;
+- upper floors sit over the ones below, and the stairs and stairwell line up;
+- furniture is inside its room, turned the right way, and clear of the doors;
+- every "over" and "on" is an id that's in the file.
+```
+
+### 3. Load it
+
+1. Answer the AI's questions, then save what it gives you as `my_house.json`.
+2. In House View, go to **Settings › House file** and load it. If there's a
+   mistake in the file, it isn't loaded and a message says what's wrong: paste
+   that message to the AI and ask it to fix the file.
+3. Look at each floor, and at the outside from every side.
+
+### 4. Put it right
+
+The first try is usually close rather than right. Take a screenshot, give it
+to the AI, and say what's wrong in plain words, a few things at a time:
+
+- "The kitchen door should be on the hall side, nearer the back."
+- "The sofa's facing the wall: turn it round."
+- "There's a thick double wall between the bathroom and the landing." (Their
+  edges don't quite match.)
+- "Here's my living room and here's yours. What's different? Fix those."
+
+Get the rooms right before the furniture, as moving a wall means moving
+everything along it. Keep a copy of each version that works. Loading a new one
+keeps the lights you've chosen, as long as the rooms' ids stay the same, so
+ask the AI not to change them.
+
+To change it by hand, open the file in any text editor: the
+[documentation][docs] describes the whole format. To see a finished one, use
+**Download** in Settings › House file while the sample house is showing.
 
 ## Its Home Assistant entities
 

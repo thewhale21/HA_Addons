@@ -78,7 +78,10 @@ deletes the old file.
 
 A JSON file, in metres. **x** goes across the front, left to right as seen
 from the street; **y** goes back from the front; **z** up from the ground.
-The easiest start is the sample: Settings › House file › **Download**.
+The easiest start is an AI assistant and some photos: the
+[README](https://github.com/thewhale21/HA_Addons/blob/main/house_view/README.md#make-your-own-house)
+has the steps and a prompt to paste. Or start from the sample: Settings ›
+House file › **Download**.
 
 ```json
 {
