@@ -122,6 +122,11 @@ The easiest start is the sample: Settings › House file › **Download**.
   basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture. In the
   garden: car, battery, outdoorunit, pipe, lantern, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
   (`lid` for another colour on top), or with `food: 1` a food waste caddy.
+- **Stairs:** `stairs` on the floor they start from: `run` and `rise` (how far
+  along and up), `n` steps, `to` how many are drawn, `rail` l or r. And
+  `stairwell` on the floor they reach, over the opening: `w` and `d` its size,
+  `rail` l or r. If they curve at the top, `turn` is the side they turn to (l
+  or r) and `wind` how long the turned part is, in metres.
 - **Roofs:** `over` is the floor it covers (lifted off to see it). gable
   (`rect`, `eaves` and `ridge` heights from the ground, `axis: "y"` for a
   ridge running front to back), lean (`rect`, `z0` at the front, `z1` at the

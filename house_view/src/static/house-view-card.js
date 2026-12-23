@@ -172,6 +172,11 @@
     }
     if (I.length === 3) out.push(I); return out;
   }
+  // A shape with no dents, less a box [x0, y0, x1, y1]: what's left of it, in pieces
+  function without(P, [x0, y0, x1, y1]) {
+    const cut = (Q, i, v, k) => { const out = []; Q.forEach((p, n) => { const q = Q[(n + 1) % Q.length], a = (p[i] - v) * k, b = (q[i] - v) * k; if (a >= 0) out.push(p); if (a * b < 0) { const t = a / (a - b); out.push([lerp(p[0], q[0], t), lerp(p[1], q[1], t)]); } }); return out; };
+    const mid = cut(cut(P, 0, x0, 1), 0, x1, -1); return [cut(P, 0, x0, -1), cut(P, 0, x1, 1), cut(mid, 1, y0, -1), cut(mid, 1, y1, 1)].filter((q) => q.length > 2 && abs(area2(q)) > 1e-5);
+  }
   const inside = (x, y, P) => { let h = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) h = !h; return h; };
   const middle = (P) => { let x = 0, y = 0, a = 0; P.forEach((p, i) => { const q = P[(i + 1) % P.length], c = p[0] * q[1] - q[0] * p[1]; a += c; x += (p[0] + q[0]) * c; y += (p[1] + q[1]) * c; }); const m = [x / (3 * a), y / (3 * a)]; return inside(m[0], m[1], P) ? m : P.reduce((t, p) => [t[0] + p[0] / P.length, t[1] + p[1] / P.length], [0, 0]); };
 
@@ -255,10 +260,12 @@
     for (const o of open) fitting(M, o, F, B, wins);
     // the floor in each room, and the slab under it all
     M.wall = [0, 0, 0];
-    for (const r of F.rooms) { const [c, m] = FLOORS[r.floor] || FLOORS.oak; M.room = r.i; M.flat(r.poly, .0, r.floorColor || c, MAT[m]); M.room = -1; M.flat(r.poly, -.14, '#cfc9bf', 0, -1); }
+    // (with an opening where stairs come up)
+    const wells = (F.items || []).filter((it) => it.t === 'stairwell').map((it) => { const a = (it.r || 0) * PI / 180, w = it.w || .85, d = it.d || 1.6, x = (abs(cos(a)) * w + abs(sin(a)) * d) / 2, y = (abs(sin(a)) * w + abs(cos(a)) * d) / 2; return [it.x - x, it.y - y, it.x + x, it.y + y]; });
+    for (const r of F.rooms) { const [c, m] = FLOORS[r.floor] || FLOORS.oak; let T = triangles(r.poly).map((t) => t.map((i) => r.poly[i])); for (const q of wells) T = T.flatMap((t) => without(t, q)); for (const t of T) { M.room = r.i; M.face(t.map((p) => [p[0], p[1], 0]), r.floorColor || c, MAT[m], t, [0, 0, 1]); M.room = -1; M.face(t.map((p) => [p[0], p[1], -.14]), '#cfc9bf', 0, null, [0, 0, -1]); } }
     for (const w of outer) { const k = EXT / 2 - .02, p = (q, s) => [q[0] + w.n[0] * k + w.u[0] * s, q[1] + w.n[1] * k + w.u[1] * s]; const a = p(w.a, -w.ea), b = p(w.b, w.eb); M.face([[...a, -.14], [...b, -.14], [...b, 0], [...a, 0]], '#d8d2c7', 0, null, [w.n[0], w.n[1], 0]); }
     // (the boards past the rooms: under the eaves, over a bay)
-    for (const P of F.plates || []) { M.room = -1; M.flat(P, -.006, '#cdbfa6', MAT.boards); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; M.face([[...p, -.15], [...q, -.15], [...q, -.006], [...p, -.006]], '#d9d3c7'); }); }
+    for (const P of F.plates || []) { M.room = -1; for (const t of triangles(P).map((q) => q.map((i) => P[i])).flatMap((q) => wells.reduce((L, r) => L.flatMap((u) => without(u, r)), [q]))) M.face(t.map((p) => [p[0], p[1], -.006]), '#cdbfa6', MAT.boards, t, [0, 0, 1]); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; M.face([[...p, -.15], [...q, -.15], [...q, -.006], [...p, -.006]], '#d9d3c7'); }); }
     if (F.porch) buildPorch(M, B, F.porch);
     M.shell = M.v.length / 16;   // (what comes after is hidden while the floor is covered)
     for (const b of F.blocks || []) { M.room = b.room ? (F.rooms.find((r) => r.id === b.room) || {i: -1}).i : -1; M.wall = [1, 0, 0]; M.box(b.rect[0], b.rect[1], 0, b.rect[2], b.rect[3], b.h || h, b.color || '#f4f1ea', MAT[b.mat] || 0); M.wall = [0, 0, 0]; }
@@ -337,9 +344,20 @@
     box(M, o) { M.box(-(o.w || .4) / 2, -(o.d || .4) / 2, 0, (o.w || .4) / 2, (o.d || .4) / 2, o.h || .4, o.c || '#b08d62', MAT[o.mat] || 0); },
     // stairs going up towards +y: n steps rising `rise` over `run`; to: how far up they're drawn
     stairs(M, o) { const w = o.w || .85, n = o.n || 13, rise = o.rise || 2.72, run = o.run || 2.9, c = o.c || '#7d7c7b', to = o.to || n; for (let i = 0; i < to; i++) { const y0 = i * run / n, z1 = (i + 1) * rise / n; M.box(-w / 2, y0, max(0, z1 - rise / n * 1.6), w / 2, y0 + run / n + .02, z1, c, MAT.carpet); }
-      M.wall = [1, 0, 0]; const s = o.rail === 'l' ? -1 : 1, x = s * w / 2, st = o.string || '#f4f1ea'; if (o.rail) { const Z = (y) => y / run * rise; M.face([[x + s * .02, 0, 0], [x + s * .02, to * run / n, 0], [x + s * .02, to * run / n, Z(to * run / n) + .2], [x + s * .02, 0, .2]], st, 0, null, [s, 0, 0]); const pc = o.wood || '#c98f4f'; M.wall = [0, 0, 0]; for (let i = 0; i <= to; i++) { const y = i * run / n + .04, z = Z(y) + .12; if (z + .8 < 2.75) M.box(x - .018, y - .018, z, x + .018, y + .018, z + .8, pc); } const y1 = min(to * run / n, (2.7 - .95) / rise * run); for (const dx of [-.03, .03]) M.face([[x + dx, 0, .92], [x + dx, y1, Z(y1) + .92], [x + dx, y1, Z(y1) + .99], [x + dx, 0, .99]], pc, 0, null, [dx > 0 ? 1 : -1, 0, 0]); M.face([[x - .03, 0, .99], [x + .03, 0, .99], [x + .03, y1, Z(y1) + .99], [x - .03, y1, Z(y1) + .99]], pc, 0, null, unit([0, -rise, run])); M.box(x - .045, -.05, 0, x + .045, .04, 1.12, pc); } M.wall = [0, 0, 0]; },
-    // where stairs come up through a floor: the hole, its top steps going down, and a rail round it
-    stairwell(M, o) { const w = o.w || .85, d = o.d || 1.6, c = o.c || '#7d7c7b'; M.box(-w / 2, -d / 2, .004, w / 2, d / 2, .008, '#1d1b1a'); const n = 5; for (let i = 0; i < n; i++) M.box(-w / 2 + .02, d / 2 - (i + 1) * d / (n + 1), .008, w / 2 - .02, d / 2 - i * d / (n + 1) - .03, .012 + .001 * (n - i), shadeOf(c, -.14 * i), MAT.carpet); if (o.rail) { const x = o.rail === 'l' ? -w / 2 : w / 2, pc = o.wood || '#c98f4f'; for (let i = 0; i <= 8; i++) M.box(x - .016, -d / 2 + i * d / 8 - .016, 0, x + .016, -d / 2 + i * d / 8 + .016, .88, pc); M.box(x - .032, -d / 2 - .03, .88, x + .032, d / 2 + .03, .94, pc); } },
+      const s = o.rail === 'l' ? -1 : 1, x = s * w / 2, st = o.string || '#f4f1ea'; if (o.rail) { const Z = (y) => y / run * rise; M.face([[x + s * .02, 0, 0], [x + s * .02, to * run / n, 0], [x + s * .02, to * run / n, Z(to * run / n) + .2], [x + s * .02, 0, .2]], st, 0, null, [s, 0, 0]); const pc = o.wood || '#c98f4f'; for (let i = 0; i <= to; i++) { const y = i * run / n + .04, z = Z(y) + .12; if (z + .8 < 2.75) M.box(x - .018, y - .018, z, x + .018, y + .018, z + .8, pc); } const y1 = min(to * run / n, (2.7 - .95) / rise * run); for (const dx of [-.03, .03]) M.face([[x + dx, 0, .92], [x + dx, y1, Z(y1) + .92], [x + dx, y1, Z(y1) + .99], [x + dx, 0, .99]], pc, 0, null, [dx > 0 ? 1 : -1, 0, 0]); M.face([[x - .03, 0, .99], [x + .03, 0, .99], [x + .03, y1, Z(y1) + .99], [x - .03, y1, Z(y1) + .99]], pc, 0, null, unit([0, -rise, run])); M.box(x - .045, -.05, 0, x + .045, .04, 1.12, pc); } },
+    // where stairs come up through a floor (going up towards +y): the opening, its steps going down, and
+    // a banister. turn: 'l' or 'r', the side they curve to at the top, over the last `wind` metres
+    stairwell(M, o) {
+      const w = o.w || .85, d = o.d || 1.6, c = o.c || '#7d7c7b', wall = o.wall || '#d8d4cc', deep = 1.25, up = .2, go = o.go || .22, X = w / 2, Y = d / 2, s = o.turn === 'l' ? -1 : 1, W = o.turn ? min(o.wind || w, d) : 0, n = o.turn ? o.steps || 4 : 0, bend = Y - W;
+      for (const [p, q, m] of [[[-X, -Y], [X, -Y], [0, 1, 0]], [[X, -Y], [X, Y], [-1, 0, 0]], [[X, Y], [-X, Y], [0, -1, 0]], [[-X, Y], [-X, -Y], [1, 0, 0]]]) M.face([[...p, -deep], [...q, -deep], [...q, 0], [...p, 0]], wall, 0, null, m);
+      M.face([[-X, -Y, -deep], [X, -Y, -deep], [X, Y, -deep], [-X, Y, -deep]], '#2b2826', 0, null, [0, 0, 1]);
+      const step = (P, k) => { const z = -k * up; if (z < -deep + .02) return; const lo = max(-deep, z - up), mid = [0, 1].map((a) => P.reduce((t, p) => t + p[a], 0) / P.length); M.face(P.map((p) => [...p, z]), shadeOf(c, -.09 * (k - 1)), MAT.carpet, null, [0, 0, 1]); P.forEach((p, i) => { const q = P[(i + 1) % P.length], e = [q[1] - p[1], p[0] - q[0]], out = e[0] * ((p[0] + q[0]) / 2 - mid[0]) + e[1] * ((p[1] + q[1]) / 2 - mid[1]) > 0 ? 1 : -1; if (hypot(...e) > .01) M.face([[...p, lo], [...q, lo], [...q, z], [...p, z]], shadeOf(c, -.09 * k - .1), MAT.carpet, null, unit([e[0] * out, e[1] * out, 0])); }); };
+      // (the turned steps fan round the end of the banister)
+      const at = (a) => { const x = cos(a), y = sin(a), k = min(x > .001 ? w / x : 99, y > .001 ? W / y : 99); return [s * X - s * x * k, bend + y * k]; }, corner = atan2(W, w);
+      for (let i = 0; i < n; i++) { const a = i / n * PI / 2, b = (i + 1) / n * PI / 2; step([[s * X, bend], at(a), ...(a < corner - .01 && b > corner + .01 ? [[-s * X, Y]] : []), at(b)], n - i); }
+      for (let i = 0, y = bend; y > -Y + .02; i++, y -= go) step([[-X, max(-Y, y - go)], [X, max(-Y, y - go)], [X, y], [-X, y]], n + 1 + i);
+      if (o.rail) { const x = o.rail === 'l' ? -X : X, y0 = -Y + (o.skip || 0), y1 = o.turn === o.rail ? bend : Y, L = y1 - y0, m = max(2, round(L / .13)), pc = o.wood || '#c98f4f'; for (let i = 1; i < m; i++) M.box(x - .014, y0 + i * L / m - .014, 0, x + .014, y0 + i * L / m + .014, .86, pc); M.box(x - .03, y0, .86, x + .03, y1, .92, pc); for (const y of o.skip ? [y1] : [y0 + .04, y1]) { M.box(x - .045, y - .045, 0, x + .045, y + .045, 1, pc); M.box(x - .055, y - .055, 1, x + .055, y + .055, 1.03, pc); } }
+    },
     picture(M, o) { const w = o.w || .7, h = o.h || .5, z = o.z0 || 1.35; M.wall = [1, 0, 0]; M.box(-w / 2, -.02, z, w / 2, .01, z + h, '#2a2723'); M.box(-w / 2 + .04, -.025, z + .04, w / 2 - .04, -.02, z + h - .04, o.c || '#8fb0c0'); M.wall = [0, 0, 0]; },
     // --- outside ---
     battery(M) { M.box(-.36, -.13, .08, .36, .13, 1.22, '#dfe2e5'); for (const z of [.46, .84]) M.box(-.362, -.132, z, .362, .132, z + .008, '#aeb4ba'); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) M.box(s > 0 ? .36 : -.372, -.12 + i * .028, .1, s > 0 ? .372 : -.36, -.11 + i * .028, 1.2, '#c2c7cc'); M.box(.16, -.135, 1.06, .22, -.13, 1.12, '#1c1f25'); for (const x of [-.28, .28]) M.box(x - .04, -.1, 0, x + .04, .1, .08, '#4a4d52'); },
@@ -471,6 +489,7 @@
       const gl = this.gl; if (!gl || !this.house) return; for (const g of this.groups) { gl.deleteBuffer(g.buf); gl.deleteVertexArray(g.vao); if (g.ao) gl.deleteTexture(g.ao); }
       const H = this.house, G = this.groups = [], rid = (id) => (this.rooms.find((r) => r.id === id) || {i: -1}).i; this.shKey = ''; this.wins = [];
       const add = (kind, M, x) => { const v = new Float32Array(M.v), b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < v.length; i += STRIDE) for (let k = 0; k < 3; k++) { b[k] = min(b[k], v[i + k]); b[k + 3] = max(b[k + 3], v[i + k]); }
+        if (kind === 'floor') b[2] = max(b[2], -.2);   // (not the depth of a stairwell)
         const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW); let at = 0; [3, 3, 3, 2, 2, 3].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, at * 4); at += n; }); gl.bindVertexArray(null);
         G.push({kind, vao, buf, n: v.length / STRIDE, box: b, z: 0, show: {v: 1, t: 1}, open: {v: 0, t: 0}, off: [0, 0, 0], ...x}); };
       if (H.site) { const M = new Mesh(); buildSite(M, H.site); add('site', M, {z: -.07}); }

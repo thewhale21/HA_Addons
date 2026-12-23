@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.3 — Stairs that turn
+
+- **Improvement:** where stairs come up, there's now an opening in the floor
+  with the steps going down it.
+- **Feature:** stairs that curve at the top: a house file can say which way
+  they turn (`turn`), and the banister stops where they do.
+- **Fix:** the panel under the stairs was drawn skewed when you looked in.
+
 ## 0.1.2 — Lean-to walls
 
 - **Fix:** a wall running on from the house under a lean-to roof now follows
