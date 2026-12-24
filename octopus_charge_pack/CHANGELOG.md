@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.9 — Drop-down lists in full
+
+- **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of
+  their card. They open over the page now, upwards where there isn't room below.
+
 ## 0.10.8 — The old options dropped
 
 - **Fix:** the Supervisor no longer warns "Option 'device_id' (and
