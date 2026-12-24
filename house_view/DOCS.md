@@ -190,7 +190,7 @@ Those with lights are under **Decorations** in Settings › Rooms and lights:
 pick the light, smart plug or helper that works each one. It's lit while that's
 on, and is tapped to switch it, on its own floor (or the ground floor for lights
 on the house). One with nothing chosen is lit after dark. A tree near a window
-of its room can be seen from outside, and lights its room a little.
+or glass doors of its room can be seen from outside, and lights its room a little.
 
 ## The dashboard card
 

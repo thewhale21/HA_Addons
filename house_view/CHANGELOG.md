@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.2 — A tree by the back door
+
+- **Fix:** a Christmas tree by French or folding doors can be seen through them
+  from outside, as it can through a window.
+
 ## 0.12.1 — Looking in through the window
 
 - **Fix:** looking in past a Christmas tree in a window, the walls inside were
