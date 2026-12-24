@@ -316,7 +316,7 @@
     for (const b of F.blocks || []) { M.room = b.room ? (F.rooms.find((r) => r.id === b.room) || {i: -1}).i : -1; M.wall = [1, 0, 0]; M.box(b.rect[0], b.rect[1], 0, b.rect[2], b.rect[3], b.h || h, b.color || '#f4f1ea', MAT[b.mat] || 0); M.wall = [0, 0, 0]; }
     for (const it of F.items || []) { if (it.out || seen.includes(it)) continue; M.wall = [0, 0, 0]; const rm = F.rooms.find((r) => inside(it.x, it.y, r.poly)); M.room = rm ? rm.i : -1; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
     for (const r of F.rooms) for (const [x, y, z] of r.lamps) { M.room = r.i; M.ball(x, y, z, .11, '#fff2c8', MAT.lamp, 1, 10); }
-    return {wins, list, open, h};
+    return {wins, list, open, h, clear: seen.length > 0};
   }
 
   // Doors, windows and their frames, in the wall they're in
@@ -746,7 +746,7 @@
     floorOf(f) {
       const {F, B} = f, M = new Mesh(), out = buildFloor(M, F, B, f.i), base = F.z || 0; this.wins = this.wins.filter((w) => w.f !== f); for (const w of out.wins) this.wins.push({...w, z: w.z + base, f});
       for (const r of this.lamps()) if (r.F === F && r.inn === undefined) for (const [x, y, z] of r.glows) this.wins.push({x: x + r.n[0] * .12, y: y + r.n[1] * .12, z, a: 2.6 / Math.sqrt(r.glows.length), room: r.i, f});
-      return this.group('floor', M, {f, z: base, shell: M.shell, ...this.dark2(F, out, M)});
+      return this.group('floor', M, {f, z: base, shell: M.shell, clear: out.clear, ...this.dark2(F, out, M)});
     }
     // One part drawn again, in its place: something in it moved
     again(old, now) { const gl = this.gl; now.show = old.show; now.open = old.open; now.off = old.off; now.seen = old.seen; now.alpha = old.alpha; this.groups[this.groups.indexOf(old)] = now; gl.deleteBuffer(old.buf); gl.deleteVertexArray(old.vao); if (old.ao) gl.deleteTexture(old.ao); }
@@ -852,11 +852,11 @@
       const F = apart ? G.filter((g) => g.kind === 'floor') : null, side = apart ? Math.ceil(sqrt(F.length)) : 1, step = round(c.yaw / .2), key = [apart, step, this.wall.map((q) => q.v.toFixed(2)), S.dir.map((v) => v.toFixed(2)), ...G.map((g) => [g.kind, g.show.v.toFixed(2), g.open.v.toFixed(2)].join())].join('|');
       const cen = this.house.site || !this.groups[0] ? this.middle() : this.middle(), sunView = (at, r) => mul(ortho(r, r * 2.2), look(at, S.dir.map((v) => -v), abs(S.dir[2]) > .95 ? [0, 1, 0] : [0, 0, 1]));
       const whole = sunView(cen.at, cen.r); for (const g of G) { if (apart && g.kind === 'floor') { const n = F.indexOf(g), b = g.box, m = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 1]; g.light = sunView(m.map((v, i) => v + g.off[i]), hypot(b[3] - b[0], b[4] - b[1]) / 2 + 1); g.tile = [(n % side) / side, floor(n / side) / side, 1 / side]; } else { g.light = whole; g.tile = [0, 0, 1]; } }
-      const H = this.wall.map((q) => q.v), open = (u, g, cm, sun) => { const [a, b, c] = sun ? [min(H[0], 1.15), min(H[1], .32), min(H[2], 1.25)] : H; gl.uniform1f(u.uHigh, c); gl.uniform3fv(u.uOff, g.off); gl.uniform2f(u.uCam, cm[0], cm[1]); gl.uniform1f(u.uOpen, g.open.v); gl.uniform1f(u.uIn, g.under ? 1 : g.open.v); gl.uniform1f(u.uInner, g.under ? 1.15 : a); gl.uniform1f(u.uLow, b); };
+      const H = this.wall.map((q) => q.v), open = (u, g, cm, sun) => { const [a, b, c] = sun ? [min(H[0], 1.15), min(H[1], .32), min(H[2], 1.25)] : H; gl.uniform1f(u.uHigh, c); gl.uniform3fv(u.uOff, g.off); gl.uniform2f(u.uCam, cm[0], cm[1]); gl.uniform1f(u.uOpen, g.open.v); gl.uniform1f(u.uIn, g.under ? (g.clear ? 0 : 1) : g.open.v); gl.uniform1f(u.uInner, g.under ? 1.15 : a); gl.uniform1f(u.uLow, b); };
       gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
       // (a covered floor's inside walls are kept low: they'd come up into the stairs above)
       for (const g of G) g.under = g.kind === 'floor' && g.open.v < .01 && !this.bare(g);
-      const count = (g) => g.under ? g.shell : g.n;
+      const count = (g) => g.under && !g.clear ? g.shell : g.n;   // (all of a floor that can be seen into through a window)
       if (key !== this.shKey) { this.shKey = key; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shSize, this.shSize); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.dep.p); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); const q = step * .2, cm = [sin(q), -cos(q)]; for (const g of apart ? F : G) { if (g.alpha < .5) continue; const n = this.shSize; gl.viewport(g.tile[0] * n, g.tile[1] * n, g.tile[2] * n, g.tile[2] * n); open(this.dep.u, g, cm, true);   // (walls you look past are lower for the sun, so the rooms stay bright)
         gl.uniformMatrix4fv(this.dep.u.uLight, false, g.light); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, count(g)); } gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
       const u = this.main.u, n = this.night.v; gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(this.main.p);

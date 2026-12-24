@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1 — Looking in through the window
+
+- **Fix:** looking in past a Christmas tree in a window, the walls inside were
+  half height and the furniture was missing.
+
 ## 0.12.0 — The battery's charge
 
 - **Feature:** a bar of light up the side of the battery shows how full it is:
