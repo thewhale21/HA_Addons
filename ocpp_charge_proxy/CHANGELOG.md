@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.145.3 — Drop-down lists in full
+
+- **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of
+  their card. They open over the page now, upwards where there isn't room below.
+
 ## 2.145.2 — No false alarms when the ready time moves
 
 - **Fix:** just after a moved ready time was put back, the schedule check still warned that
