@@ -457,8 +457,7 @@
     // --- outside ---
     // a car charger on the wall, its cable looped below it
     charger(M, o) { const z = o.h || 1.2; M.box(-.16, -.12, z - .2, .16, .02, z + .2, o.c || '#2b2d31'); M.box(-.1, -.125, z - .02, .1, -.12, z + .12, '#4a4d53', MAT.screen); let p = [.06, -.09, z - .2]; for (let i = 1; i <= 14; i++) { const a = i / 14 * PI, q = [.06 + .26 * (1 - cos(a)) , -.1, z - .2 - .62 * sin(a)]; M.limb(p, q, .017, .017, '#191a1c'); p = q; } M.box(.52, -.13, z - .24, .64, .02, z - .12, '#8b9096'); },
-    // (its charge, soc, on a bar of light up its corner: green, amber under 20%, red under 10%; paler at the top while it charges)
-    battery(M, o) { if (o && o.soc >= 0) { const z0 = .13, z1 = 1.17, z = z0 + (z1 - z0) * clamp(o.soc / 100), c = o.soc < 10 ? '#ff4433' : o.soc < 20 ? '#ffab2e' : '#35e07a', B = (a, b, c, m, k = 0) => M.box(.325 - k, -.158 - k, a, .392 + k, -.09, b, c, m); B(z0 - .02, z1 + .02, '#20242a', 0); if (z > z0) { const t = o.charging ? min(.07, z - z0) : 0; B(z0, z - t, c, MAT.lit, .004); if (t) B(z - t, z, '#d6ffe6', MAT.lit, .004); } } M.box(-.36, -.13, .08, .36, .13, 1.22, '#dfe2e5'); for (const z of [.46, .84]) M.box(-.362, -.132, z, .362, .132, z + .008, '#aeb4ba'); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) M.box(s > 0 ? .36 : -.372, -.12 + i * .028, .1, s > 0 ? .372 : -.36, -.11 + i * .028, 1.2, '#c2c7cc'); M.box(.16, -.135, 1.06, .22, -.13, 1.12, '#1c1f25'); for (const x of [-.28, .28]) M.box(x - .04, -.1, 0, x + .04, .1, .08, '#4a4d52'); },
+    battery(M) { M.box(-.36, -.13, .08, .36, .13, 1.22, '#dfe2e5'); for (const z of [.46, .84]) M.box(-.362, -.132, z, .362, .132, z + .008, '#aeb4ba'); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) M.box(s > 0 ? .36 : -.372, -.12 + i * .028, .1, s > 0 ? .372 : -.36, -.11 + i * .028, 1.2, '#c2c7cc'); M.box(.16, -.135, 1.06, .22, -.13, 1.12, '#1c1f25'); for (const x of [-.28, .28]) M.box(x - .04, -.1, 0, x + .04, .1, .08, '#4a4d52'); },
     outdoorunit(M) { M.box(-.4, -.16, .1, .4, .16, .7, '#eeede8'); M.at(-.1, -.165, .4, 0, () => { const P = (r, y) => Array.from({length: 22}, (_, i) => [cos(i / 11 * PI) * r, y, sin(i / 11 * PI) * r]); M.face(P(.25, 0), '#2d3036', 0, null, [0, -1, 0]); for (const r of [.24, .19, .14, .09]) { const A = P(r, -.004), C = P(r - .014, -.004); for (let i = 0; i < 22; i++) M.face([A[i], A[(i + 1) % 22], C[(i + 1) % 22], C[i]], '#cfd1cf', 0, null, [0, -1, 0]); } }); for (const x of [-.28, .28]) M.box(x - .06, -.18, 0, x + .06, .18, .1, '#2f3135'); },
     pipe(M, o) { M.tube(0, 0, 0, o.h || 5, .05, .05, o.c || '#1f2125', 0, 10); },
     // pipes in a cover, along a wall: path is [[across, up], ...] from x, y; w its width
@@ -613,7 +612,7 @@
       if (k === 'spiky') { for (let i = 0; i < 46; i++) { const a = i * 2.4, e = .25 + hash(i, 1) * 1.2, l = h * (.75 + hash(i, 2) * .4), d = [cos(a) * cos(e), sin(a) * cos(e), sin(e)], n = [-sin(a) * .035, cos(a) * .035, 0], m = d.map((v, j) => [x, y, .1][j] + v * l * .55), q = d.map((v, j) => [x, y, .02][j] + v * l * (j === 2 ? .88 : 1)); M.face([[x, y, .1], m.map((v, j) => v + n[j]), q, m.map((v, j) => v - n[j])], ['#6f9a4c', '#86ad5c', '#5b8542'][i % 3], 0, null, unit([-d[0] * .4, -d[1] * .4, 1])); } continue; }
       if (k === 'fir') { M.tube(x, y, 0, h * .2, h * .03, h * .025, '#5b4330'); for (let i = 0; i < 4; i++) M.tube(x, y, h * (.14 + i * .2), h * (.46 + i * .18), h * (.24 - i * .045), .03, ['#3c6a4a', '#437552', '#4b805a', '#548b63'][i], MAT.leaves, 14, false); continue; } M.tube(x, y, 0, h * .55, h * .026, h * .016, '#7a5c41', 0, 8); for (let i = 0; i < 6; i++) { const a = i * 2.4 + x, q = h * .16 * (i ? 1 : 0); M.ball(x + cos(a) * q, y + sin(a) * q, h * (.6 + .07 * i), h * (.23 - .014 * i), ['#6f9e4d', '#7fae58', '#5f8d44', '#8bb863'][i % 4], MAT.leaves, .85, 10, .3, i + x); } }
     for (const b of S.hedges || []) { const [ax, ay, bx, by, h = 1.2, w = .8, hc] = b, L = hypot(bx - ax, by - ay), n = max(1, round(L / .7)); for (let i = 0; i <= n; i++) { const t = i / n; for (const k of [0, 1]) M.ball(lerp(ax, bx, t) + (hash(i, k) - .5) * .2, lerp(ay, by, t) + (hash(k, i) - .5) * .2, h * (.36 + k * .34), w * (.62 + .12 * hash(i, 5)), hc ? shadeOf(hc, [0, .12, -.14][(i + k) % 3]) : ['#5c8a45', '#6b9a50', '#4f7b3d'][(i + k) % 3], MAT.leaves, .8, 9, .35, i * 3 + k); } }
-    for (const it of S.items || []) if (it.t !== 'bin' && it.t !== 'battery' && it.t !== 'fairylights' && (!it.id || LIGHTS.includes(it.t))) M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it));   // (what can come and go is a part of its own)
+    for (const it of S.items || []) if (it.t !== 'bin' && it.t !== 'fairylights' && (!it.id || LIGHTS.includes(it.t))) M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it));   // (what can come and go is a part of its own)
   }
   // ---------- the view ----------
   const STYLE = `
@@ -714,7 +713,7 @@
       // (a wall light put on the outside of a wall as if it were an indoor one: it goes with the wall)
       for (const B of [H, ...(H.outbuildings || [])]) for (const F of B.floors || []) for (const it of F.items || []) if (it.t === 'walllight' && !it.out && !F.rooms.some((r) => inside(it.x, it.y, r.poly))) { it.out = 1; delete it.ext; delete it.cut; }
       if (this.glass) for (const B of [H, ...(H.outbuildings || [])]) for (const F of B.floors || []) F.glass = true;
-      this.dress(H); this.charge(); const take = (B, out) => { for (const F of B.floors || []) { this.floors.push({F, B, out, i: this.floors.length}); for (const r of F.rooms) { r.i = this.rooms.length < MAXR ? this.rooms.length : -1; r.mid = middle(r.poly); r.area = abs(area2(r.poly)) / 2; r.lamps = (r.lamps || [r.mid]).map((p) => [p[0], p[1], p[2] ?? min((F.height || 2.5) - .32, F.attic ? 1.75 : 9)]); r.F = F; if (r.i >= 0) this.rooms.push(r); } } };
+      this.dress(H); const take = (B, out) => { for (const F of B.floors || []) { this.floors.push({F, B, out, i: this.floors.length}); for (const r of F.rooms) { r.i = this.rooms.length < MAXR ? this.rooms.length : -1; r.mid = middle(r.poly); r.area = abs(area2(r.poly)) / 2; r.lamps = (r.lamps || [r.mid]).map((p) => [p[0], p[1], p[2] ?? min((F.height || 2.5) - .32, F.attic ? 1.75 : 9)]); r.F = F; if (r.i >= 0) this.rooms.push(r); } } };
       take(H, false); for (const o of H.outbuildings || []) { o.brick = o.brick || H.brick; take(o, true); }
       // (an outside light with an id is much like a room: it has lights, a glow and a panel)
       const lamps = (list, F) => { for (const it of list || []) { delete it.light; if (it.id && !it.away && LIGHTS.includes(it.t) && (this.rooms.length < MAXR || this.rooms.some((q) => q.out && q.id === it.id))) {
@@ -733,7 +732,7 @@
       if (H.site) {
         const M = new Mesh(); buildSite(M, H.site); G.push(this.group('site', M, {z: -.07}));
         // (what comes and goes or moves: a car or a cable by its id, a bin, a gate)
-        for (const it of H.site.items || []) if (!it.away && (it.t === 'bin' || it.t === 'battery' || it.t === 'fairylights' || it.id && !LIGHTS.includes(it.t))) G.push(this.thing(it));
+        for (const it of H.site.items || []) if (!it.away && (it.t === 'bin' || it.t === 'fairylights' || it.id && !LIGHTS.includes(it.t))) G.push(this.thing(it));
         for (const w of H.site.fences || []) if (w.t === 'gate') G.push(this.thing(w));
       }
       for (const f of this.floors) {
@@ -915,7 +914,7 @@
       return list.map((o) => { const c = this.seen(o), at = c.now !== null ? this.deg(c.now) + ' now' : '', does = c.mode === 'off' ? 'off' : W[c.action] || (N[c.mode] || c.mode || '').toLowerCase(), has = c.t !== null || c.lo !== null && c.hi !== null, id = esc(c.id);
         return `<section class="cl${solo ? ' solo' : ''}"><header><span>${esc(c.name)}</span><small class="${this.tone(c)}">${c.missing ? 'Not available' : [at, does].filter(Boolean).join(' · ')}</small></header>${c.missing ? '' : (has && c.mode !== 'off' ? `<div class="set">${this.can ? `<button type="button" data-a="temp" data-v="-1" data-id="${id}" aria-label="Lower"${(c.t ?? c.lo) <= c.min ? ' disabled' : ''}>−</button>` : '<span>Set to</span>'}<output>${c.t !== null ? this.deg(c.t) : this.deg(c.lo) + ' – ' + this.deg(c.hi)}</output>${this.can ? `<button type="button" data-a="temp" data-v="1" data-id="${id}" aria-label="Higher"${(c.t ?? c.hi) >= c.max ? ' disabled' : ''}>+</button>` : ''}</div>` : '') + (this.can && c.modes.length > 1 ? `<div class="modes" role="group" aria-label="${esc(c.name)}">${c.modes.map((m) => `<button type="button" data-a="mode" data-v="${esc(m)}" data-id="${id}" aria-pressed="${m === c.mode}">${esc(N[m] || m.replace(/_/g, ' '))}</button>`).join('')}</div>` : '') + this.extrasHtml(c)}</section>`; }).join('');
     }
-    tell() { this.recharge();
+    tell() {
       const r = this.sel && this.rooms && this.rooms.find((q) => q.id === this.sel), heat = !r && this.heating; this.info.classList.toggle('show', !!r || !!heat); this.el.classList.toggle('told', !!r || !!heat); this.hbtn.setAttribute('aria-pressed', heat === 'heat'); this.ebtn.setAttribute('aria-pressed', heat === 'energy'); this.abtn.setAttribute('aria-pressed', heat === 'alerts'); if (!r && !heat) { this.infoWas = ''; return; } if (this.holding) return;
       let html;
       if (heat) html = this.heating === 'energy' ? this.energyHtml() : this.heating === 'alerts' ? this.alertsHtml() : String(this.heating).startsWith('car:') ? this.carHtml(this.heating.slice(4)) : `<h3>Heating</h3>${this.climateHtml(this.climate['*'] || [], (this.climate['*'] || []).length === 1)}`;
@@ -947,15 +946,6 @@
       const L = this.lights[r.id], F = r.F.id ? r.F : (this.floors[0] || {}).F, all = this.view === 'all'; if (this.view === 'house' || !L || !L.lights.length || all && (!r.F.id || this.W <= 600 && !L.level)) return null;
       const g = this.groups.find((q) => q.kind === 'floor' && q.f.F === F); if (!g || !g.seen || g.open.v < .6 || g.show.v < .8) return null;
       const p = this.project(r.F.id ? [r.mid[0] + g.off[0], r.mid[1] + g.off[1], min(r.lamps[0][2], this.walls === 'up' ? 9 : .9) + g.off[2]] : r.at); return p[2] > 0 ? p : null;
-    }
-    // how full the battery is, lit up on the ones drawn while the energy readings are open: those it changes
-    recharge() {
-      if (!this.house || !this.groups.length) return; const C = this.charge(); if (!C.site.length && !C.floors.length) return;
-      for (const it of C.site) { const g = this.groups.find((q) => q.it === it); if (g) this.again(g, this.thing(it)); } for (const f of C.floors) { const g = this.groups.find((q) => q.kind === 'floor' && q.f === f); if (g) this.again(g, this.floorOf(f)); } this.shKey = ''; this.wake();
-    }
-    charge() {
-      const E = this.energy, H = this.house, soc = this.heating === 'energy' && E && E.level !== null ? round(clamp(E.level, 0, 100)) : undefined, on = soc !== undefined && E.battery < -30, put = (it) => { if (it.t !== 'battery' || it.soc === soc && !!it.charging === on) return false; it.soc = soc; it.charging = on; return true; };
-      return {site: ((H.site || {}).items || []).filter(put), floors: this.floors.filter((f) => (f.F.items || []).filter(put).length)};
     }
     // the batteries (and inverters) drawn, where they are now: tapped, one opens the energy readings
     packs() {
@@ -1077,6 +1067,7 @@
       return `<h3>Energy</h3><div class="rows">${has.solar ? row('Solar', this.watt(E.solar)) : ''}${has.battery || has.battery_level ? row('Battery', [E.level === null ? '' : round(E.level) + '%', has.battery ? this.watt(E.battery === null ? null : abs(E.battery)) : ''].filter(Boolean).join(' · ') || '–', has.battery ? way(E.battery, 'Discharging', 'Charging') : '') + this.fill(E.level) : ''}${has.grid ? row('Grid', this.watt(E.grid === null ? null : abs(E.grid)), way(E.grid, 'Importing', 'Exporting')) : ''}${has.home ? row('House', this.watt(E.home)) : ''}${has.car ? row('Car charger', this.watt(E.car === null ? null : abs(E.car)), E.car === null ? 'Not available' : E.car > 20 ? 'Charging' : E.car < -20 ? 'Discharging' : 'Not charging') : ''}${Object.entries(this.ev || {}).map(([id, c]) => `<button type="button" data-a="car" data-v="${esc(id)}"><span>${esc(this.carName(id))}</span><b>${[c.level === null ? '' : round(c.level) + '%', c.charging ? 'charging' : ''].filter(Boolean).join(' · ')} ›</b></button>`).join('')}</div>`;
     },
     carName(id) { const it = (((this.house || {}).site || {}).items || []).find((q) => q.id === id); return it && it.name || id; },
+    // a battery's charge as a bar in a panel
     fill(level) { return level === null ? '' : `<div style="min-height:0;height:10px;margin:2px 0 8px;border-radius:5px;overflow:hidden;background:rgba(120,135,150,.25)"><span style="display:block;height:100%;width:${clamp(level, 0, 100)}%;background:${level < 10 ? '#e5443a' : level < 20 ? '#e08a14' : '#22a75a'}"></span></div>`; },
     carHtml(id) {
       const c = this.ev[id]; if (!c) return ''; const row = (n, v) => `<div><span>${n}</span><b>${esc(v)}</b></div>`, away = (this.here || {})[id] === false, word = c.charging ? 'Charging' : c.said && c.said !== 'off' && c.said !== 'false' ? c.said.replace(/^./, (q) => q.toUpperCase()) : 'Not charging';

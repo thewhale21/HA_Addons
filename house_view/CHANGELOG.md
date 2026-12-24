@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2 — A plain battery
+
+- **Change:** no bar of light on the house battery in the picture. Its charge is
+  in the energy panel, as a car's is in its own.
+
 ## 0.13.1 — Charge only when it's asked for
 
 - **Change:** no bar on the car's roof: tap the car, and its panel has it.
