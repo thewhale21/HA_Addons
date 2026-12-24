@@ -47,8 +47,15 @@
   const VS = `#version 300 es
     precision highp float;${VS_COMMON}
     uniform mat4 uVP, uLight; out vec3 vPos, vNor, vCol, vWorld, vSh; out vec2 vUv; flat out vec2 vMat; out float vTop, vOver;
+    #ifdef SOLID
+    uniform vec4 uRoom[${MAXR}];
+    #endif
     void main() { vec3 p = placed(vOver); vTop = aWall.x > .5 && aWall.x < 2.5 && aPos.z > p.z + .001 ? 1. : 0.; vPos = p; vNor = aNor; vCol = aCol; vUv = vec2(aUv.x, aUv.y - (aWall.x > .5 && abs(aNor.z) < .5 ? aPos.z - p.z : 0.)); vMat = aMat; vWorld = p + uOff;
-      vec4 s = uLight * vec4(p + uOff, 1.); vSh = s.xyz * .5 + .5; gl_Position = uVP * vec4(p + uOff, 1.); }`;
+      vec4 s = uLight * vec4(p + uOff, 1.); vSh = s.xyz * .5 + .5; gl_Position = uVP * vec4(p + uOff, 1.);
+      #ifdef SOLID
+      if (aMat.x > 9.5 && aMat.x < 10.5) { int r = int(floor(aMat.y + .5)); if (r < 0 || uRoom[r].a < .01) gl_Position = vec4(2., 2., 2., 1.); }   // (a lamp's glow, while it's off)
+      #endif
+    }`;
   const FS = `#version 300 es
     precision highp float; precision highp sampler2DShadow;
     in vec3 vPos, vNor, vCol, vWorld, vSh; in vec2 vUv; flat in vec2 vMat; in float vTop, vOver; out vec4 oCol;
@@ -114,14 +121,23 @@
       return s / 9.;
     }
     void main() {
+      // (SOLID: a part that's all there and not cut away. With nothing left out dot by dot, a graphics chip can
+      // skip what's hidden behind something else)
+      #ifndef SOLID
       if (vOver > 0.) discard;
       if (uAlpha < .995) { ivec2 q = ivec2(gl_FragCoord.xy) & 3; int k = q.x ^ q.y; float d = float(((k & 1) << 3) | ((q.y & 1) << 2) | (k & 2) | ((q.y & 2) >> 1)) / 16. + .03; if (d > uAlpha) discard; }
+      #endif
       int m = int(vMat.x + .5), room = int(floor(vMat.y + .5)); vec3 n = normalize(vNor), view = normalize(uEye - vWorld);
       vec4 lit = room >= 0 ? uRoom[room] : vec4(0.);
       vec3 base = pow(vCol, vec3(2.2)), glowing = vec3(0.);
       if (m == 24) { if (lit.a < .01) { base *= .5; } else { oCol = vec4(mix(vCol, vec3(1.), .32) * mix(1., 1.08, uNight), 1.); return; } }   // (a decoration's bulb: its own colour)
+      #ifdef SOLID
+      if (m == 25) m = 9;
+      if (m == 10) { oCol = vec4(mix(pow(lit.rgb, vec3(.45)), vec3(1.), .55), 1.); return; }
+      #else
       if (m == 25) { ivec2 q = ivec2(gl_FragCoord.xy); if (((q.x + q.y) & 1) == 0 || lit.a > .02 && (q.x & 1) == 0) discard; m = 9; }   // (glass you can see a Christmas tree through)
       if (m == 10) { if (lit.a < .01) discard; oCol = vec4(mix(pow(lit.rgb, vec3(.45)), vec3(1.), .55), 1.); return; }
+      #endif
       if (vTop > .5 && n.z > .5) base = pow(mix(vCol, vec3(.93, .91, .87), .85), vec3(2.2)); else base = material(m, vUv, base);
       if (uSnow > .01 && room < 0 && m != 9 && m != 18 && m != 23) base = mix(base, vec3(.88, .92, .98), uSnow * (m == 21 ? .55 : .93) * smoothstep(.35, .75, n.z + (noise(vWorld.xy * 2.3) - .5) * .3));   // (snow settles on what faces up)
       if (dot(n, view) < 0.) n = -n;
@@ -183,6 +199,7 @@
     }
     // A flat shape with corners P in order round it (3 or more, no dents); uv: along it, in metres
     face(P, color, mat = 0, uv = null, n = null) {
+      if (Mesh.coarse && P.length < 5 && mat !== MAT.bulb && mat !== MAT.lamp) { const a = P[0], c = P[2], q = P[1]; if (abs(a[0] - c[0]) + abs(a[1] - c[1]) + abs(a[2] - c[2]) < .06 && abs(a[0] - q[0]) + abs(a[1] - q[1]) + abs(a[2] - q[2]) < .06) return; }   // (coarse: for slower devices, nothing too small to see, and round things with fewer sides)
       n = n || unit(cross([0, 1, 2].map((i) => P[1][i] - P[0][i]), [0, 1, 2].map((i) => P[2][i] - P[0][i])));
       if (!isFinite(n[0])) return; const N = this.mn ? this.mn(n) : n, col = typeof color === 'string' ? hex(color) : color;
       const U = uv || P.map((p) => { const q = this.m ? this.m(p) : p; return abs(N[2]) > .7 ? [q[0], q[1]] : [abs(N[0]) > abs(N[1]) ? q[1] : q[0], q[2]]; });
@@ -196,16 +213,19 @@
     }
     // (a round post, or a cone or shade with a different top)
     tube(x, y, z0, z1, r0, r1, color, mat = 0, n = 14, cap = true) {
+      if (Mesh.coarse) n = min(n, max(r0, r1) < .06 ? 4 : max(r0, r1) < .25 ? 6 : 10);
       const col = hex(color), P = (i, r, z) => { const a = i / n * 2 * PI; return [x + cos(a) * r, y + sin(a) * r, z]; }, k = (r0 - r1) / max(.01, z1 - z0);
       for (let i = 0; i < n; i++) { const a = [P(i, r0, z0), P(i + 1, r0, z0), P(i + 1, r1, z1), P(i, r1, z1)], nn = [i, i + 1, i + 1, i].map((j) => { const t = j / n * 2 * PI, q = unit([cos(t), sin(t), k]); return this.mn ? this.mn(q) : q; }); for (const j of [0, 1, 2, 0, 2, 3]) this.put(a[j], nn[j], col, [i / n * r0 * 6.3, a[j][2]], mat); }
       if (cap && r1 > .004) this.face(Array.from({length: n}, (_, i) => P(i, r1, z1)), color, mat, null, [0, 0, 1]);
     }
     ball(x, y, z, r, color, mat = 0, sq = 1, n = 12, rough = 0, seed = 0) {
+      if (Mesh.coarse) n = r < .06 ? 4 : min(n, r < .4 ? 6 : 8);
       const col = hex(color), P = (i, j) => { const a = i / n * 2 * PI, b = (j / (n / 2) - .5) * PI, k = 1 + rough * (hash((i % n) * 7 + seed, j) - .5); return [cos(a) * cos(b) * k, sin(a) * cos(b) * k, sin(b) * k]; };
       for (let i = 0; i < n; i++) for (let j = 0; j < n / 2; j++) { const q = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)]; for (const t of [0, 1, 2, 0, 2, 3]) { const v = q[t], N = unit(v); this.put([x + v[0] * r, y + v[1] * r, z + v[2] * r * sq], this.mn ? this.mn(N) : N, col, [v[0] * r + v[2] * r, v[1] * r + v[2] * r * .6], mat); } }
     }
     // a round bar from p to q
     limb(p, q, r0, r1, color, n = 6) {
+      if (Mesh.coarse) n = min(n, max(r0, r1) < .05 ? 3 : 5);
       const d = unit([0, 1, 2].map((i) => q[i] - p[i])), a = unit(cross(d, abs(d[2]) > .9 ? [1, 0, 0] : [0, 0, 1])), b = cross(d, a), col = hex(color), N = (i) => { const t = i / n * 2 * PI; return [0, 1, 2].map((k) => a[k] * cos(t) + b[k] * sin(t)); };
       for (let i = 0; i < n; i++) { const u = N(i), v = N(i + 1), P = [p.map((c, k) => c + u[k] * r0), p.map((c, k) => c + v[k] * r0), q.map((c, k) => c + v[k] * r1), q.map((c, k) => c + u[k] * r1)], M = [u, v, v, u]; for (const j of [0, 1, 2, 0, 2, 3]) this.put(P[j], this.mn ? this.mn(M[j]) : M[j], col, [0, 0], 0); }
     }
@@ -791,11 +811,12 @@
       this.view = 'house'; this.sel = null; this.lights = {}; this.night = {v: 0, t: 0}; this.grey = {v: 0, t: 0}; this.snow = {v: 0, t: 0}; this.falls = ''; this.sun = {az: 215, el: 48}; this.mode = 'day'; this.facing = 0;
       this.cam = {yaw: -.6, pitch: .5, dist: 40, x: 0, y: 0, z: 2}; this.to = {...this.cam}; this.zoom = 1; this.pan = [0, 0]; this.spin = [0, 0]; this.scale = 1; this.slow = 0; this.groups = []; this.apart = {v: 0, t: 0};
       const still = matchMedia('(prefers-reduced-motion: reduce)'); this.simple = !!opt.simple; this.still = this.simple || still.matches; this.onStill = () => { this.still = this.simple || still.matches; };   // (simple: for slower devices, so things change at once too)
-      still.addEventListener?.('change', this.onStill); this.mq = still;
-      this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; this.groups = []; this.gonePicture(); }); this.cv.addEventListener('webglcontextrestored', () => { if (this.gone) return; clearTimeout(this.lostT); this.setup(); this.build(); this.goal(); for (const g of this.groups) { g.show.v = g.show.t; g.open.v = g.open.t; } this.draw(); this.wake(); });
+      still.addEventListener?.('change', this.onStill); this.mq = still; this.onSeen = () => { if (!document.hidden) { this.drawn = ''; this.wake(); } }; document.addEventListener('visibilitychange', this.onSeen);
+      this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; this.groups = []; this.gonePicture(); }); this.cv.addEventListener('webglcontextrestored', () => { if (this.gone) return; clearTimeout(this.lostT); this.setup(); this.build(); this.goal(); for (const g of this.groups) { g.show.v = g.show.t; g.open.v = g.open.t; } this.draw(); this.drawn = ''; this.wake(); });   // (what's drawn just as they come back can be lost: so again)
+     
       this.hands(); this.ro = new ResizeObserver(() => this.size()); this.ro.observe(this.el); this.setup(); this.size();
     }
-    destroy() { this.gone = true; clearTimeout(this.nowT); this.setTablet(null); clearTimeout(this.lostT); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.mq.removeEventListener?.('change', this.onStill); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
+    destroy() { this.gone = true; clearTimeout(this.nowT); this.setTablet(null); clearTimeout(this.lostT); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.mq.removeEventListener?.('change', this.onStill); document.removeEventListener('visibilitychange', this.onSeen); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
     // The device took its graphics back (phones do, with another app open): if they aren't given again soon
     // after it's looked at, whoever made this picture makes a new one (opt.onlost)
     gonePicture() { clearTimeout(this.lostT); this.lostT = setTimeout(() => { if (this.gone || this.gl) return; if (document.hidden) { this.gonePicture(); return; } if (this.opt.onlost) this.opt.onlost(); else this.say('The 3D picture stopped. Open this page again to bring it back.'); }, 1500); }
@@ -810,8 +831,10 @@
       const gl = this.gl = this.cv.getContext('webgl2', {alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power'});
       if (!gl) { this.say('This browser can’t show 3D (it needs WebGL 2).'); return; }
       const make = (vs, fs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(sh)); gl.attachShader(p, sh); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return {p, u}; };
-      try { this.main = make(VS, this.simple ? FS.replace('es\n', 'es\n    #define SIMPLE\n') : FS); this.dep = make(VS_SH, FS_SH); } catch (e) { console.error('House View', e); this.gl = null; this.say('This device’s graphics couldn’t draw the house.'); return; }
-      this.say(''); const n = this.shSize = min(this.simple ? 1024 : 2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), t = this.shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, n, n);
+      try { this.main = make(VS, this.simple ? FS.replace('es\n', 'es\n    #define SIMPLE\n') : FS); this.dep = make(VS_SH, FS_SH); this.solid = this.simple ? make(VS.replace('es\n', 'es\n    #define SOLID\n'), FS.replace('es\n', 'es\n    #define SIMPLE\n    #define SOLID\n')) : null; } catch (e) { console.error('House View', e); this.gl = null; this.say('This device’s graphics couldn’t draw the house.'); return; }
+      // (drawn by the processor, as on a small computer with no graphics driver: with fewer dots from the start)
+      const who = gl.getExtension('WEBGL_debug_renderer_info'); if (this.simple && who && /swiftshader|llvmpipe|softpipe|software/i.test(gl.getParameter(who.UNMASKED_RENDERER_WEBGL))) this.scale = .5;
+      this.drawn = ''; this.say(''); const n = this.shSize = min(this.simple ? 1024 : 2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), t = this.shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, n, n);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       this.shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.white = this.picture(new Uint8Array([255]), 1, 1); this.shKey = '';
@@ -836,6 +859,7 @@
     // four places along a string of lights, for the light it throws; and its lowest, where it's tapped
     along(it) { const R = it.runs || [], T = R.reduce((t, p) => t + runLen(p), 0), out = [.12, .37, .62, .87].map((k) => { let s = k * T; for (const P of R) { const l = runLen(P); if (s <= l) { const p = runAt(P, s); return [p[0], p[1] - .35, p[2]]; } s -= l; } return [it.x, it.y, 1]; }), low = R.flat().reduce((a, p) => !a || p[2] < a[2] ? p : a, null) || [it.x, it.y, 1]; out.low = [low[0], low[1], clamp(low[2], .9, 2)]; return out; }
     putHouse(house) {
+      Mesh.coarse = this.simple;
       this.raw = JSON.stringify(house); this.house = JSON.parse(this.raw); const H = this.house; this.rooms = []; this.floors = [];
       // (a wall light put on the outside of a wall as if it were an indoor one: it goes with the wall)
       for (const B of [H, ...(H.outbuildings || [])]) for (const F of B.floors || []) for (const it of F.items || []) if ((it.t === 'walllight' || CAMERAS.includes(it.t)) && !it.out && !F.rooms.some((r) => inside(it.x, it.y, r.poly))) { it.out = 1; delete it.ext; delete it.cut; }
@@ -870,6 +894,7 @@
     }
     // a part of the picture, handed to the graphics chip
     group(kind, M, x) {
+      this.meshes = (this.meshes || 0) + 1;
       const gl = this.gl, v = M.v, b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < v.length; i += STRIDE) for (let k = 0; k < 3; k++) { const q = v[i + k]; if (q < b[k]) b[k] = q; if (q > b[k + 3]) b[k + 3] = q; }
       if (kind === 'floor') b[2] = max(b[2], -.2);   // (not the depth of a stairwell)
       const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW); let at = 0; [3, 3, 3, 2, 2, 3].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, at * 4); at += n; }); gl.bindVertexArray(null);
@@ -879,7 +904,7 @@
     floorOf(f) {
       const {F, B} = f, M = new Mesh(), out = buildFloor(M, F, B, f.i), base = F.z || 0; this.wins = this.wins.filter((w) => w.f !== f); for (const w of out.wins) this.wins.push({...w, z: w.z + base, f});
       for (const r of this.lamps()) if (r.F === F && r.inn === undefined) for (const [x, y, z] of r.glows) this.wins.push({x: x + r.n[0] * .12, y: y + r.n[1] * .12, z, a: 2.6 / Math.sqrt(r.glows.length), room: r.i, f});
-      return this.group('floor', M, {f, z: base, shell: M.shell, clear: out.clear, ...this.dark2(F, out, M)});
+      return this.group('floor', M, {f, z: base, shell: M.shell, clear: out.clear && !this.simple, ...this.dark2(F, out, M)});
     }
     // One part drawn again, in its place: something in it moved
     again(old, now) { const gl = this.gl; now.show = old.show; now.open = old.open; now.off = old.off; now.seen = old.seen; now.alpha = old.alpha; this.groups[this.groups.indexOf(old)] = now; gl.deleteBuffer(old.buf); gl.deleteVertexArray(old.vao); if (old.ao) gl.deleteTexture(old.ao); }
@@ -909,7 +934,7 @@
     tone(c) { return !c || c.missing || c.mode === 'off' ? '' : c.action === 'heating' || c.action === 'preheating' ? 'warm' : c.action === 'cooling' ? 'cool' : ''; }
     setLights(rooms) { this.lights = rooms || {}; this.names(); this.tell(); this.wake(); }
     // mode: 'sun' (as it is outside), 'day' or 'evening'; az, el: where the sun is; facing: what the front of the house looks at, in degrees from north
-    setSun({mode = 'day', az, el, facing} = {}) { this.mode = mode; if (facing !== undefined && facing !== null) this.facing = +facing || 0; const real = mode === 'sun' && isFinite(el) && el !== null; const e = real ? +el : mode === 'evening' ? -10 : 48; this.sun = {el: e, az: real ? +az : this.facing - 38}; this.night.t = 1 - smooth(clamp((e + 7) / 13)); this.shKey = ''; this.sunSeen = true; this.link(false); this.wake(); }
+    setSun({mode = 'day', az, el, facing} = {}) { this.mode = mode; if (facing !== undefined && facing !== null) this.facing = +facing || 0; const real = mode === 'sun' && isFinite(el) && el !== null; const e = real ? +el : mode === 'evening' ? -10 : 48; this.sun = {el: e, az: real ? +az : this.facing - 38}; this.night.t = 1 - smooth(clamp((e + 7) / 13)); this.sunSeen = true; this.link(false); this.wake(); }
     sunNow() {
       const n = this.night.v, up = max(this.sun.el, 0), day = n < .5, a = (day ? this.sun.az - this.facing : -35) * PI / 180, e = (day ? max(up, 9) : 52) * PI / 180, dir = unit([-sin(a) * cos(e), -cos(a) * cos(e), sin(e)]), low = 1 - smooth(clamp((up - 4) / 26));
       // (from the front, looking at the house, az = facing is behind you; clockwise from above is to your left)
@@ -958,7 +983,8 @@
     // ---------- drawing ----------
     size() { const r = this.el.getBoundingClientRect(); if (!r.width || !r.height) return; const first = !this.W; this.W = r.width; this.H = r.height; this.el.classList.toggle('narrow', this.W < 600); this.nowWas = null; this.sayNow(); this.fitCanvas(); if (this.house) this.goal(first); this.draw(); this.wake(); }
     fitCanvas() { const k = min(devicePixelRatio || 1, this.simple ? 1 : 2) * (this.sharp ? 1 : this.scale), w = max(1, round(this.W * k)), h = max(1, round(this.H * k)); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } }
-    wake() { if (!this.raf && !this.gone && !this.failed) { this.last = 0; this.raf = requestAnimationFrame((t) => this.frame(t)); } }
+    gap() { return this.simple ? 90 : 40; }   // (between pictures while it turns by itself, in ms)
+    wake(last = 0) { if (!this.raf && !this.gone && !this.failed) { this.last = last; this.raf = requestAnimationFrame((t) => this.frame(t)); } }
     frame(t) { try { this.tick(t); } catch (e) { cancelAnimationFrame(this.raf); this.raf = 0; this.broke(e); } }
     tick(now) {
       this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; if (this.turning) this.turnOn(now); const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false; if (this.sharp) { this.sharp = false; this.fitCanvas(); }
@@ -970,10 +996,10 @@
       for (const c of this.covers) { c.t = this.camSeen(c) && (this.camOn(c.it.id) || this.heating === 'cam:' + c.it.id) ? 1 : 0; ease(c, 5); }
       if (this.moveParts(dt)) busy = true;
       const pulse = !this.still && this.sel && now - (this.selAt || now) < 1600; if (pulse) busy = true; this.pulse = pulse ? .5 + .5 * sin((now - this.selAt) / 210) : .4;
-      if (this.last && real < 400 && busy) { this.slow = this.slow * .92 + real * .08; if (++this.frames > 25 && this.slow > 30 && this.scale > .55) { this.scale = max(.5, this.scale * .8); this.slow = 16; this.frames = 0; this.fitCanvas(); } } else this.frames = 0;
+      if (this.last && this.going && (busy || this.turning)) { this.slow += min(real, 1000) - (busy ? 0 : this.gap()); const avg = this.slow / ++this.frames, least = this.simple ? .35 : .5; if (avg > 30 && this.frames >= (avg > 90 ? 3 : 25)) { if (this.scale > least) { this.scale = max(least, this.scale * max(.5, sqrt(26 / avg))); this.fitCanvas(); } this.slow = this.frames = 0; } else if (this.frames > 60) this.slow = this.frames = 0; } else this.slow = this.frames = 0; this.going = busy || this.turning;
       // (a slower device draws smaller while it moves, and sharp again once it's still)
       if (!busy && !this.held && !this.turning && this.scale < 1) { this.sharp = true; this.fitCanvas(); }
-      this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.frame(t)); else if (this.turning) { clearTimeout(this.turnT); this.turnT = setTimeout(() => this.wake(), this.simple ? 90 : 40); }   // (turning by itself: slow enough for fewer pictures)
+      this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.frame(t)); else if (this.turning) { clearTimeout(this.turnT); this.turnT = setTimeout(() => this.wake(this.last), this.gap()); }   // (turning by itself: slow enough for fewer pictures)
     }
     // where each part is just now
     place() {
@@ -984,7 +1010,9 @@
       const gl = this.gl; if (!gl || !this.groups.length || !this.W) return; this.place(); const c = this.cam, A = this.axes(c), eye = [0, 1, 2].map((i) => [c.x, c.y, c.z][i] - A.f[i] * c.dist), S = this.sunNow(), apart = this.apart.v > .01;
       const far = c.dist + 120, VP = this.VP = mul(persp(FOV, this.W / this.H, max(.3, c.dist * .06), far), look(eye, A.f, [0, 0, 1])); this.eye = eye; const cam = unit([sin(c.yaw), -cos(c.yaw), 0]), G = this.groups.filter((g) => g.seen);
       // the shadows: one picture of everything, or a tile each while the floors are apart
-      const F = apart ? G.filter((g) => g.kind === 'floor') : null, side = apart ? Math.ceil(sqrt(F.length)) : 1, step = this.simple && !G.some((g) => g.open.v > 0) ? 0 : round(c.yaw / .2), key = [apart, step, this.wall.map((q) => q.v.toFixed(2)), S.dir.map((v) => v.toFixed(2)), ...G.map((g) => [g.kind, g.show.v.toFixed(2), g.open.v.toFixed(2)].join())].join('|');
+      const F = apart ? G.filter((g) => g.kind === 'floor') : null, side = apart ? Math.ceil(sqrt(F.length)) : 1, step = this.simple ? round(this.to.yaw / .8) * 4 : round(c.yaw / .2), key = [apart, this.meshes, step, this.wall.map((q) => q.v.toFixed(2)), S.dir.map((v) => v.toFixed(2)), ...G.map((g) => [g.kind, g.show.v.toFixed(2), g.open.v.toFixed(2)].join())].join('|');
+      // (nothing in the picture has changed since it was last drawn, e.g. it's only a power reading: it's left as it is)
+      const sig = [this.cv.width, this.cv.height, key, ...[c.yaw, c.pitch, c.x, c.y, c.z, c.dist, this.apart.v, this.night.v, this.grey.v, this.snow.v, this.pulse || 0].map((v) => v.toFixed(3)), ...S.col.map((v) => v.toFixed(2)), this.sel, ...this.covers.map((q) => q.v.toFixed(2) + this.camOn(q.it.id)), ...G.map((g) => g.alpha.toFixed(2)), ...this.now.map((q) => q.map((v) => v.toFixed(2)).join())].join('|'); if (sig === this.drawn && key === this.shKey) { this.moveNames(); return; } this.drawn = sig;
       const cen = this.house.site || !this.groups[0] ? this.middle() : this.middle(), sunView = (at, r) => mul(ortho(r, r * 2.2), look(at, S.dir.map((v) => -v), abs(S.dir[2]) > .95 ? [0, 1, 0] : [0, 0, 1]));
       const whole = sunView(cen.at, cen.r); for (const g of G) { if (apart && g.kind === 'floor') { const n = F.indexOf(g), b = g.box, m = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 1]; g.light = sunView(m.map((v, i) => v + g.off[i]), hypot(b[3] - b[0], b[4] - b[1]) / 2 + 1); g.tile = [(n % side) / side, floor(n / side) / side, 1 / side]; } else { g.light = whole; g.tile = [0, 0, 1]; } }
       const H = this.wall.map((q) => q.v), open = (u, g, cm, sun) => { const [a, b, c] = sun ? [min(H[0], 1.15), min(H[1], .32), min(H[2], 1.25)] : H; gl.uniform1f(u.uHigh, c); gl.uniform3fv(u.uOff, g.off); gl.uniform2f(u.uCam, cm[0], cm[1]); gl.uniform1f(u.uOpen, g.open.v); gl.uniform1f(u.uIn, g.under ? (g.clear ? 0 : 1) : g.open.v); gl.uniform1f(u.uInner, g.under ? 1.15 : a); gl.uniform1f(u.uLow, b); };
@@ -994,14 +1022,16 @@
       const count = (g) => g.under && !g.clear ? g.shell : g.n;   // (all of a floor that can be seen into through a window)
       if (key !== this.shKey) { this.shKey = key; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shSize, this.shSize); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.dep.p); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); const q = step * .2, cm = [sin(q), -cos(q)]; for (const g of apart ? F : G) { if (g.alpha < .5) continue; const n = this.shSize; gl.viewport(g.tile[0] * n, g.tile[1] * n, g.tile[2] * n, g.tile[2] * n); open(this.dep.u, g, cm, true);   // (walls you look past are lower for the sun, so the rooms stay bright)
         gl.uniformMatrix4fv(this.dep.u.uLight, false, g.light); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, count(g)); } gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
-      const u = this.main.u, n = this.night.v; gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(this.main.p);
-      gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uSun, S.dir); gl.uniform3fv(u.uSunCol, S.col); gl.uniform3fv(u.uSky, S.sky); gl.uniform3fv(u.uGround, S.ground); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uNight, n); gl.uniform1f(u.uSnow, this.snow.v); gl.uniform1f(u.uShOn, 1); gl.uniform1f(u.uPulse, this.pulse || 0);
-      const sel = this.sel ? (this.rooms.find((r) => r.id === this.sel) || {i: -9}).i : -9; gl.uniform1f(u.uSel, sel); const col = new Float32Array(MAXR * 4), lamp = new Float32Array(MAXR * 4); this.rooms.forEach((r, i) => { col.set(this.now[i], i * 4); const L = r.lamps, z = L.reduce((t, p) => t + p[2], 0) / L.length; lamp.set([L.reduce((t, p) => t + p[0], 0) / L.length, L.reduce((t, p) => t + p[1], 0) / L.length, z, clamp(sqrt(r.area) * .95, 1.3, 4.5)], i * 4); }); gl.uniform4fv(u.uRoom, col); gl.uniform4fv(u.uLamp, lamp);
-      const W = apart ? [] : this.wins.filter((w) => this.now[w.room] && this.now[w.room][3] > .02 && G.some((g) => w.f ? g.f === w.f && g.kind === 'floor' : g.kind === 'site')).sort((p, q) => q.a * this.now[q.room][3] - p.a * this.now[p.room][3]).slice(0, MAXW), win = new Float32Array(MAXW * 4), wr = new Float32Array(MAXW).fill(-1); W.forEach((w, i) => { win.set([w.x, w.y, w.z, w.a], i * 4); wr[i] = w.room; }); gl.uniform4fv(u.uWin, win); gl.uniform1fv(u.uWinR, wr);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.uniform1i(u.uShadow, 0); gl.uniform1i(u.uAo, 1); gl.activeTexture(gl.TEXTURE1);
-      for (const g of G) { gl.bindTexture(gl.TEXTURE_2D, g.ao || this.white); gl.uniform4fv(u.uAoBox, g.aoBox || [0, 0, 1, 1]); open(u, g, cam); gl.uniform1f(u.uOpenF, g.open.v); gl.uniform1f(u.uAlpha, g.alpha); gl.uniformMatrix4fv(u.uLight, false, g.light); gl.uniform4f(u.uTile, ...g.tile, 0); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, count(g)); }
+      const n = this.night.v; gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const all = (P) => { const u = P.u; gl.useProgram(P.p);
+        gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uSun, S.dir); gl.uniform3fv(u.uSunCol, S.col); gl.uniform3fv(u.uSky, S.sky); gl.uniform3fv(u.uGround, S.ground); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uNight, n); gl.uniform1f(u.uSnow, this.snow.v); gl.uniform1f(u.uShOn, 1); gl.uniform1f(u.uPulse, this.pulse || 0);
+        const sel = this.sel ? (this.rooms.find((r) => r.id === this.sel) || {i: -9}).i : -9; gl.uniform1f(u.uSel, sel); const col = new Float32Array(MAXR * 4), lamp = new Float32Array(MAXR * 4); this.rooms.forEach((r, i) => { col.set(this.now[i], i * 4); const L = r.lamps, z = L.reduce((t, p) => t + p[2], 0) / L.length; lamp.set([L.reduce((t, p) => t + p[0], 0) / L.length, L.reduce((t, p) => t + p[1], 0) / L.length, z, clamp(sqrt(r.area) * .95, 1.3, 4.5)], i * 4); }); gl.uniform4fv(u.uRoom, col); gl.uniform4fv(u.uLamp, lamp);
+        const W = apart ? [] : this.wins.filter((w) => this.now[w.room] && this.now[w.room][3] > .02 && G.some((g) => w.f ? g.f === w.f && g.kind === 'floor' : g.kind === 'site')).sort((p, q) => q.a * this.now[q.room][3] - p.a * this.now[p.room][3]).slice(0, MAXW), win = new Float32Array(MAXW * 4), wr = new Float32Array(MAXW).fill(-1); W.forEach((w, i) => { win.set([w.x, w.y, w.z, w.a], i * 4); wr[i] = w.room; }); gl.uniform4fv(u.uWin, win); gl.uniform1fv(u.uWinR, wr);
+        gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.uniform1i(u.uShadow, 0); gl.uniform1i(u.uAo, 1); }; let P = this.solid; if (P) all(P); all(this.main); P = this.main;
+      gl.activeTexture(gl.TEXTURE1);
+      const main = this.main; for (const g of this.solid ? G.slice().sort((p, q) => (p.kind === 'site') - (q.kind === 'site')) : G) { const q = this.solid && g.open.v < .01 && g.alpha === 1 ? this.solid : main; if (q !== P) { P = q; gl.useProgram(P.p); } const u = P.u; gl.bindTexture(gl.TEXTURE_2D, g.ao || this.white); gl.uniform4fv(u.uAoBox, g.aoBox || [0, 0, 1, 1]); open(u, g, cam); gl.uniform1f(u.uOpenF, g.open.v); gl.uniform1f(u.uAlpha, g.alpha); gl.uniformMatrix4fv(u.uLight, false, g.light); gl.uniform4f(u.uTile, ...g.tile, 0); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, count(g)); }
       // (the ground a camera covers, seen through: over everything else that's on the ground)
-      const C = this.covers.filter((q) => q.v > .02); if (C.length) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); for (const q of C) { const on = this.camOn(q.it.id), g = on ? q.hot : q.cold, F = q.inn && this.groups.find((p) => p.kind === 'floor' && p.f === q.f); g.off = F ? F.off : [0, 0, 0]; g.open.v = 0; gl.blendColor(0, 0, 0, (on ? .34 : .22) * q.v); gl.bindTexture(gl.TEXTURE_2D, this.white); gl.uniform4fv(u.uAoBox, [0, 0, 1, 1]); open(u, g, cam); gl.uniform1f(u.uOpenF, 0); gl.uniform1f(u.uAlpha, 1); gl.uniformMatrix4fv(u.uLight, false, whole); gl.uniform4f(u.uTile, 0, 0, 1, 0); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, g.n); } gl.depthMask(true); gl.disable(gl.BLEND); }
+      const C = this.covers.filter((q) => q.v > .02); if (C.length) { const u = main.u; gl.useProgram(main.p); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); for (const q of C) { const on = this.camOn(q.it.id), g = on ? q.hot : q.cold, F = q.inn && this.groups.find((p) => p.kind === 'floor' && p.f === q.f); g.off = F ? F.off : [0, 0, 0]; g.open.v = 0; gl.blendColor(0, 0, 0, (on ? .34 : .22) * q.v); gl.bindTexture(gl.TEXTURE_2D, this.white); gl.uniform4fv(u.uAoBox, [0, 0, 1, 1]); open(u, g, cam); gl.uniform1f(u.uOpenF, 0); gl.uniform1f(u.uAlpha, 1); gl.uniformMatrix4fv(u.uLight, false, whole); gl.uniform4f(u.uTile, 0, 0, 1, 0); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, g.n); } gl.depthMask(true); gl.disable(gl.BLEND); }
       gl.bindVertexArray(null); if (this.greyWas !== this.grey.v) { this.greyWas = this.grey.v; this.root.querySelector('.sky.grey').style.opacity = min(1, this.grey.v * 1.1); } if (this.darkWas !== n) { this.darkWas = n; this.dark.style.opacity = n; this.el.classList.toggle('night', n > .5); } this.moveNames();
     }
     // (is the floor open to the sky, so what's in it shows? its roof is off, or the floor above)
@@ -1191,7 +1221,7 @@
       }
     },
     moveParts(dt) {
-      if (!this.moving.size) return false; const floors = new Set(), rest = new Set();
+      if (!this.moving.size) return false; Mesh.coarse = this.simple; const floors = new Set(), rest = new Set();
       for (const [k, m] of this.moving) { const d = m.goal - m.v; m.v = this.still || this.heavy || abs(d) < .02 ? m.goal : m.v + d * (1 - Math.exp(-dt * 5)); m.o[m.p] = m.v; if (m.f) floors.add(m.f); else rest.add(m.o); if (m.v === m.goal) this.moving.delete(k); }
       const t = performance.now(); for (const f of floors) { const g = this.groups.find((q) => q.kind === 'floor' && q.f === f); if (g) this.again(g, this.floorOf(f)); } for (const o of rest) { const g = this.groups.find((q) => q.it === o); if (g) this.again(g, this.thing(o)); }
       // (too much for this device to do smoothly: from now on it's just drawn where it's got to)
@@ -1333,7 +1363,7 @@
     },
   });
   // How big a piece is as drawn, at r 0 round its own place: [x0, y0, x1, y1, top], or null (for the add-on's editor)
-  HouseView.foot = (it) => { if (!PIECES[it.t]) return null; if (it.t === 'fairylights') return [-.3, -.3, .3, .3, 1]; const M = new Mesh(); furniture(M, {...it, r: 0, x: 0, y: 0, ...(Array.isArray(it.to) ? {to: [it.to[0] - it.x, it.to[1] - it.y, it.to[2]]} : {}), light: -1}, {height: 2.45}); const b = [1e9, 1e9, -1e9, -1e9, 0]; const V = M.v; for (let i = 0; i < V.length; i += STRIDE) { const x = V[i], y = V[i + 1]; b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); b[4] = max(b[4], V[i + 2]); } M.done(); return b[2] < b[0] ? null : b; };
+  HouseView.foot = (it) => { Mesh.coarse = false; if (!PIECES[it.t]) return null; if (it.t === 'fairylights') return [-.3, -.3, .3, .3, 1]; const M = new Mesh(); furniture(M, {...it, r: 0, x: 0, y: 0, ...(Array.isArray(it.to) ? {to: [it.to[0] - it.x, it.to[1] - it.y, it.to[2]]} : {}), light: -1}, {height: 2.45}); const b = [1e9, 1e9, -1e9, -1e9, 0]; const V = M.v; for (let i = 0; i < V.length; i += STRIDE) { const x = V[i], y = V[i + 1]; b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); b[4] = max(b[4], V[i + 2]); } M.done(); return b[2] < b[0] ? null : b; };
   HouseView.floors = Object.fromEntries(Object.entries(FLOORS).map(([k, v]) => [k, v[0]]));
   /* Whether a house can be drawn, before it's kept: all of it is made, but not shown.
    * {error: what went wrong or null, unknown: [what's in it that this version leaves out]} */

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.22.0 — Much lighter on slow devices
+
+- **Fix:** the whole house was drawn again each time any connected sensor changed, a power
+  reading say, even with nothing different to see. Now it's only drawn when the picture
+  changes, on every card.
+- **Improvement:** **Simple drawing** is a good deal lighter: half the shapes, and nothing
+  worked out that's hidden behind something else. On a computer with no graphics chip,
+  the house turned about seven times more smoothly.
+- **Improvement:** a slow device notices sooner, and draws with fewer dots while the house
+  moves. It's sharp again once it stops.
+
 ## 0.21.2 — A tree isn't a light
 
 - **Fix:** a Christmas tree or garland that's on no longer makes its room look lit, or

@@ -334,13 +334,15 @@ deletes the old file.
 ## An older phone or tablet
 
 If the house is slow to turn there, switch on **Simple drawing** in the card's editor, or add
-`simple: true`. It's drawn with fewer dots, plainer bricks, tiles and floors, and simpler
+`simple: true`. It's drawn with fewer dots, plainer bricks, tiles and floors, fewer small shapes, and simpler
 shadows. The windows reflect instead of being seen through, floors open at once instead of
 gliding, and rain and snow don't fall (the cloud, lying snow and temperature are still shown).
 Lights, heating, blinds, cameras and alerts all work as usual.
 
 It's for that card only, so give the tablet a dashboard of its own to keep the full picture
 elsewhere. If it's still slow, set `rotate: off` too, as a turning house is drawn all the time.
+On a Raspberry Pi, check that its browser uses the graphics chip: open `chrome://gpu` there, and
+**WebGL2** should say *Hardware accelerated*.
 
 ## A tablet on the wall
 
