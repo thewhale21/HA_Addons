@@ -308,6 +308,7 @@ Home Assistant (the pencil on the card), or in YAML. All optional:
 | `walls` | `cut`, `up` or `down` to start with, until the walls button is used in that browser |
 | `height` | e.g. `500px`, outside a panel view |
 | `rotate` | `on`: the house turns slowly once the card's been left alone for a minute (the time is in Settings › House and dashboard › Wall tablet). `off`: never, on a wall tablet too. Left out: only a wall tablet turns |
+| `simple: true` | Simple drawing, for an older phone or tablet that's slow ([below](#an-older-phone-or-tablet)) |
 | `tablet: true` | For a tablet on the wall ([below](#a-tablet-on-the-wall)) |
 
 In an ordinary view, swiping up or down on the card scrolls the dashboard;
@@ -327,6 +328,17 @@ long random one, told only to signed-in users (an attribute of
 sensor, **Settings › Dashboard card › New private name** makes a new one and
 deletes the old file.
 
+
+## An older phone or tablet
+
+If the house is slow to turn there, switch on **Simple drawing** in the card's editor, or add
+`simple: true`. It's drawn with fewer dots, plainer bricks, tiles and floors, and simpler
+shadows. The windows reflect instead of being seen through, floors open at once instead of
+gliding, and rain and snow don't fall (the cloud, lying snow and temperature are still shown).
+Lights, heating, blinds, cameras and alerts all work as usual.
+
+It's for that card only, so give the tablet a dashboard of its own to keep the full picture
+elsewhere. If it's still slow, set `rotate: off` too, as a turning house is drawn all the time.
 
 ## A tablet on the wall
 

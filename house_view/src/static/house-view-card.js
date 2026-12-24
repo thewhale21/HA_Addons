@@ -60,6 +60,20 @@
     float linesAt(float v, float w, float d) { float g = abs(fract(v - .5) - .5); return mix(1. - smoothstep(w * .5 - d * .5, w * .5 + d, g), w, clamp(d * 2.2, 0., 1.)); }
     float lines(float v, float w) { return linesAt(v, w, fwidth(v)); }
     vec3 tint(vec3 c, float k) { return c * (1. + k); }
+    // (SIMPLE: for slower devices. The joints between bricks, tiles and boards, and not much else)
+    #ifdef SIMPLE
+    vec3 material(int m, vec2 u, vec3 c) {
+      if (m == 1) c *= 1.04 - .2 * lines(u.y / .075, .15);
+      else if (m == 2) c *= 1.06 - .36 * lines(u.y / .11, .22);
+      else if (m == 3 || m == 13) c *= 1.02 - .2 * lines(u.x / .16, .05);
+      else if (m == 4 || m == 8 || m == 11) c *= 1. - .25 * max(lines(u.x / .5, .03), lines(u.y / .5, .03));
+      else if (m == 12) c *= 1. - .3 * lines(u.y / .14, .1);
+      else if (m == 19) c *= mix(1., .8, step(.5, fract(u.x / .3)));
+      else if (m == 6 || m == 7) c = tint(c, (noise(u * .8) - .5) * .2);
+      else if (m == 21) c = mix(c, vec3(.05, .07, .12), max(lines(u.x / .2, .03), lines(u.y / .2, .03)) * .5);
+      return c;
+    }
+    #else
     vec3 material(int m, vec2 u, vec3 c) {
       float fine = clamp(1. - fwidth(u.x) * 7., 0., 1.) * clamp(1. - fwidth(u.y) * 7., 0., 1.);
       if (m == 1) { vec2 b = vec2(u.x / .225, u.y / .075); b.x += mod(floor(b.y), 2.) * .5; float t = h1(floor(b)), f = clamp(1.4 - fwidth(u.y) * 20., 0., 1.) * clamp(1.4 - fwidth(u.x) * 6.5, 0., 1.); c = tint(c, (t - .5) * .34 * f); c = mix(c, vec3(.62, .55, .47), max(linesAt(b.x, .055, fwidth(u.x) / .225) * clamp(1.6 - fwidth(u.x) * 90., 0., 1.), lines(b.y, .15) * .8) * .5); }
@@ -88,9 +102,13 @@
       else if (m == 17) c = tint(c, (noise(u * 2.) - .5) * .4 + (noise(u * vec2(3., 11.)) - .5) * .25);
       return c;
     }
+    #endif
     float shade() {
       if (uShOn < .5) return 1.;
       vec2 q = uTile.xy + vSh.xy * uTile.z; if (vSh.x < .0 || vSh.y < .0 || vSh.x > 1. || vSh.y > 1.) return 1.;
+      #ifdef SIMPLE
+      return texture(uShadow, vec3(q, vSh.z - .005));
+      #endif
       float s = 0., px = 1. / float(textureSize(uShadow, 0).x), z = vSh.z - .0012;
       for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) s += texture(uShadow, vec3(q + vec2(i, j) * px * 1.35, z));
       return s / 9.;
@@ -119,7 +137,10 @@
         light += lit.rgb * lit.a * wrap * att * ao * mix(1.5, 2.1, uNight);
         light *= mix(1., mix(.6, 1.06, lit.a), uOpenF * (1. - uNight * .5));   // (by day too, an unlit room is a little dimmer than a lit one)
         if (abs(uSel - float(room)) < .5) light += vec3(.1, .2, .34) * (.55 + .45 * uPulse) * (n.z > .5 ? 1. : .35);
-      } else if (room < 0) for (int i = 0; i < ${MAXW}; i++) { int wr = int(uWinR[i]); if (wr < 0) continue; vec3 l = uWin[i].xyz - vWorld; float d2 = dot(l, l); if (d2 > 60.) continue; vec4 q = uRoom[wr]; light += q.rgb * q.a * max(dot(n, normalize(l)) * .8 + .2, 0.) * uWin[i].w / (1. + d2 * .55) * uNight; }
+      }
+      #ifndef SIMPLE
+      else if (room < 0) for (int i = 0; i < ${MAXW}; i++) { int wr = int(uWinR[i]); if (wr < 0) continue; vec3 l = uWin[i].xyz - vWorld; float d2 = dot(l, l); if (d2 > 60.) continue; vec4 q = uRoom[wr]; light += q.rgb * q.a * max(dot(n, normalize(l)) * .8 + .2, 0.) * uWin[i].w / (1. + d2 * .55) * uNight; }
+      #endif
       if (m == 22) light = light * .16 + uSky * .02;   // (it's dark in there, whatever the sun's doing)
       vec3 c = base * light;
       if (m == 9) {
@@ -769,7 +790,8 @@
       let w = null; try { w = localStorage.getItem('house-view-walls'); } catch (e) { /* not kept */ } this.walls = WALLS[w] ? w : WALLS[opt.walls] ? opt.walls : 'cut'; this.wall = WALLS[this.walls][1].map((v) => ({v, t: v})); this.dark = q('.sky.night');
       this.view = 'house'; this.sel = null; this.lights = {}; this.night = {v: 0, t: 0}; this.grey = {v: 0, t: 0}; this.snow = {v: 0, t: 0}; this.falls = ''; this.sun = {az: 215, el: 48}; this.mode = 'day'; this.facing = 0;
       this.cam = {yaw: -.6, pitch: .5, dist: 40, x: 0, y: 0, z: 2}; this.to = {...this.cam}; this.zoom = 1; this.pan = [0, 0]; this.spin = [0, 0]; this.scale = 1; this.slow = 0; this.groups = []; this.apart = {v: 0, t: 0};
-      const still = matchMedia('(prefers-reduced-motion: reduce)'); this.still = still.matches; this.onStill = () => { this.still = still.matches; }; still.addEventListener?.('change', this.onStill); this.mq = still;
+      const still = matchMedia('(prefers-reduced-motion: reduce)'); this.simple = !!opt.simple; this.still = this.simple || still.matches; this.onStill = () => { this.still = this.simple || still.matches; };   // (simple: for slower devices, so things change at once too)
+      still.addEventListener?.('change', this.onStill); this.mq = still;
       this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; this.groups = []; this.gonePicture(); }); this.cv.addEventListener('webglcontextrestored', () => { if (this.gone) return; clearTimeout(this.lostT); this.setup(); this.build(); this.goal(); for (const g of this.groups) { g.show.v = g.show.t; g.open.v = g.open.t; } this.draw(); this.wake(); });
       this.hands(); this.ro = new ResizeObserver(() => this.size()); this.ro.observe(this.el); this.setup(); this.size();
     }
@@ -788,8 +810,8 @@
       const gl = this.gl = this.cv.getContext('webgl2', {alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power'});
       if (!gl) { this.say('This browser can’t show 3D (it needs WebGL 2).'); return; }
       const make = (vs, fs) => { const p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw Error(gl.getShaderInfoLog(sh)); gl.attachShader(p, sh); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return {p, u}; };
-      try { this.main = make(VS, FS); this.dep = make(VS_SH, FS_SH); } catch (e) { console.error('House View', e); this.gl = null; this.say('This device’s graphics couldn’t draw the house.'); return; }
-      this.say(''); const n = this.shSize = min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), t = this.shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, n, n);
+      try { this.main = make(VS, this.simple ? FS.replace('es\n', 'es\n    #define SIMPLE\n') : FS); this.dep = make(VS_SH, FS_SH); } catch (e) { console.error('House View', e); this.gl = null; this.say('This device’s graphics couldn’t draw the house.'); return; }
+      this.say(''); const n = this.shSize = min(this.simple ? 1024 : 2048, gl.getParameter(gl.MAX_TEXTURE_SIZE)), t = this.shTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, n, n);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       this.shFb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.white = this.picture(new Uint8Array([255]), 1, 1); this.shKey = '';
@@ -800,7 +822,7 @@
     setHouse(house) { if (this.failed) this.say(''); this.failed = false; this.el.classList.remove('broken'); try { this.putHouse(house); } catch (e) { this.broke(e); } }
     /* Decorations: 'season' up at their time of year (the usual), 'on' always, 'off' never */
     // Windows you can see in through (and so all of each floor drawn, behind them), or that only reflect
-    setGlass(on) { on = !!on; if (on === !!this.glass) return; this.glass = on; if (this.house) this.setHouse(JSON.parse(this.raw)); }
+    setGlass(on) { on = !!on && !this.simple; if (on === !!this.glass) return; this.glass = on; if (this.house) this.setHouse(JSON.parse(this.raw)); }
     setDecor(mode) { this.decor = mode || 'season'; const s = `${this.decor}/${today()}`; if (s === this.dressed || !this.house) return; const was = JSON.stringify(this.ups); this.dress(JSON.parse(this.raw)); if (JSON.stringify(this.ups) !== was) this.setHouse(JSON.parse(this.raw)); }
     // (the trees as on another day: 'MM-DD', or '' for today)
     treesOn(day) { if ((this.opt.on || '') === (day || '')) return; this.opt.on = day || ''; if (this.house) this.setHouse(JSON.parse(this.raw)); }
@@ -935,7 +957,7 @@
 
     // ---------- drawing ----------
     size() { const r = this.el.getBoundingClientRect(); if (!r.width || !r.height) return; const first = !this.W; this.W = r.width; this.H = r.height; this.el.classList.toggle('narrow', this.W < 600); this.nowWas = null; this.sayNow(); this.fitCanvas(); if (this.house) this.goal(first); this.draw(); this.wake(); }
-    fitCanvas() { const k = min(devicePixelRatio || 1, 2) * (this.sharp ? 1 : this.scale), w = max(1, round(this.W * k)), h = max(1, round(this.H * k)); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } }
+    fitCanvas() { const k = min(devicePixelRatio || 1, this.simple ? 1 : 2) * (this.sharp ? 1 : this.scale), w = max(1, round(this.W * k)), h = max(1, round(this.H * k)); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } }
     wake() { if (!this.raf && !this.gone && !this.failed) { this.last = 0; this.raf = requestAnimationFrame((t) => this.frame(t)); } }
     frame(t) { try { this.tick(t); } catch (e) { cancelAnimationFrame(this.raf); this.raf = 0; this.broke(e); } }
     tick(now) {
@@ -951,7 +973,7 @@
       if (this.last && real < 400 && busy) { this.slow = this.slow * .92 + real * .08; if (++this.frames > 25 && this.slow > 30 && this.scale > .55) { this.scale = max(.5, this.scale * .8); this.slow = 16; this.frames = 0; this.fitCanvas(); } } else this.frames = 0;
       // (a slower device draws smaller while it moves, and sharp again once it's still)
       if (!busy && !this.held && !this.turning && this.scale < 1) { this.sharp = true; this.fitCanvas(); }
-      this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.frame(t)); else if (this.turning) { clearTimeout(this.turnT); this.turnT = setTimeout(() => this.wake(), 40); }   // (turning by itself: slow enough for fewer pictures)
+      this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.frame(t)); else if (this.turning) { clearTimeout(this.turnT); this.turnT = setTimeout(() => this.wake(), this.simple ? 90 : 40); }   // (turning by itself: slow enough for fewer pictures)
     }
     // where each part is just now
     place() {
@@ -962,7 +984,7 @@
       const gl = this.gl; if (!gl || !this.groups.length || !this.W) return; this.place(); const c = this.cam, A = this.axes(c), eye = [0, 1, 2].map((i) => [c.x, c.y, c.z][i] - A.f[i] * c.dist), S = this.sunNow(), apart = this.apart.v > .01;
       const far = c.dist + 120, VP = this.VP = mul(persp(FOV, this.W / this.H, max(.3, c.dist * .06), far), look(eye, A.f, [0, 0, 1])); this.eye = eye; const cam = unit([sin(c.yaw), -cos(c.yaw), 0]), G = this.groups.filter((g) => g.seen);
       // the shadows: one picture of everything, or a tile each while the floors are apart
-      const F = apart ? G.filter((g) => g.kind === 'floor') : null, side = apart ? Math.ceil(sqrt(F.length)) : 1, step = round(c.yaw / .2), key = [apart, step, this.wall.map((q) => q.v.toFixed(2)), S.dir.map((v) => v.toFixed(2)), ...G.map((g) => [g.kind, g.show.v.toFixed(2), g.open.v.toFixed(2)].join())].join('|');
+      const F = apart ? G.filter((g) => g.kind === 'floor') : null, side = apart ? Math.ceil(sqrt(F.length)) : 1, step = this.simple && !G.some((g) => g.open.v > 0) ? 0 : round(c.yaw / .2), key = [apart, step, this.wall.map((q) => q.v.toFixed(2)), S.dir.map((v) => v.toFixed(2)), ...G.map((g) => [g.kind, g.show.v.toFixed(2), g.open.v.toFixed(2)].join())].join('|');
       const cen = this.house.site || !this.groups[0] ? this.middle() : this.middle(), sunView = (at, r) => mul(ortho(r, r * 2.2), look(at, S.dir.map((v) => -v), abs(S.dir[2]) > .95 ? [0, 1, 0] : [0, 0, 1]));
       const whole = sunView(cen.at, cen.r); for (const g of G) { if (apart && g.kind === 'floor') { const n = F.indexOf(g), b = g.box, m = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 1]; g.light = sunView(m.map((v, i) => v + g.off[i]), hypot(b[3] - b[0], b[4] - b[1]) / 2 + 1); g.tile = [(n % side) / side, floor(n / side) / side, 1 / side]; } else { g.light = whole; g.tile = [0, 0, 1]; } }
       const H = this.wall.map((q) => q.v), open = (u, g, cm, sun) => { const [a, b, c] = sun ? [min(H[0], 1.15), min(H[1], .32), min(H[2], 1.25)] : H; gl.uniform1f(u.uHigh, c); gl.uniform3fv(u.uOff, g.off); gl.uniform2f(u.uCam, cm[0], cm[1]); gl.uniform1f(u.uOpen, g.open.v); gl.uniform1f(u.uIn, g.under ? (g.clear ? 0 : 1) : g.open.v); gl.uniform1f(u.uInner, g.under ? 1.15 : a); gl.uniform1f(u.uLow, b); };
@@ -1199,7 +1221,7 @@
     minute() {
       if (this.gone || !this.tab || !this.house || document.hidden) return; const t = this.tab, alone = performance.now() - this.touchAt > (t.after || 60) * 1000; if (!alone || this.held) return;
       if (!this.resting) { this.resting = true; this.heating = false; const home = this.views().some(([k]) => k === t.home) ? t.home : 'house'; if (this.view !== home || this.sel || this.zoom !== 1 || this.pan[0] || this.pan[1]) this.show(home); else this.tell(); }
-      const dark = !!t.dim && HouseView.inHours(t.from, t.to) && !(this.alerts[0] && this.alerts[0].bad); this.shade(dark); const q = this.el.getBoundingClientRect(), turn = !!t.turn && !dark && !this.still && this.view !== 'all' && q.bottom > 0 && q.top < innerHeight; if (turn !== !!this.turning) { this.turning = turn; this.turnAt = 0; this.wake(); }
+      const dark = !!t.dim && HouseView.inHours(t.from, t.to) && !(this.alerts[0] && this.alerts[0].bad); this.shade(dark); const q = this.el.getBoundingClientRect(), turn = !!t.turn && !dark && !this.mq.matches && this.view !== 'all' && q.bottom > 0 && q.top < innerHeight; if (turn !== !!this.turning) { this.turning = turn; this.turnAt = 0; this.wake(); }
     },
     // resting is over: light again, and still
     rest() { this.resting = false; this.turning = false; clearTimeout(this.turnT); this.shade(false); },
@@ -1374,7 +1396,7 @@
       this.falling(); this.sayNow(); this.wake();
     },
     // (it falls on the whole house: not through the rooms of an open floor. Nothing moves while it isn't seen)
-    falling() { const on = !!this.falls && this.view === 'house' && !this.shaded; this.root.querySelector('.wx').classList.toggle('on', on); },
+    falling() { const on = !!this.falls && !this.simple && this.view === 'house' && !this.shaded; this.root.querySelector('.wx').classList.toggle('on', on); },
     // c: {locale, zone} to show the time and date, or null
     setClock(c) { const k = JSON.stringify(c || null); if (k === this.clockWas) return; this.clockWas = k; this.clock = c || null; this.sayNow(); },
     sayNow() {
@@ -1416,12 +1438,12 @@
   // The house comes from a private file the add-on writes (its address is an attribute of the add-on's
   // status sensor, so only signed-in people are told it); the lights from Home Assistant itself.
   class HouseViewCard extends HTMLElement {
-    setConfig(config) { this._config = {...(config || {})}; if (this._root) { this._size(); this._text = null; if (this._hass) this._load(); } }
+    setConfig(config) { this._config = {...(config || {})}; if (this._root) { this._size(); this._text = null; if (this._view && this._view.simple !== !!this._says(this._config.simple)) this._shut(); if (this._hass) this._load(); } }
     static getStubConfig() { return {}; }
     // the card's own settings in Home Assistant's editor
     static getConfigForm() {
-      const pick = (o) => ({select: {mode: 'dropdown', options: Object.entries(o).map(([value, label]) => ({value, label}))}}), N = {rotate: ['Turn slowly by itself', 'After it’s been left alone for a minute. Empty: only on a wall tablet, as House View’s settings say'], tablet: ['Wall tablet', 'Dims at night and shows the doorbell’s camera, as House View’s settings say'], view: ['Opens on', 'The whole house, all the floors side by side, or type a floor’s id'], clock: ['Time and date', 'Over the picture. Empty: as House View’s settings say'], weather: ['Live weather', 'Rain, snow, fog and cloud on the house, and the temperature. Empty: as House View’s settings say'], daylight: ['Time of day', 'Empty: as House View’s settings say'], walls: ['Walls, inside', 'To start with, until the walls button is used'], control: ['Can be worked by tapping', 'Off: it only shows what’s on'], buttons: ['Show the buttons', 'For the floors, walls and energy'], height: ['Height', 'E.g. 500px. Not needed in a panel view']};
-      return {schema: [{name: 'rotate', selector: pick({on: 'On', off: 'Off'})}, {name: 'tablet', default: false, selector: {boolean: {}}}, {name: 'view', selector: {select: {...pick({house: 'The whole house', all: 'All floors'}).select, custom_value: true}}}, {name: 'clock', selector: pick({on: 'On', off: 'Off'})}, {name: 'weather', selector: pick({on: 'On', off: 'Off'})}, {name: 'daylight', selector: pick({sun: 'As outside', day: 'Always day', evening: 'Always evening'})}, {name: 'walls', selector: pick({cut: 'Cut away', up: 'Up', down: 'Down'})}, {name: 'control', default: true, selector: {boolean: {}}}, {name: 'buttons', default: true, selector: {boolean: {}}}, {name: 'height', selector: {text: {}}}], computeLabel: (s) => (N[s.name] || [])[0], computeHelper: (s) => (N[s.name] || [])[1]};
+      const pick = (o) => ({select: {mode: 'dropdown', options: Object.entries(o).map(([value, label]) => ({value, label}))}}), N = {rotate: ['Turn slowly by itself', 'After it’s been left alone for a minute. Empty: only on a wall tablet, as House View’s settings say'], tablet: ['Wall tablet', 'Dims at night and shows the doorbell’s camera, as House View’s settings say'], view: ['Opens on', 'The whole house, all the floors side by side, or type a floor’s id'], simple: ['Simple drawing', 'For an older phone or tablet that’s slow: less detail, and nothing falls or glides'], clock: ['Time and date', 'Over the picture. Empty: as House View’s settings say'], weather: ['Live weather', 'Rain, snow, fog and cloud on the house, and the temperature. Empty: as House View’s settings say'], daylight: ['Time of day', 'Empty: as House View’s settings say'], walls: ['Walls, inside', 'To start with, until the walls button is used'], control: ['Can be worked by tapping', 'Off: it only shows what’s on'], buttons: ['Show the buttons', 'For the floors, walls and energy'], height: ['Height', 'E.g. 500px. Not needed in a panel view']};
+      return {schema: [{name: 'rotate', selector: pick({on: 'On', off: 'Off'})}, {name: 'tablet', default: false, selector: {boolean: {}}}, {name: 'simple', default: false, selector: {boolean: {}}}, {name: 'view', selector: {select: {...pick({house: 'The whole house', all: 'All floors'}).select, custom_value: true}}}, {name: 'clock', selector: pick({on: 'On', off: 'Off'})}, {name: 'weather', selector: pick({on: 'On', off: 'Off'})}, {name: 'daylight', selector: pick({sun: 'As outside', day: 'Always day', evening: 'Always evening'})}, {name: 'walls', selector: pick({cut: 'Cut away', up: 'Up', down: 'Down'})}, {name: 'control', default: true, selector: {boolean: {}}}, {name: 'buttons', default: true, selector: {boolean: {}}}, {name: 'height', selector: {text: {}}}], computeLabel: (s) => (N[s.name] || [])[0], computeHelper: (s) => (N[s.name] || [])[1]};
     }
     getCardSize() { return 9; }
     getGridOptions() { return {columns: 'full', rows: 8, min_rows: 5}; }
@@ -1432,7 +1454,8 @@
       if (this._url() !== this._was) this._load(); this._live();
     }
     connectedCallback() { if (this._root && !this._view && this._data) this._open(); if (this._hass) this.hass = this._hass; }
-    disconnectedCallback() { clearInterval(this._timer); this._timer = 0; if (this._view) { this._keep = this._view.view; this._view.destroy(); this._view = null; this._root.querySelector('.box').remove(); } }
+    disconnectedCallback() { clearInterval(this._timer); this._timer = 0; this._shut(); }
+    _shut() { if (this._view) { this._keep = this._view.view; this._view.destroy(); this._view = null; this._root.querySelector('.box').remove(); } }
     _build() {
       this._root = this.attachShadow({mode: 'open'});
       this._root.innerHTML = `<style>:host { display: block; } ha-card { display: block; position: relative; overflow: hidden; box-sizing: border-box; height: 100%; } .box { position: absolute; inset: 0; border-radius: inherit; } .say { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--secondary-text-color, #777); font: 14px/1.4 var(--paper-font-body1_-_font-family, sans-serif); } .say[hidden], .new[hidden] { display: none; } .new { position: absolute; z-index: 5; left: 50%; top: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); min-height: 44px; padding: 8px 16px; border: 0; border-radius: 14px; background: #1f4f8f; color: #fff; font: 600 13px/1.3 var(--paper-font-body1_-_font-family, sans-serif); cursor: pointer; box-shadow: 0 4px 18px rgba(15,25,40,.3); }</style><ha-card><div class="say">Opening the house…</div><button type="button" class="new" hidden></button></ha-card>`;
@@ -1468,7 +1491,7 @@
       } catch (e) { if (!this._data) this._say(e.message); }
     }
     _open() {
-      if (!this._view) { const box = document.createElement('div'); box.className = 'box'; this._root.querySelector('ha-card').append(box); this._view = new HouseView(box, {onlost: () => { this._view.destroy(); this._view = null; box.remove(); if (this.isConnected) { this._open(); this._live(); } }, walls: this._config.walls, control: (d, s, data) => this._hass.callService(d, s, data), open: (p) => this._go(p), picture: (id, feed) => { const s = this._hass && this._hass.states[feed], k = s && s.attributes.access_token; return k ? `/api/camera_proxy/${feed}?token=${encodeURIComponent(k)}&t=${Date.now()}` : null; }, watch: (e) => { if (e) this.dispatchEvent(new CustomEvent('hass-more-info', {detail: {entityId: e}, bubbles: true, composed: true})); }, onview: (v) => { this._keep = v; }}); this._size(); }
+      if (!this._view) { const box = document.createElement('div'); box.className = 'box'; this._root.querySelector('ha-card').append(box); this._view = new HouseView(box, {onlost: () => { this._view.destroy(); this._view = null; box.remove(); if (this.isConnected) { this._open(); this._live(); } }, simple: this._says(this._config.simple), walls: this._config.walls, control: (d, s, data) => this._hass.callService(d, s, data), open: (p) => this._go(p), picture: (id, feed) => { const s = this._hass && this._hass.states[feed], k = s && s.attributes.access_token; return k ? `/api/camera_proxy/${feed}?token=${encodeURIComponent(k)}&t=${Date.now()}` : null; }, watch: (e) => { if (e) this.dispatchEvent(new CustomEvent('hass-more-info', {detail: {entityId: e}, bubbles: true, composed: true})); }, onview: (v) => { this._keep = v; }}); this._size(); }
       this._say(''); this._seen = null; const v = this._view, c = this._config; v.setSun(this._sun()); v.setLights(roomLights(this._data.rooms, this._hass.states)); this._climate(); v.setHouse(this._data.house); v.bar.style.display = v.wbtn.style.display = v.ebtn.style.display = c.buttons === false ? 'none' : ''; v.show(this._keep || c.view || (this._data.view || {}).start || 'house', null, true); this._live();
     }
     _sun() { const w = this._data.view || {}; return HouseView.sunFrom({daylight: this._config.daylight || w.daylight, facing: w.facing}, this._hass.states['sun.sun']); }

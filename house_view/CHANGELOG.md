@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.21.0 — Simple drawing for older tablets
+
+- **Feature:** **Simple drawing** on the dashboard card (`simple: true`), for an older phone
+  or tablet that's slow. It has less detail and changes at once instead of gliding, and is
+  about four times quicker to draw. Everything still works by tapping, and it's only
+  for that card.
+
 ## 0.20.2 — A tidy-up
 
 - **Improvement:** the house opens in about a third less time, and is drawn again in

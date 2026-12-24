@@ -67,7 +67,7 @@ change it.
    outside in **Decorations**.
 6. **On a dashboard:** add a **Manual** card with
    `type: custom:house-view-card`. Its options are in the card's editor: turn on
-   **Turn slowly by itself**, or **Wall tablet** for one on the wall.
+   **Turn slowly by itself**, **Wall tablet** for one on the wall, or **Simple drawing** for an old one that's slow.
 
 Only the house file is needed; the rest is up to you. It can only change what
 you've chosen, and never a lock. To have it just show things, turn off
