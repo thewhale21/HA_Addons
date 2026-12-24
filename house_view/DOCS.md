@@ -295,7 +295,8 @@ type: custom:house-view-card
 ```
 
 It fills the screen in a **panel** view. Its options are in the card's editor in
-Home Assistant (the pencil on the card), or in YAML. All optional:
+Home Assistant (the pencil on the card), or in YAML. A switch
+there that you haven't changed follows the add-on's settings, where it has one. All optional:
 
 | Option | |
 | --- | --- |

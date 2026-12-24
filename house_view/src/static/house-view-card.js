@@ -1437,13 +1437,19 @@
   // ---------- the dashboard card ----------
   // The house comes from a private file the add-on writes (its address is an attribute of the add-on's
   // status sensor, so only signed-in people are told it); the lights from Home Assistant itself.
+  const says = (v) => v === true || /^(on|true|yes)$/i.test(v) ? true : v === false || /^(off|false|no)$/i.test(v) ? false : null;
   class HouseViewCard extends HTMLElement {
     setConfig(config) { this._config = {...(config || {})}; if (this._root) { this._size(); this._text = null; if (this._view && this._view.simple !== !!this._says(this._config.simple)) this._shut(); if (this._hass) this._load(); } }
     static getStubConfig() { return {}; }
-    // the card's own settings in Home Assistant's editor
+    // the card's own settings in Home Assistant's editor: CardEditor, below, or if Home Assistant's form
+    // can't be had for it, the same form on its own
+    static async getConfigElement() {
+      try { if (!customElements.get('ha-form')) { const h = await window.loadCardHelpers(), c = await h.createCardElement({type: 'button'}); await c.constructor.getConfigElement(); } } catch (e) { /* (the form on its own, then) */ }
+      return customElements.get('ha-form') ? document.createElement('house-view-card-editor') : undefined;
+    }
     static getConfigForm() {
-      const pick = (o) => ({select: {mode: 'dropdown', options: Object.entries(o).map(([value, label]) => ({value, label}))}}), N = {rotate: ['Turn slowly by itself', 'After it’s been left alone for a minute. Empty: only on a wall tablet, as House View’s settings say'], tablet: ['Wall tablet', 'Dims at night and shows the doorbell’s camera, as House View’s settings say'], view: ['Opens on', 'The whole house, all the floors side by side, or type a floor’s id'], simple: ['Simple drawing', 'For an older phone or tablet that’s slow: less detail, and nothing falls or glides'], clock: ['Time and date', 'Over the picture. Empty: as House View’s settings say'], weather: ['Live weather', 'Rain, snow, fog and cloud on the house, and the temperature. Empty: as House View’s settings say'], daylight: ['Time of day', 'Empty: as House View’s settings say'], walls: ['Walls, inside', 'To start with, until the walls button is used'], control: ['Can be worked by tapping', 'Off: it only shows what’s on'], buttons: ['Show the buttons', 'For the floors, walls and energy'], height: ['Height', 'E.g. 500px. Not needed in a panel view']};
-      return {schema: [{name: 'rotate', selector: pick({on: 'On', off: 'Off'})}, {name: 'tablet', default: false, selector: {boolean: {}}}, {name: 'simple', default: false, selector: {boolean: {}}}, {name: 'view', selector: {select: {...pick({house: 'The whole house', all: 'All floors'}).select, custom_value: true}}}, {name: 'clock', selector: pick({on: 'On', off: 'Off'})}, {name: 'weather', selector: pick({on: 'On', off: 'Off'})}, {name: 'daylight', selector: pick({sun: 'As outside', day: 'Always day', evening: 'Always evening'})}, {name: 'walls', selector: pick({cut: 'Cut away', up: 'Up', down: 'Down'})}, {name: 'control', default: true, selector: {boolean: {}}}, {name: 'buttons', default: true, selector: {boolean: {}}}, {name: 'height', selector: {text: {}}}], computeLabel: (s) => (N[s.name] || [])[0], computeHelper: (s) => (N[s.name] || [])[1]};
+      const pick = (o) => ({select: {mode: 'dropdown', options: Object.entries(o).map(([value, label]) => ({value, label}))}}), N = {rotate: ['Turn slowly by itself', 'After it’s been left alone for a minute'], tablet: ['Wall tablet', 'Dims at night and shows the doorbell’s camera, as House View’s settings say'], view: ['Opens on', 'The whole house, all the floors side by side, or type a floor’s id'], simple: ['Simple drawing', 'For an older phone or tablet that’s slow: less detail, and nothing falls or glides'], clock: ['Time and date', 'Over the picture'], weather: ['Live weather', 'Rain, snow, fog and cloud on the house, and the temperature'], daylight: ['Time of day', 'Empty: as House View’s settings say'], walls: ['Walls, inside', 'To start with, until the walls button is used'], control: ['Can be worked by tapping', 'Off: it only shows what’s on'], buttons: ['Show the buttons', 'For the floors, walls and energy'], height: ['Height', 'E.g. 500px. Not needed in a panel view']};
+      return {schema: [{name: 'rotate', default: false, selector: {boolean: {}}}, {name: 'tablet', default: false, selector: {boolean: {}}}, {name: 'simple', default: false, selector: {boolean: {}}}, {name: 'view', selector: {select: {...pick({house: 'The whole house', all: 'All floors'}).select, custom_value: true}}}, {name: 'clock', default: false, selector: {boolean: {}}}, {name: 'weather', default: true, selector: {boolean: {}}}, {name: 'daylight', selector: pick({sun: 'As outside', day: 'Always day', evening: 'Always evening'})}, {name: 'walls', selector: pick({cut: 'Cut away', up: 'Up', down: 'Down'})}, {name: 'control', default: true, selector: {boolean: {}}}, {name: 'buttons', default: true, selector: {boolean: {}}}, {name: 'height', selector: {text: {}}}], computeLabel: (s) => (N[s.name] || [])[0], computeHelper: (s) => (N[s.name] || [])[1]};
     }
     getCardSize() { return 9; }
     getGridOptions() { return {columns: 'full', rows: 8, min_rows: 5}; }
@@ -1486,7 +1492,7 @@
       try {
         // (checked with the server each time, so it's only downloaded again when it's changed)
         const r = await fetch(url, {credentials: 'same-origin', cache: 'no-cache'}); if (!r.ok) throw Error(`The house couldn’t be read (${r.status}): is the House View add-on running?`);
-        const text = await r.text(); if (text === this._text) return; setTimeout(() => this._fresh()); const d = JSON.parse(text), same = this._data && JSON.stringify(this._data.house) === JSON.stringify(d.house); this._text = text; this._data = d; this._ids = [...new Set([...Object.values(d.rooms || {}).flat(), ...Object.keys(d.climate || {}), ...Object.values(d.cars || {}), ...Object.values(d.things || {}).flat(), ...Object.values(d.car_stats || {}).flatMap((c) => [c.level, c.charging, c.power, ...(c.more || [])]).filter(Boolean), ...(d.links || []).map((l) => l.e), ...Object.values(d.cameras || {}).flatMap((c) => [...(c.motion || []), c.ring]).filter(Boolean), ...Object.values(d.energy || {}).filter((e) => typeof e === 'string')]), 'sun.sun']; this._seen = null;
+        const text = await r.text(); if (text === this._text) return; setTimeout(() => this._fresh()); const d = JSON.parse(text), same = this._data && JSON.stringify(this._data.house) === JSON.stringify(d.house); this._text = text; this._data = HouseViewCard.read = d; window.dispatchEvent(new Event('house-view-read')); this._ids = [...new Set([...Object.values(d.rooms || {}).flat(), ...Object.keys(d.climate || {}), ...Object.values(d.cars || {}), ...Object.values(d.things || {}).flat(), ...Object.values(d.car_stats || {}).flatMap((c) => [c.level, c.charging, c.power, ...(c.more || [])]).filter(Boolean), ...(d.links || []).map((l) => l.e), ...Object.values(d.cameras || {}).flatMap((c) => [...(c.motion || []), c.ring]).filter(Boolean), ...Object.values(d.energy || {}).filter((e) => typeof e === 'string')]), 'sun.sun']; this._seen = null;
         if (!this.isConnected) return; if (!this._view || !same) this._open(); this._live();
       } catch (e) { if (!this._data) this._say(e.message); }
     }
@@ -1496,7 +1502,7 @@
     }
     _sun() { const w = this._data.view || {}; return HouseView.sunFrom({daylight: this._config.daylight || w.daylight, facing: w.facing}, this._hass.states['sun.sun']); }
     _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = [...this._ids, this._sky()].map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); this._view.setWeather(HouseView.weatherFrom(S[this._wid])); const c = this._says(this._config.clock) ?? !!this._data.clock, h = this._hass; this._view.setClock(c ? {locale: h.locale, zone: (h.config || {}).time_zone} : null); }
-    _says(v) { return v === true || /^(on|true|yes)$/i.test(v) ? true : v === false || /^(off|false|no)$/i.test(v) ? false : null; }
+    _says(v) { return says(v); }
     // the weather entity it's from, or null. (One that's looked for is kept, and looked for again now and then if it goes)
     _sky() {
       const c = this._config.weather, on = this._says(c), all = this._data.weather || 'auto', set = on === false ? 'off' : /^weather\./.test(c || '') ? c : on && all === 'off' ? 'auto' : all, S = this._hass.states, st = S[this._wid], now = performance.now();
@@ -1511,6 +1517,28 @@
     _go(path) { if (!/^\/(?!\/)/.test(path || '')) return false; history.pushState(null, '', path); window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}})); return true; }
     _climate() { this._view.setTablet(this._alone()); this._view.setGlass(this._data.see_in !== false); this._view.setDecor(this._data.decor); this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
   }
+  // The card's settings. A switch that hasn't been used shows what the add-on's settings have the card do, and the
+  // card goes on following them; it's only kept in the card once it's different
+  class CardEditor extends HTMLElement {
+    setConfig(c) { this._c = c; this._draw(); }
+    set hass(h) { this._h = h; if (this._f) this._f.hass = h; else this._draw(); }
+    connectedCallback() { this._on = () => this._draw(); window.addEventListener('house-view-read', this._on); this._draw(); }
+    disconnectedCallback() { window.removeEventListener('house-view-read', this._on); }
+    // what each switch is without anything kept in the card. (d: the add-on's settings, once a card's read them)
+    _usual(c) { const d = HouseViewCard.read || {}; return {rotate: !!says(c.tablet) && (d.tablet || {turn: true}).turn !== false, tablet: false, simple: false, clock: !!d.clock, weather: d.weather !== 'off', control: true, buttons: true}; }
+    _shown(c) { const u = this._usual(c), out = {...c}; for (const k of Object.keys(u)) out[k] = says(c[k]) ?? (k === 'weather' && /^weather\./.test(c[k] || '') ? true : u[k]); return out; }
+    _draw() {
+      if (!this._c || !this._h || !this.isConnected) return; let f = this._f;
+      if (!f) { const F = HouseViewCard.getConfigForm(); f = this._f = document.createElement('ha-form'); f.schema = F.schema; f.computeLabel = F.computeLabel; f.computeHelper = F.computeHelper; f.addEventListener('value-changed', (e) => { e.stopPropagation(); this._changed(e.detail.value || {}); }); this.append(f); }
+      f.hass = this._h; f.data = this._shown(this._c);
+    }
+    _changed(now) {
+      const was = this._shown(this._c), c = {...this._c}; for (const {name: k} of HouseViewCard.getConfigForm().schema) if (now[k] !== was[k]) { if (now[k] === undefined || now[k] === '') delete c[k]; else c[k] = now[k]; }
+      const u = this._usual(c); for (const k of Object.keys(u)) if (now[k] !== was[k] && c[k] === u[k] && (HouseViewCard.read || !['rotate', 'clock', 'weather'].includes(k))) delete c[k];
+      this._c = c; this._draw(); this.dispatchEvent(new CustomEvent('config-changed', {detail: {config: c}, bubbles: true, composed: true}));
+    }
+  }
+  if (!customElements.get('house-view-card-editor')) customElements.define('house-view-card-editor', CardEditor);
   if (!customElements.get('house-view-card')) customElements.define('house-view-card', HouseViewCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some((c) => c.type === 'house-view-card')) window.customCards.push({type: 'house-view-card', name: 'House View', description: 'Your home as a 3D doll’s house: rooms light up as their lights do (from the House View add-on)', preview: false});

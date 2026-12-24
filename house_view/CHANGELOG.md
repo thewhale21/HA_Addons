@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.1 — Switches in the card's settings
+
+- **Improvement:** in the card's editor, turning by itself, the time and date, and the live
+  weather are switches, not lists. One you haven't touched shows what the add-on's
+  settings do, and goes on following them. What you've already chosen stays.
+
 ## 0.21.0 — Simple drawing for older tablets
 
 - **Feature:** **Simple drawing** on the dashboard card (`simple: true`), for an older phone
