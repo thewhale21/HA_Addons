@@ -874,7 +874,7 @@
         <div class="note" style="margin:0">For the battery rate sensors (e.g. for Predbat): the plant's rate with the car plugged in, and how it splits between the home battery and the car, in proportion to their sizes.</div>
         <div id="s-rates"></div>
         <div class="row">
-          <div class="grow">Use the top rate when the home battery is nearly full or empty<div class="note" style="margin:0">Raises the charger's charging power limit to the <b>Top rate</b> above while the home battery is at <b>Nearly full</b> or above, and its discharging power limit while it's empty, then puts each back to what it was (once it's 2% away). In V2X and Solar Surplus modes, with the car plugged in.</div></div>
+          <div class="grow">Use the top rate when the home battery is nearly full or empty<div class="note" style="margin:0">Raises the charger's charging power limit to the <b>Top rate</b> above while the home battery is at <b>Nearly full</b> or above, and its discharging power limit while it's empty, then puts each back to what it was. In V2X and Solar Surplus modes, with the car plugged in.</div></div>
           <label class="switch"><input type="checkbox" id="s-raise" aria-label="Use the top rate when the home battery is nearly full or empty"><span></span></label>
         </div>
         <div id="s-raise-rows"></div>
@@ -2663,7 +2663,7 @@ const RATES = [
   ['car_rate_kw', 'Car top rate', 'kW', ''],
 ];
 const RAISES = [
-  ['raise_empty_pct', 'Home battery empty at', '%', 'At this or below, the car may discharge at the top rate. Back to normal 2% above it. If yours stops at a reserve (say 5%), set that.'],
+  ['raise_empty_pct', 'Home battery empty at', '%', 'At this or below, the car may discharge at the top rate. Back to normal above it. If yours stops at a reserve (say 5%), set that.'],
 ];
 const STATS_SETTINGS = [
   ['capacity_min_span_pct', 'Capacity: SoC moved at least', '%', 'Shorter sessions are too rough to estimate the capacity from.'],

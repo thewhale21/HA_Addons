@@ -75,8 +75,8 @@ Battery rates, off by default): the same two power limits are raised to the
 **Nearly full** (95%, the same setting the battery rate sensors use) or above,
 as it needs little of the power itself; the discharging one while it's at
 **empty** (0%), as the car then has the house to itself. Set empty to your
-reserve if the battery never goes below one. Each goes back to what it was when
-the home battery is 2% away from that, the car's unplugged, the mode isn't V2X
+reserve if the battery never goes below one. Each goes back to what it was as
+soon as the home battery is below nearly full (or above empty), the car's unplugged, the mode isn't V2X
 or Solar Surplus any more, or the add-on stops. They're limits: the inverter
 still decides how much flows. It only ever raises: a limit already at the top
 rate or above, or at 0, is left alone. If something else changes a limit while

@@ -35,7 +35,6 @@ SOC_TREND_MIN_S = 300  # ...and needs readings at least this far apart
 SOC_SAMPLES_KEEP_S = 7200
 RATE_SMOOTH_S = 60  # the car's rate for the time to full / empty is averaged over about this long
 NO_READING_HOLD_S = 300  # the charger's sensor unavailable: everything's kept as it was for this long
-RAISE_BACK_PCT = 2.0  # a raised power limit goes back once the home battery is this far from full (or empty)
 LIMITS_SETTLE_S = 30  # a power limit's reading isn't gone by this soon after it's set
 RAISE_RETRY_S = 60  # ...and one that couldn't be set is tried again after this
 MIN_RATE_KW = 0.05  # slower than this isn't going anywhere: no time to full or empty
@@ -642,10 +641,9 @@ class Manager:
             return False  # (not V2X or Solar Surplus: the charger's left to you)
         if soc is None:
             return side in self.raised  # (no reading for now: as it was)
-        back = RAISE_BACK_PCT if side in self.raised or side in self._raise_left else 0.0
         if side == "charge":
-            return soc >= float(settings.get("rate_full_soc_pct", 95)) - back
-        return soc <= float(settings.get("raise_empty_pct", 0)) + back
+            return soc >= float(settings.get("rate_full_soc_pct", 95))
+        return soc <= float(settings.get("raise_empty_pct", 0))
 
     async def _raise_limits(self, entities: dict, settings: dict, now: float) -> None:
         """Raise a power limit to the top rate while it's wanted, and put it back after."""

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.74.2 — Back to normal straight away
+
+- **Change:** the car's raised charging power limit goes back as soon as the home
+  battery is below **Nearly full** (95%), rather than 2% below it. The discharging
+  one likewise, as soon as it's above **Home battery empty at**.
+
 ## 0.74.1 — One setting for nearly full
 
 - **Change:** the car's charging power limit is raised to the top rate at **Nearly
