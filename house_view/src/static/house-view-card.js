@@ -1062,7 +1062,7 @@
       if (!best) return null; const h = this.under(x, y); return h && h.s < best.s ? null : best.id;
     }
     tap(x, y) { const cam = this.camAt(x, y); if (cam) { this.beside('cam:' + cam); return; } const car = this.carAt(x, y); if (car) { this.beside('car:' + car); return; } if (this.packAt(x, y)) { this.beside('energy'); return; } for (const m of this.lamps()) { const r = this.rooms[m.i], p = this.shines(m); if (p && (hypot(p[0] - x, p[1] - y) < 28 || !r.inn && abs(p[0] - x) < 62 && abs(p[1] - 26 - y) < 20)) { if (this.straight && this.pages[r.id] && this.opt.open?.(this.pages[r.id])) return; this.pick(this.sel === r.id ? null : r.id, this.view === 'all' ? r.F.id : undefined); return; } }
-      const h = this.under(x, y), all = this.view === 'all'; if (!h) { if (this.sel) this.pick(null, 'house'); else if (this.heating) this.pick(null); return; } if (this.straight && this.pages[h.r.id] && (all || h.f.F.id === this.view) && this.opt.open?.(this.pages[h.r.id])) return; if (h.f.F.id === this.view) this.pick(this.sel === h.r.id ? null : h.r.id); else this.pick(all ? h.r.id : null, h.f.F.id); }
+      const h = this.under(x, y), all = this.view === 'all'; if (!h) { if (this.sel || this.heating) this.pick(null); else if (!all && this.view !== 'house') this.show('house'); return; } if (this.straight && this.pages[h.r.id] && (all || h.f.F.id === this.view) && this.opt.open?.(this.pages[h.r.id])) return; if (h.f.F.id === this.view) this.pick(this.sel === h.r.id ? null : h.r.id); else this.pick(all ? h.r.id : null, h.f.F.id); }
     hands() {
       const cv = this.cv, P = new Map(); let moved = 0, was = null, t0 = 0; const spot = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       const pair = () => { const [a, b] = [...P.values()]; return {d: hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], a: atan2(b[1] - a[1], b[0] - a[0])}; };
@@ -1345,14 +1345,15 @@
     set isPanel(v) { this._panel = !!v; if (this._root) this._size(); }
     set hass(hass) {
       this._hass = hass; if (!this._root) this._build(); if (!this.isConnected) return;
-      if (!this._timer) this._timer = setInterval(() => this._load(), 2 * 60000);
+      if (!this._timer) this._timer = setInterval(() => { this._load(); this._fresh(true); }, 2 * 60000);
       if (this._url() !== this._was) this._load(); this._live();
     }
     connectedCallback() { if (this._root && !this._view && this._data) this._open(); if (this._hass) this.hass = this._hass; }
     disconnectedCallback() { clearInterval(this._timer); this._timer = 0; if (this._view) { this._keep = this._view.view; this._view.destroy(); this._view = null; this._root.querySelector('.box').remove(); } }
     _build() {
       this._root = this.attachShadow({mode: 'open'});
-      this._root.innerHTML = `<style>:host { display: block; } ha-card { display: block; position: relative; overflow: hidden; box-sizing: border-box; height: 100%; } .box { position: absolute; inset: 0; border-radius: inherit; } .say { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--secondary-text-color, #777); font: 14px/1.4 var(--paper-font-body1_-_font-family, sans-serif); } .say[hidden] { display: none; }</style><ha-card><div class="say">Opening the house…</div></ha-card>`;
+      this._root.innerHTML = `<style>:host { display: block; } ha-card { display: block; position: relative; overflow: hidden; box-sizing: border-box; height: 100%; } .box { position: absolute; inset: 0; border-radius: inherit; } .say { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--secondary-text-color, #777); font: 14px/1.4 var(--paper-font-body1_-_font-family, sans-serif); } .say[hidden], .new[hidden] { display: none; } .new { position: absolute; z-index: 5; left: 50%; top: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 28px); min-height: 44px; padding: 8px 16px; border: 0; border-radius: 14px; background: #1f4f8f; color: #fff; font: 600 13px/1.3 var(--paper-font-body1_-_font-family, sans-serif); cursor: pointer; box-shadow: 0 4px 18px rgba(15,25,40,.3); }</style><ha-card><div class="say">Opening the house…</div><button type="button" class="new" hidden></button></ha-card>`;
+      this._root.querySelector('.new').onclick = () => this._again();
       this._size();
     }
     // As tall as the screen (less the header) in a panel view, else config.height or 4:3
@@ -1362,13 +1363,24 @@
       if (this._view) this._view.cv.style.touchAction = this._panel ? 'none' : 'pan-y';
     }
     _say(text) { const m = this._root.querySelector('.say'); m.textContent = text || ''; m.hidden = !text; }
+    // The add-on's been updated since this page was opened, so this is the old card: it says so, and a tablet on
+    // the wall opens the page again by itself (once, when it's left alone; never while the dashboard's being edited)
+    _fresh(due) {
+      const v = this._data && this._data.version, b = this._root && this._root.querySelector('.new'); if (!b) return; const old = !!v && !/^(dev$|__)/.test(VERSION) && v !== VERSION; b.hidden = !old; if (!old) { this._oldAt = 0; return; } this._oldAt = this._oldAt || performance.now();
+      const tried = this._tried() === v; b.textContent = tried ? `Still the old card: clear this browser’s (or the app’s) cache to get House View ${v}` : `House View is now ${v}: tap to refresh`;
+      if (due && !tried && performance.now() - this._oldAt > 60000 && this._view && this._view.resting && this._view.tab.wall !== false && !this._editing()) this._again();
+    }
+    _tried() { try { return sessionStorage.getItem('house-view-again'); } catch (e) { return this._data.version; } }
+    _again() { try { sessionStorage.setItem('house-view-again', this._data.version); } catch (e) { /* (not kept: it only means it isn't tried by itself) */ } this._reload(); }
+    _reload() { location.reload(); }
+    _editing() { if (/[?&]edit=1/.test(location.search)) return true; for (let n = this; n; n = n.parentNode || n.host) if (/dialog|edit/i.test(n.nodeName)) return true; return false; }
     _url() { const st = this._hass && this._hass.states[this._config.status_entity || 'sensor.house_view_status']; return (st && st.attributes && st.attributes.house_url) || null; }
     async _load() {
       const url = this._was = this._url(); if (!url) { if (!this._data) this._say('Waiting for the House View add-on: is it running?'); return; }
       try {
         // (checked with the server each time, so it's only downloaded again when it's changed)
         const r = await fetch(url, {credentials: 'same-origin', cache: 'no-cache'}); if (!r.ok) throw Error(`The house couldn’t be read (${r.status}): is the House View add-on running?`);
-        const text = await r.text(); if (text === this._text) return; const d = JSON.parse(text), same = this._data && JSON.stringify(this._data.house) === JSON.stringify(d.house); this._text = text; this._data = d; this._ids = [...new Set([...Object.values(d.rooms || {}).flat(), ...Object.keys(d.climate || {}), ...Object.values(d.cars || {}), ...Object.values(d.things || {}).flat(), ...Object.values(d.car_stats || {}).flatMap((c) => [c.level, c.charging, c.power, ...(c.more || [])]).filter(Boolean), ...(d.links || []).map((l) => l.e), ...Object.values(d.cameras || {}).flatMap((c) => [...(c.motion || []), c.ring]).filter(Boolean), ...Object.values(d.energy || {}).filter((e) => typeof e === 'string')]), 'sun.sun']; this._seen = null;
+        const text = await r.text(); if (text === this._text) return; setTimeout(() => this._fresh()); const d = JSON.parse(text), same = this._data && JSON.stringify(this._data.house) === JSON.stringify(d.house); this._text = text; this._data = d; this._ids = [...new Set([...Object.values(d.rooms || {}).flat(), ...Object.keys(d.climate || {}), ...Object.values(d.cars || {}), ...Object.values(d.things || {}).flat(), ...Object.values(d.car_stats || {}).flatMap((c) => [c.level, c.charging, c.power, ...(c.more || [])]).filter(Boolean), ...(d.links || []).map((l) => l.e), ...Object.values(d.cameras || {}).flatMap((c) => [...(c.motion || []), c.ring]).filter(Boolean), ...Object.values(d.energy || {}).filter((e) => typeof e === 'string')]), 'sun.sun']; this._seen = null;
         if (!this.isConnected) return; if (!this._view || !same) this._open(); this._live();
       } catch (e) { if (!this._data) this._say(e.message); }
     }

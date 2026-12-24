@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.1 — Back in two taps, and no more old cards
+
+- **Change:** tapping outside the house goes back a step at a time: from a room to its
+  floor, then to the whole house.
+- **Improvement:** a dashboard that was open while the add-on updated kept the old card
+  until the page was refreshed, so new options did nothing. It now says so, with a
+  button to refresh. A wall tablet refreshes itself when it's been left alone.
+
 ## 0.19.0 — Turn by itself, on any card
 
 - **Feature:** `rotate` on the dashboard card. **On**, the house turns slowly once the

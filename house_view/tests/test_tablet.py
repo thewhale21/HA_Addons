@@ -16,3 +16,22 @@ def test_what_is_not_given_is_as_usual(tmp_path):
 def test_what_is_refused(bad):
     with pytest.raises(ValueError):
         valid_tablet(bad)
+
+
+def test_the_cards_file_says_the_version(tmp_path):
+    """So a card that was open before an update knows it's the old one."""
+    import asyncio
+    import json
+
+    from src.__main__ import card_data_loop
+    from src.card_data import CardData
+    from src.house import HouseStore
+    from src.shared_state import SharedState
+    cd = CardData(None, str(tmp_path))
+
+    async def go():
+        task = asyncio.create_task(card_data_loop(SharedState(), AppSettings(None), HouseStore(None), cd, asyncio.Event(), "1.2.3"))
+        await asyncio.sleep(0.05)
+        task.cancel()
+    asyncio.run(go())
+    assert json.loads((tmp_path / "www" / "house-view" / cd.name).read_text())["version"] == "1.2.3"

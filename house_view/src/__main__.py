@@ -29,12 +29,12 @@ CARD_DATA_S = 60  # the card's house file is checked this often, besides wheneve
 
 
 async def card_data_loop(state: SharedState, settings: AppSettings, store: HouseStore, cd: card_data.CardData,
-                         wake: asyncio.Event) -> None:
+                         wake: asyncio.Event, version: str) -> None:
     """Keeps the dashboard card's house file up to date (src/card_data.py), for any user."""
     while True:
         wake.clear()
         try:
-            err = cd.write(card_data.payload(store.house, settings.data))
+            err = cd.write({**card_data.payload(store.house, settings.data), "version": version})
         except Exception as e:
             logger.warning("The card's house file couldn't be written", exc_info=True)
             err = str(e)
@@ -153,7 +153,7 @@ async def run() -> None:
             pass
 
     tasks = [asyncio.create_task(link.run()), asyncio.create_task(card_setup(state, link, health.version)),
-             asyncio.create_task(card_data_loop(state, settings, store, cdata, wake))]
+             asyncio.create_task(card_data_loop(state, settings, store, cdata, wake, version))]
     try:
         await stop.wait()
         logger.info("Stopping")

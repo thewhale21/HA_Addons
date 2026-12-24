@@ -13,8 +13,8 @@ con.
   keys, + and −, and Escape to go back.
 - **Tap the house** to open the floor you tapped. **Tap a room** to go to it:
   a panel has its lights, and its air con or thermostat if it has one. Tap it
-  again to go back to its floor, or tap outside the house to go back to the
-  whole house.
+  again, or tap outside the house, to go back to its floor. Tap outside once
+  more for the whole house.
 - Walls between you and the rooms are cut low, and change as you turn it. So
   is the garden's fence on the side nearest you.
 - **The walls button** (bottom right, with a floor open) changes that: walls
@@ -330,6 +330,9 @@ Change any of it in **Settings › House and dashboard › Wall tablet**; it's t
 every card with `tablet: true`. It darkens the picture, not the screen's backlight, and
 can't keep the screen on: an app such as Fully Kiosk Browser does both. A tablet set to
 reduce motion doesn't turn the house.
+
+After the add-on updates, it opens its page again to get the new card, once it's been
+left alone. Any other dashboard that was open says there's a new one: tap it to refresh.
 
 ## The house file
 
