@@ -8,7 +8,7 @@ from src.card_data import payload
 from src.controls import request
 from src.house import SAMPLE, floors
 from src.lights import suggest
-from src.links import entities, linked, parts, trimmed, valid_energy, valid_parts, valid_things, worth_suggesting
+from src.links import aircon, entities, linked, parts, trimmed, valid_energy, valid_parts, valid_things, worth_suggesting
 
 HOUSE = json.loads(SAMPLE.read_text(encoding="utf-8"))
 
@@ -109,3 +109,9 @@ def test_what_cannot(domain, service, data):
     e = next(x for x in OK if x.startswith(domain + "."))
     with pytest.raises(ValueError):
         request({"domain": domain, "service": service, "data": {"entity_id": e, **data}}, OK)
+
+
+def test_rooms_with_an_air_con():
+    house = small()
+    house["floors"][0]["items"] += [{"t": "aircon", "x": 5, "y": 1}, {"t": "aircon", "x": 5, "y": 3}, {"t": "aircon", "x": 20, "y": 3}]
+    assert aircon(house) == ["den"] and aircon(small()) == []

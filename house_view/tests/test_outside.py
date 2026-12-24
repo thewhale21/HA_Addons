@@ -35,3 +35,10 @@ def test_on_a_wall_or_in_the_garden():
 def test_suggested_by_name():
     found = suggest(places(HOUSE), [{"entity_id": "light.front_porch", "name": "Front porch light", "area": None}], {})
     assert found == {"porch_light": ["light.front_porch"]}
+
+
+def test_a_wall_light_outside():
+    house = copy.deepcopy(HOUSE)
+    house["floors"][0]["items"] += [{"t": "walllight", "x": 3, "y": -0.1, "out": 1, "id": "wall_1", "name": "Wall light"}, {"t": "walllight", "x": 3, "y": 1, "id": "indoors"}]
+    ids = [r["id"] for r in places(check(house))[-1]["rooms"]]
+    assert "wall_1" in ids and "indoors" not in ids

@@ -205,7 +205,7 @@ def floors(house: dict) -> list[dict]:
     return out
 
 
-LIGHTS = ("lantern", "pendant", "postlight", "spotlight", "stringlights")  # items that can be an outside light, with an id
+LIGHTS = ("lantern", "walllight", "pendant", "postlight", "spotlight", "stringlights")  # items that can be an outside light, with an id
 DECORATIONS = ("xmastree", "garland", "fairylights", "pumpkin")  # and those with lights of their own, indoors or out
 
 

@@ -190,6 +190,18 @@ def _inside(x: float, y: float, poly: list) -> bool:
     return hit
 
 
+def aircon(house: dict) -> list[str]:
+    """The rooms with an air con unit drawn in them, for Settings to say which has no thermostat yet."""
+    out = []
+    for b in [house, *(house.get("outbuildings") or [])]:
+        for f in b["floors"]:
+            for it in f.get("items") or []:
+                room = next((r["id"] for r in f["rooms"] if _inside(it["x"], it["y"], r["poly"])), None) if it.get("t") == "aircon" else None
+                if room and room not in out:
+                    out.append(room)
+    return out
+
+
 def linked(house: dict, chosen: dict) -> list[dict]:
     """The parts with something chosen, for the drawing: parts() and "e", the entity."""
     return [{**p, "e": chosen[p["key"]]} for p in parts(house)

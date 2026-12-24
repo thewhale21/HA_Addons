@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.2 — From the plan to Settings
+
+- **Fix:** wall lights put on the outside of a wall on the **Edit** tab stayed
+  in the air when the wall was cut away, and weren't there on the whole house.
+  They're part of the wall now.
+- **Feature:** a wall light outside can be switched, like a porch light: it has
+  a name, and is under Outside in **Settings › Rooms and lights**. Move or add
+  one on the **Edit** tab and it's given one. **Style** makes it a lantern.
+- **Feature:** an air con unit on the plan is listed in **Settings › Heating and
+  air con**, to pick its thermostat.
+- **Improvement:** a room, door, window, TV, curtains, bin, car, battery, light
+  or air con on the **Edit** tab has a button to its place in Settings.
+
 ## 0.10.1 — Tap the battery
 
 - **Change:** tap the battery on the house for the energy readings, instead of

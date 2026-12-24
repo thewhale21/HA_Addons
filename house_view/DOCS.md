@@ -53,6 +53,9 @@ top left. Nothing's kept until you press **Save**.
   from corner to corner: it joins on to the walls nearby. Its corners can be
   dragged too, e.g. for a bay.
 - **Doors and windows:** **Add…**, then tap the wall.
+- **Wall lights:** **Add…**, then tap the side of the wall it's on, inside or
+  out. One outside is named, to be
+  chosen in Settings, and can be a lantern (**Style**).
 - **Furniture:** **Add…**, then tap where it goes. **Against the wall** turns
   its back to the nearest one.
 - **Roof and floors:** with nothing chosen, the panel has the floor's name and
@@ -65,6 +68,11 @@ top left. Nothing's kept until you press **Save**.
   is a tick on a door. They're always shown here, whatever the date.
 - **On a keyboard:** the arrow keys move what's chosen (Shift for further),
   Delete takes it out, Ctrl+Z undoes and Escape lets go.
+
+What you add is in Settings once it's saved, and **Choose what works it** (or its
+sensor, thermostat and so on) goes there: rooms, lights outside, decorations,
+doors, windows, TVs, curtains, bins, cars and air con units. A lamp or a wall
+light indoors goes with its room's lights.
 
 Lights, heating and sensors stay with a room as long as it isn't deleted, and
 a sensor chosen for a door, window, blind, TV or bin stays with it as it moves.
@@ -271,7 +279,8 @@ goes back to the file before it.
   goes with. cable: from `x`, `y` at height `z0` to `to`
   `[x, y, z]`. trunking: `path` `[[across, up], …]` along the wall. pier: `w`,
   `h`, `c`.
-- **Outside lights:** lantern (on a wall, `h` its height) and pendant (hung
+- **Outside lights:** lantern (on a wall, `h` its height), walllight (a pair of
+  small shades, `z0` its height) and pendant (hung
   from `h` down to `z0`), in a floor's `items` with `out: 1` or in the garden.
   In the garden: postlight (`h`), spotlight (shines towards its back), and
   stringlights from `x`, `y` at height `z0` to `to` `[x, y, z]` (`n` bulbs,
