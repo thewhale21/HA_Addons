@@ -703,19 +703,19 @@ class Manager:
             self._save()
 
     @staticmethod
-    def _top_rate(settings: dict) -> float:
-        """What the power limits go back to: the car's top rate (Settings › Battery rates)."""
+    def _usual_rate(settings: dict) -> float:
+        """What the power limits go back to if it isn't known: the rate (Settings › Battery rates)."""
         try:
-            rate = float(settings.get("car_rate_kw") or 0)
+            rate = float(settings.get("rate_kw") or 0)
         except (TypeError, ValueError):
             rate = 0.0
         return rate if rate > 0 else 8.0
 
     def _resume_values(self, settings: dict) -> list:
         """What the two power limits go back to after a pause: what they were before it, else (not
-        known, or 0) the car's top rate."""
+        known, or 0) the rate."""
         before = self.limits_before or [None, None]
-        return [v if isinstance(v, (int, float)) and v > 0 else self._top_rate(settings) for v in before]
+        return [v if isinstance(v, (int, float)) and v > 0 else self._usual_rate(settings) for v in before]
 
     async def _put_limits_back(self, entities: dict, settings: dict, now: float) -> None:
         """After a pause ends without a resume (unplugged, stopped, or Stop pressed): the power

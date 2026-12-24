@@ -15,11 +15,10 @@ from __future__ import annotations
 from typing import Optional
 
 RATE_DEFAULTS = {
-    "rate_kw": 8.0,  # the plant's rate with the car in V2X (or Solar Surplus) mode...
+    "rate_kw": 8.0,  # the plant's rate with the car in V2X (or Solar Surplus) mode, and the most the car gets...
     "rate_full_kw": 12.5,  # ...and when the home battery is nearly full, or in Fast Charging
     "rate_full_soc_pct": 95.0,  # "nearly full"
-    "house_rate_kw": 4.5,  # the home battery's top rate
-    "car_rate_kw": 8.0,  # the car's top rate
+    "house_rate_kw": 4.5,  # the home battery's top rate, for its sensor (not on the page: nothing here controls it)
 }
 HOME_BATTERY_DEFAULT_KWH = 9.0  # used when the home battery's capacity can't be read
 
@@ -31,7 +30,7 @@ def battery_rates(*, plugged_in: bool, v2x: bool, fast: bool, available_kw: Opti
     mode; `fast`: plugged in and in Fast Charging; `car_window_kwh`: kWh between the limits."""
     t = {**RATE_DEFAULTS, **(settings or {})}
     available = available_kw or 0.0
-    house_max, car_max = float(t["house_rate_kw"]), float(t["car_rate_kw"])
+    house_max, car_max = float(t["house_rate_kw"]), float(t["rate_kw"])
 
     if plugged_in and v2x:
         full = (home_soc or 0.0) >= float(t["rate_full_soc_pct"])

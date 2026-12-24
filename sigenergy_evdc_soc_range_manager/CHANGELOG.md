@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.74.3 — One top rate
+
+- **Change:** Settings › Battery rates has one **Rate** and one **Top rate**. **Car
+  top rate** is gone: it was the same figure as **Rate**, which is used instead (if
+  you'd set the two differently, check Rate). **Home battery top rate** is gone from
+  the page too, as the add-on doesn't control the home battery, and so is its rate
+  on the Overview. The sensors stay, so Predbat sees no change.
+
 ## 0.74.2 — Back to normal straight away
 
 - **Change:** the car's raised charging power limit goes back as soon as the home

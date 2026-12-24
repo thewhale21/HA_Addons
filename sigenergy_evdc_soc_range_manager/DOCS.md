@@ -54,7 +54,7 @@ offered until the sensor's back.
 default): instead of pressing Stop, it sets the charger's charging and
 discharging power limits (`number.sigen_inverter_dc_charger_max_charging_power_limit`
 and `..._max_discharging_power_limit`, picked on the Settings tab) to 0 kW,
-and to resume it puts them back to what they were (the car's top rate, under
+and to resume it puts them back to what they were (the **Rate** under
 Battery rates, if that isn't known), so
 there's no restart wait and no reconnecting: it resumes as soon as it's
 wanted (after the minute between presses). The history shows "Paused" and
@@ -288,7 +288,7 @@ along the bottom.
 | Watch only | off (on for a new install) | Decide and log, but don't press anything |
 | Notify service | none | e.g. `notify.mobile_app_your_phone`, suggested from Home Assistant's notify services as you type; **Test** sends one |
 | What to send | Everything | **Everything** (each start and stop too), **Warnings and errors** (the dropout alert, charger alarms and warnings or errors in the add-on's log), **Errors only** (charger alarms and errors in the log) or **None**. Log problems a few seconds apart come in one notification, the same one at most once an hour, with anything like a password or token hidden |
-| Battery rates | 8 and 12.5 kW, 95%, 4.5 kW home, 8 kW car | See [Battery rates](#battery-rates) |
+| Battery rates | 8 and 12.5 kW, 95% | See [Battery rates](#battery-rates) |
 
 **Advanced** has the words the charger uses for its running states (which
 mean plugged in, running, charging and discharging), the V2X mode states, and
@@ -361,10 +361,11 @@ Surplus mode, the rate is the plant's available power, capped at
 
 That's shared between the home battery and the car in proportion to their
 sizes (the home battery's rated capacity, and the car's kWh between its
-limits), each capped at its top rate (4.5 kW home, 8 kW car), and scaled
+limits), the car up to **Rate** and the home battery up to 4.5 kW, and scaled
 down together if that's more than the plant can do. Without the car it's
-all the home battery's (up to its top rate). All the figures are on the
-Settings tab, and the plant entities default to Sigenergy's
+all the home battery's (up to 4.5 kW, or what you'd set before 0.74.3: it's
+not on the Settings tab any more, as nothing here controls the home
+battery). The plant entities default to Sigenergy's
 (`sensor.sigen_plant_available_max_active_power`,
 `sensor.sigen_plant_battery_state_of_charge`,
 `sensor.sigen_inverter_rated_battery_capacity`).

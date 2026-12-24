@@ -527,7 +527,7 @@ def test_battery_rates_like_the_v2x_rate_templates():
     assert off == {"rate_kw": 0.0, "car_kw": 0.0, "house_kw": 4.5}
     assert battery_rates(**{**common, "car_window_kwh": 0})["house_kw"] == 4.5
     custom = battery_rates(**{**common, "available_kw": 30.0}, settings={"rate_kw": 6, "house_rate_kw": 3})
-    assert custom["rate_kw"] == 6 and custom["house_kw"] == 2.81
+    assert custom == {"rate_kw": 6, "car_kw": 6, "house_kw": 2.11}  # (the car up to the rate)
 
 
 def test_manager_reports_the_rates_and_counts_solar_surplus(tmp_path):
@@ -919,7 +919,7 @@ def test_pause_off_or_without_the_limit_entities_presses_stop(tmp_path):
 def test_unplugging_while_paused_puts_the_limits_back(tmp_path):
     p = Limits()
     m = Manager(str(tmp_path), press=p.press, set_value=p.set_value)
-    ent, st = _entities(), _settings(pause_with_limits=True, car_rate_kw=7.4)
+    ent, st = _entities(), _settings(pause_with_limits=True, rate_kw=7.4)
     _run(m.step(_charging(car_kw="3"), ent, st, now=1000.0))
     assert m.paused_at == 1000.0
     _run(m.step(_states(running="Idle", lc=1100.0), ent, st, now=1100.0))
@@ -1317,3 +1317,10 @@ def test_a_limit_that_cant_be_raised_says_so_and_is_tried_again(tmp_path):
     m.set_value = p.set_value
     _run(m.step(_home(100), ent, st, now=1070.0))
     assert m.raised["charge"]["to"] == 12.5 and m.raise_problem is None
+
+
+def test_the_car_top_rate_saved_before_is_ignored_and_the_home_batterys_kept(tmp_path):
+    """0.74.3: one Rate and one Top rate."""
+    (tmp_path / "settings.json").write_text('{"car_rate_kw": 8, "house_rate_kw": 5, "rate_kw": 7}')
+    data = AppSettings(str(tmp_path)).data
+    assert "car_rate_kw" not in data and data["house_rate_kw"] == 5 and data["rate_kw"] == 7

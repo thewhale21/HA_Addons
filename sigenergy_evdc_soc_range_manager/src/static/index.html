@@ -871,7 +871,7 @@
       </div>
       <div class="card">
         <h2>Battery rates</h2>
-        <div class="note" style="margin:0">For the battery rate sensors (e.g. for Predbat): the plant's rate with the car plugged in, and how it splits between the home battery and the car, in proportion to their sizes.</div>
+        <div class="note" style="margin:0">How fast the car may charge and discharge: for the battery rate sensors (e.g. for Predbat), and for the switch below.</div>
         <div id="s-rates"></div>
         <div class="row">
           <div class="grow">Use the top rate when the home battery is nearly full or empty<div class="note" style="margin:0">Raises the charger's charging power limit to the <b>Top rate</b> above while the home battery is at <b>Nearly full</b> or above, and its discharging power limit while it's empty, then puts each back to what it was. In V2X and Solar Surplus modes, with the car plugged in.</div></div>
@@ -1374,7 +1374,7 @@ function renderState(s) {
   ]);
   // (the rest is what Predbat sees: folded under Details)
   $('o-energy-more').innerHTML = kv([
-    ['Max rate', rt.car_kw != null && inUse ? `${num(rt.car_kw, 1)} kW <span class="muted">· home battery ${num(rt.house_kw, 1)} · plant ${num(rt.rate_kw, 1)}</span>` : '—'],
+    ['Max rate', rt.car_kw != null && inUse ? `${num(rt.car_kw, 1)} kW <span class="muted">· plant ${num(rt.rate_kw, 1)}</span>` : '—'],
     ['Today', st.today_in_kwh != null ? `${num(st.today_in_kwh, 1)} kWh in · ${num(st.today_out_kwh, 1)} kWh out` : '—'],
     ['Spare power', i.export_kw == null ? '<span class="muted">Export not set</span>' : !(i.export_kw > 0.005) && !t.export_held_s && !i.charge_signal ? '<span class="muted">None (not exporting)</span>' : `Exporting ${kw(i.export_kw)}` + (t.export_held_s ? ` <span class="muted">· for ${dur(t.export_held_s)}</span>` : '')
       + (i.charge_signal ? ' · <span class="chip ok">charge signal</span>' : '')],
@@ -2656,11 +2656,9 @@ const TUNING = [
   ['press_gap_s', 'Between button presses', 's', 'At least this long before pressing the same button again, so the charger has time to respond. The other button isn\'t held up.'],
 ];
 const RATES = [
-  ['rate_kw', 'Rate', 'kW', 'The plant\'s rate with the car in V2X or Solar Surplus mode.'],
+  ['rate_kw', 'Rate', 'kW', 'The usual rate, with the car in V2X or Solar Surplus mode.'],
   ['rate_full_kw', 'Top rate', 'kW', 'When the home battery is nearly full, and in Fast Charging. Also what the car\'s power limits are raised to, below.'],
   ['rate_full_soc_pct', 'Nearly full', '%', 'Home battery SoC for the top rate, and for the car charging at it, below.'],
-  ['house_rate_kw', 'Home battery top rate', 'kW', ''],
-  ['car_rate_kw', 'Car top rate', 'kW', ''],
 ];
 const RAISES = [
   ['raise_empty_pct', 'Home battery empty at', '%', 'At this or below, the car may discharge at the top rate. Back to normal above it. If yours stops at a reserve (say 5%), set that.'],

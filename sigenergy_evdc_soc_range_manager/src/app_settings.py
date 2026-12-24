@@ -33,7 +33,6 @@ NUMBERS = {
     "rate_full_kw": (0, 100),
     "rate_full_soc_pct": (0, 100),
     "house_rate_kw": (0, 100),
-    "car_rate_kw": (0, 100),
     "capacity_min_span_pct": (2, 100),
     "clean_share_pct": (0, 100),
     "inverter_efficiency_pct": (50, 100),
