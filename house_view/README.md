@@ -49,35 +49,30 @@ change it.
 1. **Your house:** draw it on the **Edit** tab, or load a house file in
    **Settings › House file** ([both ways](#make-your-own-house)). Or skip this
    and use the sample house.
-2. **Settings › Rooms and lights:** press **Suggest lights** to match your
-   lights to rooms by their area and name, then add or remove any.
-3. **Settings › Heating and air con:** say which thermostat is for the whole
-   house, and which rooms have their own.
-4. **Settings › Room sensors and more:** press **Suggest**, then add or remove
-   any: temperatures, motion, smoke alarms, blinds, TVs, scenes.
-5. **Settings › Doors, windows, blinds, TVs and bins:** pick what moves each
-   one in the picture. Blinds and curtains can follow **Sunset and sunrise**.
-6. **Settings › Energy:** your solar, battery, grid and charger sensors.
-7. **Settings › Cars:** pick what says each car is home, and it's on the drive
-   only when it is. For an electric car, pick its battery and other
-   sensors too, and tap it for its charge, range and mileage.
-8. **Settings › Room dashboards:** if you like, pick a dashboard for a room to
-   open, for its other sensors.
-9. **Settings › Cameras and doorbells:** add yours on the **Edit** tab, then pick
-   each one's camera and motion sensors.
-10. **Settings › Daylight:** say which way the front of the house faces.
-11. **Decorations:** add your tree, garland, wreath and outdoor lights on the
-    **Edit** tab, then pick what switches each one in **Rooms and lights**.
-12. **On a dashboard:** add a **Manual** card with
+2. **Settings › Rooms:** press **Suggest for all rooms** to match your lights and
+   sensors to rooms by their area and name. Then open each room to check them, and
+   add its heating, doors, windows, blinds, TV and, if you like, a dashboard to open.
+   Blinds and curtains can follow **Sunset and sunrise**.
+3. **Settings › Outside:** what works each outside light, says each car is home, and
+   says a gate's open or a bin's due. For an electric car, pick its battery and other
+   sensors too, and tap it for its charge, range and mileage. Add cameras and
+   doorbells on the **Edit** tab, then pick each one's camera and motion sensors here.
+4. **Settings › Whole house:** the thermostat for the whole house, and your solar,
+   battery, grid and charger sensors.
+5. **Settings › Look:** say which way the front of the house faces, so the sun's on
+   the right side. Add your tree, garland, wreath and outdoor lights on the **Edit**
+   tab, then pick what switches them in **Decorations**.
+6. **On a dashboard:** add a **Manual** card with
    `type: custom:house-view-card`.
 
 Only the house file is needed; the rest is up to you. It can only change what
-you've chosen, and never a lock. To have it just show things, turn off **Settings › Control from the house**.
+you've chosen, and never a lock. To have it just show things, turn off
+**Settings › Whole house › Tapping the house**.
 
 ## Connect your lights
 
-**A light in a room:** in **Settings › Rooms and lights**, find the room and
-pick its lights, or press **Suggest lights**. All the lamps in a room go there
+**A light in a room:** in **Settings › Rooms**, open the room and pick its
+lights, or press **Suggest for all rooms**. All the lamps in a room go there
 together.
 
 **A light outside, or a decoration:**
@@ -290,7 +285,7 @@ To change it by hand, open the file in any text editor: the
 - **"This browser can't show 3D":** its WebGL 2 is off or missing. Turn on
   hardware acceleration in the browser's settings, or try another browser.
 - **A room doesn't glow:** open it (tap it): the panel lists its lights and
-  whether each is on. Add missing ones in Settings › Rooms and lights.
+  whether each is on. Add missing ones in Settings › Rooms.
 - **The card says "Custom element doesn't exist":** reload the page. With
   dashboards in YAML mode, add the resource by hand: Settings › Dashboard
   card says which.

@@ -100,7 +100,7 @@ What the editor doesn't know about in your house file is kept as it is.
    **Doorbell camera**, and tap its wall, inside or out. For one on a post, pick
    **Garden**. Say how high it is, how far and wide it sees, and which way it
    points: the plan shows the ground it covers. **Save**.
-2. In **Settings › Cameras and doorbells** pick its camera and sensors.
+2. In **Settings › Outside › Cameras and doorbells** pick its camera and sensors.
 
 While a motion sensor is on, the ground the camera covers glows orange and a mark
 shows over it; a doorbell's press is red. Sensors can be binary sensors or helpers
@@ -116,8 +116,8 @@ that should only show motion.
 
 ## Connect your lights
 
-**A light in a room:** in **Settings › Rooms and lights**, find the room and
-pick its lights, or press **Suggest lights**. All the lamps in a room go there
+**A light in a room:** in **Settings › Rooms**, open the room and pick its
+lights, or press **Suggest for all rooms**. All the lamps in a room go there
 together.
 
 **A light outside, or a decoration:**
@@ -160,42 +160,48 @@ so and goes back to how things are.
 It can only change what's chosen in Settings. On the
 add-on's page, the add-on asks Home Assistant; on a dashboard, the card asks as
 whoever is signed in, so it can't do what they can't. To only show things,
-turn off **Settings › Control from the house**, or add `control: false` to one
+turn off **Settings › Whole house › Tapping the house**, or add `control: false` to one
 card.
 
 ## Settings
 
-- **Rooms and lights:** which lights are in each room. **Suggest lights**
-  matches the ones not in a room yet, by the name of their area in Home
-  Assistant or their own name, and can be undone. Lights, switches and
-  input booleans can be added by hand; a light can be in more than one room.
-- **Heating and air con:** where each of your thermostats and air conditioners
-  (climate entities) is: the whole house, or a room.
-- **Room dashboards:** a dashboard for a room, or a view in one, for its other
-  sensors. The room's panel gets a **More on this room** button that opens it,
-  here and on the dashboard card. Pick from yours, or paste an address in this
-  Home Assistant (`/lovelace/loft`). **Tapping a room** can open it straight
-  away instead of showing the panel; then that room's lights and heating
-  aren't in reach from the house. The browser's Back button comes back.
-- **Room sensors and more:** what else is in each room. **Suggest** finds
-  temperature, humidity, motion, smoke and leak sensors, door and window
-  sensors, blinds and media players by their area or name.
-- **Doors, windows, blinds, TVs and bins:** what moves each one drawn. A door,
-  window or gate: a binary sensor, a cover or a helper that's on. A blind or
-  curtains: a cover, or **Sunset and sunrise**, which shuts them in the picture
-  from sunset to sunrise (it doesn't move real ones; with **Daylight** set to
-  always day or evening they follow that). Windows, French doors and folding doors
-  to outside can each have a blind. A TV: its media player, or a plug or helper. A bin: a
-  sensor that says *today* or *tomorrow*, a number of days or a date, or
-  anything that's on when it's due. A door with nothing picked stays as the
-  house file has it. Each is known by where it is in the house file, so if you
-  move a window there, pick its sensor again.
-- **Energy:** power sensors in W or kW, and the battery's charge in %. If the
-  battery or grid shows the wrong way round, change what above zero means.
-- **Cameras and doorbells:** for each one drawn, its picture (a camera entity),
-  its motion sensors (as many as you like, e.g. one for people and one for
-  vehicles) and, for a doorbell, what says it's pressed. See
-  [Cameras and doorbells](#cameras-and-doorbells).
+At the top, pick what it's about. The search (the magnifying glass) finds any
+setting by name. **Getting started** is there until the house is yours and has
+lights, or you hide it.
+
+### Rooms
+
+A row for each room, with what's connected, a dot that's lit while a light is on,
+and its temperature. Open it for:
+
+- **Lights:** lights, switches and input booleans; a light can be in more than one
+  room.
+- **Heating and air con:** this room's thermostats or air conditioners (climate
+  entities). One for the whole house goes in **Whole house › Heating**.
+- **Sensors and devices:** temperature, motion, smoke, blinds, speakers, fans,
+  scenes and locks (only shown), all in the room's panel.
+- **Doors, windows, blinds and TV:** what moves each one drawn in the room. A door
+  or window: a binary sensor, a cover or a helper that's on. A blind or curtains: a
+  cover, or **Sunset and sunrise**, which shuts them in the picture from sunset to
+  sunrise (it doesn't move real ones; with **Time of day** set to always day or
+  evening they follow that). Windows, French doors and folding doors to outside can
+  each have a blind. A TV: its media player, or a plug or helper. A door with
+  nothing picked stays as the house file has it. Each is known by where it is in the
+  house file, so if you move a window there, pick its sensor again.
+- **Its dashboard:** a dashboard, or a view in one, for the room's other sensors.
+  The room's panel gets a **More on this room** button that opens it, here and on the
+  dashboard card. Pick from yours, or paste an address in this Home Assistant
+  (`/lovelace/loft`).
+
+**Suggest for all rooms** adds lights, and temperature, humidity, motion, smoke,
+leak, door and window sensors, blinds and media players, by the name of their area
+in Home Assistant or their own name. It can be undone.
+
+### Outside
+
+- **Outside lights:** each lantern, pendant, post light, spotlight or string of
+  lights in the house file with an `id`. One glows while it's on, and lights what's
+  round it after dark.
 - **Cars:** what says each car is home: a device tracker or person that's
   *home*, or a binary sensor or helper that's *on*. The car drives in and out
   as it changes. With nothing picked it's always there; if Home Assistant
@@ -206,30 +212,49 @@ card.
   shown). **Add its other sensors** finds those whose entity ids start the same
   way as its battery's. A car needs an `id` in the house file; one added on the
   **Edit** tab has one.
-- **Control from the house:** on, lights and heating can be changed by tapping
-  the house; off, it only shows them.
-- **Outside lights** are under Outside in Rooms and lights: each lantern,
-  pendant, post light, spotlight or string of lights in the house file with an
-  `id`. One glows while it's on, and lights
-  what's round it after dark.
-- **Daylight:** as outside (from Home Assistant's sun), always day or always
-  evening. Which way the front of the house faces puts the sun on the right
-  side. **Opens on** is what the page and the card show first.
+- **Cameras and doorbells:** for each one drawn, its picture (a camera entity),
+  its motion sensors (as many as you like, e.g. one for people and one for
+  vehicles) and, for a doorbell, what says it's pressed. See
+  [Cameras and doorbells](#cameras-and-doorbells).
+- **Gates and bins:** a gate opens with a binary sensor, cover or helper. A bin: a
+  sensor that says *today* or *tomorrow*, a number of days or a date, or anything
+  that's on when it's due.
+
+### Whole house
+
+- **Heating:** a thermostat for the whole house, behind the **Heating** button.
+- **Energy:** power sensors in W or kW, and the battery's charge in %. If the
+  battery or grid shows the wrong way round, change what above zero means.
+- **Tapping the house:** on, lights, heating, blinds and so on can be changed by
+  tapping the house; off, it only shows them. **Tapping a room** can open its
+  dashboard straight away instead of showing the panel; then that room's lights and
+  heating aren't in reach from the house. The browser's Back button comes back.
+
+### Look
+
+- **Time of day and sun:** as outside (from Home Assistant's sun), always day or
+  always evening. Which way the front of the house faces puts the sun on the right
+  side.
+- **Opens on:** what the page and the card show first.
 - **See-through windows:** look into the rooms from outside, on the whole house.
   Off, the windows only reflect, and there's less to draw.
+- **Decorations:** when they're up, and what switches their lights (below).
+- **Appearance** and **Seasonal look** of this page, as in the other add-ons.
+
+### House and dashboard
+
 - **House file:** load yours, edit it, download the one in use, or go back to
   the sample. The lights chosen are kept, by each room's id.
 - **Dashboard card:** whether it's ready, and its private file (below).
-- **Appearance** and **Seasonal look**, as in the other add-ons.
 
 ## Decorations
 
 Trees, garlands, wreaths, a snowman and lights on the house are up from
 1 December to 6 January, and pumpkins from 18 October to 2 November, by the
-date where you're looking. **Settings › Decorations** can keep them up all
+date where you're looking. **Settings › Look › Decorations** can keep them up all
 year or put them away, and each can have its own time on the **Edit** tab.
 
-Those with lights are under **Decorations** in Settings › Rooms and lights:
+Those with lights are listed there too:
 pick the light, smart plug or helper that works each one. It's lit while that's
 on, and is tapped to switch it, on its own floor (or the ground floor for lights
 on the house). One with nothing chosen is lit after dark. With see-through
@@ -360,7 +385,7 @@ goes back to the file before it.
   In the garden: postlight (`h`), spotlight (shines towards its back), and
   stringlights from `x`, `y` at height `z0` to `to` `[x, y, z]` (`n` bulbs,
   `sag`, `posts`: 1 for one at each end, 2 for the far end only).
-  With an `id` and a `name` it's in Settings › Rooms and lights. Lights on one
+  With an `id` and a `name` it's in Settings › Outside › Outside lights. Lights on one
   switch have the same `id`.
 - **Decorations:** xmastree (`w`, `h`, `baubles`: colours), garland (from `x`,
   `y` at `z0` to `to` `[x, y, z]`, in `n` loops that `sag`), pumpkin and

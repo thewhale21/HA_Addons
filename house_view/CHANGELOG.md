@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0 — Settings you can find your way around
+
+- **Improvement:** each room has one row in Settings, with everything in it: its
+  lights, heating and air con, sensors and devices, doors, windows, blinds and TV,
+  and its dashboard. They were in five different lists.
+- **Improvement:** the rest is sorted by where it is: **Outside** (lights, cars,
+  cameras, gates and bins), **Whole house** (heating, energy, what tapping does),
+  **Look**, and **House and dashboard**. Everything you've chosen stays as it was.
+- **Improvement:** a room's row says what's connected, whether a light is on and its
+  temperature. **Suggest for all rooms** adds lights and sensors in one go.
+- **Feature:** **Getting started** at the top of Settings, for a new house: make it
+  yours, connect your lights, put it on a dashboard.
+- **Improvement:** a door, blind or TV is there to be connected in its own room,
+  rather than picked from one long list. From the **Edit** tab, **Choose what works
+  it** goes to that room.
+- **Change:** no **Cameras** button on the house: tap a camera, its mark or its alert.
+
 ## 0.15.0 — Cameras and doorbells
 
 - **Feature:** put your cameras and doorbells on the house. While one's motion

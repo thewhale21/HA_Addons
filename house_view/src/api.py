@@ -221,7 +221,7 @@ async def handle_get_rooms(request: web.Request) -> web.Response:
                               "cameras": cameras(app["store"].house), "cams": chosen["cameras"],
                               "pages": app["app_settings"].data["pages"], "tap": chosen["tap"],
                               "things": chosen["things"], "energy": chosen["energy"], "linked": chosen["parts"],
-                              "parts": [{"key": p["key"], "name": p["name"], "t": p["t"]} for p in parts(app["store"].house)],
+                              "parts": [{"key": p["key"], "name": p["name"], "t": p["t"], "rooms": p["rooms"]} for p in parts(app["store"].house)],
                               "partDomains": PART_DOMAINS})
 
 
