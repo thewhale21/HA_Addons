@@ -16,6 +16,7 @@ class SharedState:
     things: dict = field(default_factory=dict)  # everything else shown -> its state, trimmed (src/links.py)
     lit: list = field(default_factory=list)  # names of the rooms with a light on
     lit_outside: list = field(default_factory=list)  # and of the outside lights that are on
+    lit_decor: list = field(default_factory=list)  # and of the decorations
     sun: dict = field(default_factory=dict)  # {"azimuth", "elevation"}
     card: dict = field(default_factory=dict)  # the dashboard card's setting-up (src/card_install.py)
     card_file_error: Optional[str] = None  # why the card's house file couldn't be written

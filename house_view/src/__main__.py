@@ -104,14 +104,14 @@ async def run() -> None:
     def show_lights() -> None:
         rooms = in_use()
         names = {r["id"]: r["name"] for f in floors(store.house) for r in f["rooms"]}
-        outside = {r["id"]: r["name"] for f in places(store.house) for r in f["rooms"] if r["id"] not in names}
+        others_lit = {f["id"]: {r["id"]: r["name"] for r in f["rooms"]} for f in places(store.house) if f["id"].startswith("*")}
         state.lights = lights.trimmed(link.states, sorted({e for ids in rooms.values() for e in ids}))
         state.climate = controls.trimmed(link.states, sorted(thermostats()))
         state.cars = {e: {"state": link.states[e].get("state")} for e in sorted(car_sensors()) if e in link.states}
         lit = lights.lit(rooms, link.states)
         state.things = links.trimmed(link.states, sorted(others()))
         state.lit = [names[r] for r in names if r in lit]
-        state.lit_outside = [outside[r] for r in outside if r in lit]
+        state.lit_outside, state.lit_decor = ([n for r, n in others_lit.get(k, {}).items() if r in lit] for k in ("*outside", "*decor"))
         sun = (link.states.get("sun.sun") or {}).get("attributes") or {}
         state.sun = {k: sun[k] for k in ("azimuth", "elevation") if k in sun}
 

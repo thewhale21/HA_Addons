@@ -68,6 +68,7 @@ def valid_cars(value) -> dict:
     return dict(value)
 
 
+DECOR = ("season", "on", "off")  # decorations: up at their time of year, always, or never
 DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always evening
 
 # rooms: which lights are in which room, by the room's id (so it's kept when the house file changes);
@@ -82,7 +83,7 @@ DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always eve
 # start: what it opens on ("house", "all" or a floor's id)
 DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "pages": {}, "tap": "panel",
             "things": {}, "parts": {}, "energy": {}, "control": True,
-            "daylight": "sun", "facing": None, "start": "house"}
+            "daylight": "sun", "facing": None, "start": "house", "decor": "season"}
 
 
 class AppSettings:
@@ -132,6 +133,10 @@ class AppSettings:
             if not isinstance(body["control"], bool):
                 raise ValueError("control must be true or false")
             out["control"] = body["control"]
+        if "decor" in body:
+            if body["decor"] not in DECOR:
+                raise ValueError("decor must be one of: " + ", ".join(DECOR))
+            out["decor"] = body["decor"]
         if "daylight" in body:
             if body["daylight"] not in DAYLIGHT:
                 raise ValueError("daylight must be one of: " + ", ".join(DAYLIGHT))

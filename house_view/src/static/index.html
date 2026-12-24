@@ -454,6 +454,11 @@
         <div class="note" style="margin:0">Lights, heating, blinds, TVs, fans and scenes can be worked by tapping the house, here and on the dashboard card. Only what's chosen above. Off: it only shows them. <details class="more"><summary>More</summary><div>For one card that only shows them, e.g. on a screen anyone can reach, add <code>control: false</code> to that card. On a dashboard, Home Assistant is asked as whoever is signed in, so what they aren't allowed to change stays that way.</div></details></div>
       </div>
       <div class="card">
+        <h2>Decorations</h2>
+        <div class="row" style="margin-top:0"><div class="seg" id="dc-mode" role="group" aria-label="Decorations"><button data-v="season">In season</button><button data-v="on">Always up</button><button data-v="off">Put away</button></div></div>
+        <div class="note" id="dc-note">Trees, garlands, wreaths and lights on the house go up on 1 December and come down after 6 January; pumpkins are out from 18 October to 2 November. Add them on the <b>Edit</b> tab. Say what switches each one's lights in <b>Rooms and lights</b>; one with nothing chosen is lit after dark.</div>
+      </div>
+      <div class="card">
         <h2>Daylight</h2>
         <div class="row" style="margin-top:0"><div class="grow"><div>Time of day</div><div class="note" style="margin:0">As outside follows Home Assistant's sun: light by day, dusk, and dark at night, when lit rooms stand out most.</div></div></div>
         <div class="row" style="margin-top:6px"><div class="seg" id="dl-mode" role="group" aria-label="Time of day"><button data-v="sun">As outside</button><button data-v="day">Always day</button><button data-v="evening">Always evening</button></div></div>
@@ -820,6 +825,7 @@ function lightHouse() {
   hv.view.setLights(HouseView.roomLights(hv.data.rooms, s.lights));
   hv.view.setAll(HouseView.readAll(hv.data, s.things));
   hv.view.setPages(hv.data.pages, hv.data.tap === 'page');
+  hv.view.setDecor(hv.data.decor);
   hv.view.setHere(HouseView.whatsHome(hv.data.cars, s.cars));
   hv.view.setClimate(HouseView.placeClimate(hv.data.climate, s.climate), hv.data.control !== false);
   hv.view.setSun(HouseView.sunFrom(hv.data.view, {attributes: s.sun || {}}));
@@ -855,7 +861,7 @@ const FACING = [['', 'As the house file says'], [0, 'North'], [45, 'North-east']
 async function refreshRooms(force) {
   let d, s; try { [d, s] = await Promise.all([api('rooms'), api('settings')]); } catch (e) { return; }
   if (force || !rl.ents.length || Date.now() - rl.at > 60000) { try { rl.ents = (await api('sensors/entities')).entities; rl.at = Date.now(); } catch (e) { rl.ents = []; } }
-  rl.settings = s;  $('ctl-on').checked = d.control !== false;
+  rl.settings = s; for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === (hv.data ? hv.data.decor : 'season')); $('ctl-on').checked = d.control !== false;
   const same = JSON.stringify([rl.places, rl.rooms, rl.n]) === JSON.stringify([d.places, d.rooms, rl.ents.length]); rl.places = d.places; rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {}); drawPages(d.pages || {}, d.tap); drawThings(d.things || {}); drawParts(d); drawEnergy(d.energy || {});
   if (!same && !(document.activeElement && document.activeElement.closest('#rl-list'))) drawRooms(); else drawChips();
   $('dl-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.daylight));
@@ -988,6 +994,7 @@ $('rl-suggest').addEventListener('click', async () => {
 });
 $('dl-mode').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {daylight: v})) refreshRooms(); });
 $('dl-facing').addEventListener('change', async (e) => { const v = e.target.value; e.target.blur(); if (await post('settings', {facing: v === '' ? null : Number(v)})) toast('Saved'); });
+$('dc-mode').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {decor: v})) { for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === v); toast({season: 'Up at their time of year', on: 'Up all year', off: 'Put away'}[v]); } });
 $('dl-start').addEventListener('change', async (e) => { const v = e.target.value; e.target.blur(); if (await post('settings', {start: v})) toast('Saved'); });
 $('hf-load').addEventListener('click', () => $('hf-file').click());
 $('hf-file').addEventListener('change', async (e) => {
@@ -1327,6 +1334,7 @@ function setupRows() {
     {t: 'Room dashboards', id: 'pages', icon: 'dash', sum: () => { const have = new Set(rl.floors.flatMap((f) => f.rooms.map((r) => r.id))), n = Object.keys(rl.pages || {}).filter((r) => have.has(r)).length; return n ? `${n} room${n === 1 ? '' : 's'}${rl.tap === 'page' ? ' · opened by a tap' : ''}` : 'Open a dashboard from a room'; }},
     {t: 'Cars', id: 'cars', icon: 'home', sum: () => { const S = (state || {}).cars || {}, L = (rl.cars || []).filter((c) => c.t === 'car'), here = L.filter((c) => { const e = (rl.home || {})[c.id], s = e && S[e] && S[e].state; return !e || s === 'home' || s === 'on'; }); return !L.length ? 'None in your house file' : !L.some((c) => (rl.home || {})[c.id]) ? 'Always on the drive: pick what says they\'re home' : here.length ? 'Here: ' + esc(here.map((c) => c.name).join(', ')) : 'All out'; }},
     {t: 'Control from the house', id: 'control', icon: 'bulb', sum: () => chk('ctl-on') ? 'On: tap a room to control what\'s in it' : 'Off: it only shows them'},
+    {t: 'Decorations', id: 'decorations', icon: 'season', sum: () => segOn('dc-mode')},
     {t: 'Daylight', id: 'daylight', icon: 'sun', sum: () => segOn('dl-mode') + ($('dl-facing').value ? ` · faces ${esc($('dl-facing').selectedOptions[0].textContent.toLowerCase())}` : '')},
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
     {t: 'Seasonal look', id: 'seasons', icon: 'season', sum: () => { const n = window.seasonNow && window.seasonNow(); return chk('season-on') ? (n ? `${n.icon} ${esc(n.name)} this month` : 'On · nothing this month') : onOff(false); }},

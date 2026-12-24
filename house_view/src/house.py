@@ -81,9 +81,26 @@ def _rect(r, where: str) -> None:
 
 
 def _strung(it: dict) -> None:
-    """String lights need to know where they go to."""
-    if it.get("t") == "stringlights":
-        _point(it.get("to"), "stringlights to")
+    """What hangs between points needs to know where they are; and a decoration, when it's up."""
+    t = it.get("t")
+    if t == "stringlights" or t == "garland" and it.get("to") is not None:
+        _point(it.get("to"), f"{t} to")
+    if t == "fairylights":
+        runs = (it.get("paths") or []) + ([it["path"]] if it.get("path") else [])
+        if not isinstance(it.get("along") or [], list) or not all(a in ("roof", "left", "right") for a in it.get("along") or []):
+            raise ValueError("fairylights along: any of roof, left and right")
+        for run in runs:
+            if not isinstance(run, list) or not 2 <= len(run) <= 60:
+                raise ValueError("fairylights path: 2 to 60 points")
+            for p in run:
+                _point(p, "fairylights path")
+                if len(p) != 3:
+                    raise ValueError("fairylights path: a point is [x, y, z]")
+    if not isinstance(it.get("colors") or [], list) or not all(isinstance(c, str) and _COLOUR.match(c) for c in it.get("colors") or []):
+        raise ValueError(f"{t} colors: a list of colours, #rrggbb")
+    when = it.get("when")
+    if when is not None and not (isinstance(when, list) and len(when) == 2 and all(isinstance(d, str) and re.fullmatch(r"\d\d-\d\d", d) for d in when)):
+        raise ValueError(f'{t} when: two dates, ["12-01", "01-06"]')
 
 
 def _building(b: dict, seen: set, rooms: set) -> None:
@@ -189,25 +206,28 @@ def floors(house: dict) -> list[dict]:
 
 
 LIGHTS = ("lantern", "pendant", "postlight", "spotlight", "stringlights")  # items that can be an outside light, with an id
+DECORATIONS = ("xmastree", "garland", "fairylights", "pumpkin")  # and those with lights of their own, indoors or out
 
 
 def _outside(house: dict) -> list[dict]:
-    """The outside lights' items: fixed to a building's walls (out: 1), or in the garden."""
+    """The outside lights' items: fixed to a building's walls (out: 1), or in the garden; and decorations'."""
     fixed = [it for b in [house, *(house.get("outbuildings") or [])] for f in b["floors"]
-             for it in f.get("items") or [] if it.get("out")]
-    return [it for it in fixed + ((house.get("site") or {}).get("items") or []) if it.get("t") in LIGHTS and "id" in it]
+             for it in f.get("items") or [] if it.get("out") or it.get("t") in DECORATIONS]
+    return [it for it in fixed + ((house.get("site") or {}).get("items") or []) if it.get("t") in LIGHTS + DECORATIONS and "id" in it]
 
 
 def places(house: dict) -> list[dict]:
-    """Where lights can be: floors(), and the outside lights as a floor of their own ("*outside")."""
-    out = [{"id": it["id"], "name": str(it.get("name") or it["id"])} for it in _outside(house)]
-    return floors(house) + ([{"id": "*outside", "name": "Outside", "rooms": out}] if out else [])
+    """Where lights can be: floors(), and outside lights and decorations as floors of their own ("*outside", "*decor")."""
+    def group(gid: str, name: str, kinds: tuple) -> list[dict]:
+        found = [{"id": it["id"], "name": str(it.get("name") or it["id"])} for it in _outside(house) if it["t"] in kinds]
+        return [{"id": gid, "name": name, "rooms": found}] if found else []
+    return floors(house) + group("*outside", "Outside", LIGHTS) + group("*decor", "Decorations", DECORATIONS)
 
 
 def cars(house: dict) -> list[dict]:
     """[{"id", "name", "t"}]: what's outside that comes and goes (cars, a charging cable)."""
     return [{"id": it["id"], "name": str(it.get("name") or it["id"]), "t": it.get("t")}
-            for it in (house.get("site") or {}).get("items") or [] if it.get("id") and it.get("t") not in LIGHTS]
+            for it in (house.get("site") or {}).get("items") or [] if it.get("id") and it.get("t") not in LIGHTS + DECORATIONS]
 
 
 class HouseStore:

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.10.0 — Decorations
+
+- **Feature:** Christmas trees, garlands, a wreath on the door, lights along
+  the roof and down the corners of the house, a snowman, and pumpkins. Add them
+  on the **Edit** tab.
+- **Feature:** they go up and come down by themselves: Christmas from
+  1 December to 6 January, Halloween from 18 October to 2 November.
+  **Settings › Decorations** keeps them up or puts them away.
+- **Feature:** pick the light or smart plug for each one's lights in **Rooms
+  and lights**, and tap it to switch it. One with nothing chosen is lit after
+  dark.
+- **Feature:** a tree in a window can be seen from outside.
+- **Improvement:** the rooms lit sensor has a `decorations` attribute.
+- **Docs:** decorations are in the README and the AI prompt.
+
 ## 0.9.0 — Draw your house
 
 - **Feature:** an **Edit** tab: your house as a plan you can change, with the

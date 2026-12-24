@@ -59,6 +59,9 @@ top left. Nothing's kept until you press **Save**.
   garage or shed** and **Start a new house**.
 - **Garden:** move or add ground, a car, bins and lights. Fences, hedges and
   trees are changed in the house file.
+- **Decorations:** in **Add…**, indoors or in the garden. **Lights on the
+  house** (in the garden) run along the roof and down either corner; a wreath
+  is a tick on a door. They're always shown here, whatever the date.
 - **On a keyboard:** the arrow keys move what's chosen (Shift for further),
   Delete takes it out, Ctrl+Z undoes and Escape lets go.
 
@@ -137,6 +140,19 @@ card.
   the sample. The lights chosen are kept, by each room's id.
 - **Dashboard card:** whether it's ready, and its private file (below).
 - **Appearance** and **Seasonal look**, as in the other add-ons.
+
+## Decorations
+
+Trees, garlands, wreaths, a snowman and lights on the house are up from
+1 December to 6 January, and pumpkins from 18 October to 2 November, by the
+date where you're looking. **Settings › Decorations** can keep them up all
+year or put them away, and each can have its own time on the **Edit** tab.
+
+Those with lights are under **Decorations** in Settings › Rooms and lights:
+pick the light, smart plug or helper that works each one. It's lit while that's
+on, and is tapped to switch it, on its own floor (or the ground floor for lights
+on the house). One with nothing chosen is lit after dark. A tree near a window
+of its room can be seen from outside, and lights its room a little.
 
 ## The dashboard card
 
@@ -260,6 +276,14 @@ goes back to the file before it.
   stringlights from `x`, `y` at height `z0` to `to` `[x, y, z]` (`n` bulbs,
   `sag`, `posts`: 1 for one at each end, 2 for the far end only).
   With an `id` and a `name` it's in Settings › Rooms and lights.
+- **Decorations:** xmastree (`w`, `h`, `baubles`: colours), garland (from `x`,
+  `y` at `z0` to `to` `[x, y, z]`, in `n` loops that `sag`), pumpkin and
+  snowman, in a floor's `items` or the garden's. fairylights, in the garden's:
+  `along` any of `roof`, `left` and `right` (the front of the house), and `path`
+  or `paths` of `[[x, y, z], …]` for anywhere else. `colors`: the bulbs'.
+  `season`: christmas, halloween or always, or `when`: `["12-01", "01-06"]`.
+  With an `id` and a `name` its lights are in Settings. A door's `wreath` is a
+  colour.
 - **On a wall:** `ext: 1` for something inside, on an outside wall, that's
   cut away with it (e.g. curtains); `cut: 1` on an inside wall. `out: 1` for
   something fixed outside, in the floor's `items`, its back to the wall.
@@ -293,5 +317,5 @@ Anything it doesn't know (e.g. another kind of furniture) is left out.
 
 `sensor.house_view_status`, and `sensor.house_view_rooms_lit`: how many rooms
 have a light on, with their names in its `rooms` attribute (and outside lights
-in `outside`). They show as
+in `outside`, decorations in `decorations`). They show as
 unavailable while the add-on is stopped.

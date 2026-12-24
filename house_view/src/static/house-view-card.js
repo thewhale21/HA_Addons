@@ -27,7 +27,7 @@
   const ortho = (r, d) => new Float32Array([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -1 / d, 0, 0, 0, 0, 1]);
 
   // ---------- the shaders ----------
-  const MAT = {plain: 0, brick: 1, rooftile: 2, boards: 3, tiles: 4, carpet: 5, grass: 6, gravel: 7, slabs: 8, glass: 9, lamp: 10, marble: 11, fence: 12, laminate: 13, leaves: 14, render: 15, concrete: 16, soil: 17, screen: 18, stripes: 19, herring: 20, solar: 21, wool: 22, lit: 23};
+  const MAT = {plain: 0, brick: 1, rooftile: 2, boards: 3, tiles: 4, carpet: 5, grass: 6, gravel: 7, slabs: 8, glass: 9, lamp: 10, marble: 11, fence: 12, laminate: 13, leaves: 14, render: 15, concrete: 16, soil: 17, screen: 18, stripes: 19, herring: 20, solar: 21, wool: 22, lit: 23, bulb: 24, clear: 25};
   const MAXR = 32, MAXW = 8;
   // (wall: 1 a wall inside, 2 an outside one with the way it faces: both cut down while you look in;
   // 3 the garden's own fence, with the way out: low where it's between you and the garden)
@@ -101,6 +101,8 @@
       int m = int(vMat.x + .5), room = int(floor(vMat.y + .5)); vec3 n = normalize(vNor), view = normalize(uEye - vWorld);
       vec4 lit = room >= 0 ? uRoom[room] : vec4(0.);
       vec3 base = pow(vCol, vec3(2.2)), glowing = vec3(0.);
+      if (m == 24) { if (lit.a < .01) { base *= .5; } else { oCol = vec4(mix(vCol, vec3(1.), .32) * mix(1., 1.08, uNight), 1.); return; } }   // (a decoration's bulb: its own colour)
+      if (m == 25) { ivec2 q = ivec2(gl_FragCoord.xy); if (((q.x + q.y) & 1) == 0 || lit.a > .02 && (q.x & 1) == 0) discard; m = 9; }   // (glass you can see a Christmas tree through)
       if (m == 10) { if (lit.a < .01) discard; oCol = vec4(mix(pow(lit.rgb, vec3(.45)), vec3(1.), .55), 1.); return; }
       if (vTop > .5 && n.z > .5) base = pow(mix(vCol, vec3(.93, .91, .87), .85), vec3(2.2)); else base = material(m, vUv, base);
       if (dot(n, view) < 0.) n = -n;
@@ -136,7 +138,7 @@
     precision highp float;${VS_COMMON}
     uniform mat4 uLight; flat out float vM; out float vOver; void main() { vM = aMat.x; gl_Position = uLight * vec4(placed(vOver) + uOff, 1.); }`;
   const FS_SH = `#version 300 es
-    precision mediump float; flat in float vM; in float vOver; void main() { if (vOver > 0. || vM > 8.5 && vM < 10.5) discard; }`;
+    precision mediump float; flat in float vM; in float vOver; void main() { if (vOver > 0. || vM > 8.5 && vM < 10.5 || vM > 23.5) discard; }`;
   // ---------- the builder ----------
   const hex = (h) => { const s = String(h || '#cccccc'); return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255); };
   const shadeOf = (h, k) => { const c = hex(h).map((v) => clamp(k > 0 ? v + (1 - v) * k : v * (1 + k))); return '#' + c.map((v) => round(v * 255).toString(16).padStart(2, '0')).join(''); };
@@ -293,7 +295,9 @@
         if (!q) slice(s0, s1, 0, null, ends[0], ends[1]); else { if (q.o.z0 > .01) slice(s0, s1, 0, q.o.z0, 0, 0); slice(s0, s1, q.o.z1, null, 0, 0); }
       }
     }
-    for (const o of open) fitting(M, o, F, B, wins);
+    // (a Christmas tree by its room's window can be seen through it from outside)
+    const by = (it, o) => o.k === 'window' && o.wall.ext && hypot(it.x - o.at[0], it.y - o.at[1]) < 2 && inside(it.x, it.y, o.wall.sides[0].r.poly), seen = (F.items || []).filter((it) => it.t === 'xmastree' && !it.away && !it.out && open.some((o) => by(it, o)));
+    for (const o of open) { o.clear = seen.some((it) => by(it, o)); fitting(M, o, F, B, wins); }
     // the floor in each room, and the slab under it all
     M.wall = [0, 0, 0];
     // (with an opening where stairs come up)
@@ -307,9 +311,10 @@
     if (F.porch) buildPorch(M, B, F.porch);
     // (what's fixed to the outside of the walls: part of the shell, and cut away with its wall)
     for (const it of F.items || []) if (it.out) { M.room = -1; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
+    for (const it of seen) { M.wall = [0, 0, 0]; M.room = F.rooms.find((r) => inside(it.x, it.y, r.poly)).i; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
     M.shell = M.v.length / 16;   // (what comes after is hidden while the floor is covered)
     for (const b of F.blocks || []) { M.room = b.room ? (F.rooms.find((r) => r.id === b.room) || {i: -1}).i : -1; M.wall = [1, 0, 0]; M.box(b.rect[0], b.rect[1], 0, b.rect[2], b.rect[3], b.h || h, b.color || '#f4f1ea', MAT[b.mat] || 0); M.wall = [0, 0, 0]; }
-    for (const it of F.items || []) { if (it.out) continue; M.wall = [0, 0, 0]; const rm = F.rooms.find((r) => inside(it.x, it.y, r.poly)); M.room = rm ? rm.i : -1; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
+    for (const it of F.items || []) { if (it.out || seen.includes(it)) continue; M.wall = [0, 0, 0]; const rm = F.rooms.find((r) => inside(it.x, it.y, r.poly)); M.room = rm ? rm.i : -1; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
     for (const r of F.rooms) for (const [x, y, z] of r.lamps) { M.room = r.i; M.ball(x, y, z, .11, '#fff2c8', MAT.lamp, 1, 10); }
     return {wins, list, open, h};
   }
@@ -321,7 +326,7 @@
     // (in the wall's own directions: x along it, y through it; outside is towards -y·flip)
     M.at(o.p[0], o.p[1], 0, r, () => {
       const y = w.ext ? -flip * .05 : 0, fr = .05, F0 = (x0, x1, z0, z1, d = .035, col = white) => { M.room = w.ext ? -1 : room; M.box(x0, y - d, z0, x1, y + d, z1, col); };
-      const pane = (x0, x1, z0, z1) => { M.room = room; M.face([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], '#9fc4dc', MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], [0, -flip, 0]); };
+      const pane = (x0, x1, z0, z1) => { M.room = room; M.face([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], '#9fc4dc', o.clear ? MAT.clear : MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], [0, -flip, 0]); };
       const frame = (x0, x1, z0, z1, cols = 1, rows = 0, lead = 0) => {
         F0(x0, x0 + fr, z0, z1); F0(x1 - fr, x1, z0, z1); F0(x0 + fr, x1 - fr, z1 - fr, z1); F0(x0 + fr, x1 - fr, z0, z0 + fr); pane(x0 + fr, x1 - fr, z0 + fr, z1 - fr);
         for (let i = 1; i < cols; i++) { const x = lerp(x0, x1, i / cols); F0(x - fr * .6, x + fr * .6, z0 + fr, z1 - fr); } for (let i = 1; i < rows; i++) { const z = lerp(z0, z1, i / rows); F0(x0 + fr, x1 - fr, z - .012, z + .012, .02); }
@@ -339,7 +344,7 @@
       else if (o.k === 'french') { lining(); for (const s of [-1, 1]) leaf(s * (W / 2 - .035), -s, W / 2 - .037, live !== undefined ? live * (o.open || 75) : o.open ?? 0, o.color || white, 1, o.swing === '-' ? -1 : 1); }
       else if (o.k === 'folding' && (live !== undefined ? live < .5 : o.open === 0)) { lining(); const n = o.leaves || 3, e = (W - .07) / n; for (let i = 0; i < n; i++) { const a = -W / 2 + .035 + i * e, z = o.z1 - .04; M.room = room; const B = (x0, x1, z0, z1, d = .02) => M.box(x0, -d, z0, x1, d, z1, white); B(a + .005, a + .09, .01, z); B(a + e - .09, a + e - .005, .01, z); B(a + .09, a + e - .09, z - .1, z); B(a + .09, a + e - .09, .01, .5); for (const k of [-1, 1]) M.face([[a + .09, k * .004, .5], [a + e - .09, k * .004, .5], [a + e - .09, k * .004, z - .1], [a + .09, k * .004, z - .1]], '#9fc4dc', MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], [0, k, 0]); B(a + e / 2 - .01, a + e / 2 + .01, .5, z - .1, .012); for (let j = 1; j < 4; j++) B(a + .09, a + e - .09, .5 + j * (z - .6) / 4 - .01, .5 + j * (z - .6) / 4 + .01, .012); } }
       else if (o.k === 'folding') { lining(); const m = W / 4; for (const s of [-1, 1]) for (let i = 0; i < 2; i++) M.at(s * (W / 2 - .05), 0, 0, 0, () => { M.room = room; M.box(s > 0 ? -.42 : 0, i * .09 - .07, .01, s > 0 ? 0 : .42, i * .09 - .03, o.z1 - .04, white); }); }
-      else if (o.k === 'front') { const d = min(.92, W * .58), sl = (W - d) / 2; lining(); if (o.top) { const z = o.z1; frame(-W / 2 + .03, W / 2 - .03, z - o.top, z - .03); o.z1 = z - o.top; } if (sl > .15) { frame(-W / 2 + .03, -d / 2, 0, o.z1 - .03, 1, 4); frame(d / 2, W / 2 - .03, 0, o.z1 - .03, 1, 4); } M.room = -1; leaf(-d / 2, 1, d, 70 * (live || 0), paint, 0); for (let i = 0; i < (ajar ? 0 : o.lights || 0); i++) { const x = (i - (o.lights - 1) / 2) * .26; M.room = room; for (const s of [-1, 1]) M.face([[x - .055, y + s * .03, 1.0], [x + .055, y + s * .03, 1.0], [x + .055, y + s * .03, 1.85], [x - .055, y + s * .03, 1.85]], '#9fc4dc', MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], [0, s, 0]); } }
+      else if (o.k === 'front') { const d = min(.92, W * .58), sl = (W - d) / 2; lining(); if (o.top) { const z = o.z1; frame(-W / 2 + .03, W / 2 - .03, z - o.top, z - .03); o.z1 = z - o.top; } if (sl > .15) { frame(-W / 2 + .03, -d / 2, 0, o.z1 - .03, 1, 4); frame(d / 2, W / 2 - .03, 0, o.z1 - .03, 1, 4); } M.room = -1; leaf(-d / 2, 1, d, 70 * (live || 0), paint, 0); if (o.wreath && !o.bare) M.at(-d / 2, y, 0, 70 * (live || 0), () => M.at(d / 2, -flip * .03, o.z1 * .7, flip > 0 ? 0 : 180, () => PIECES.wreath(M, {c: o.wreath}))); for (let i = 0; i < (ajar ? 0 : o.lights || 0); i++) { const x = (i - (o.lights - 1) / 2) * .26; M.room = room; for (const s of [-1, 1]) M.face([[x - .055, y + s * .03, 1.0], [x + .055, y + s * .03, 1.0], [x + .055, y + s * .03, 1.85], [x - .055, y + s * .03, 1.85]], '#9fc4dc', MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], [0, s, 0]); } }
       else if (o.k === 'garage') { M.room = -1; const up = (live || 0) * .88 * o.z1; for (let i = 0; i < 9; i++) if (i * o.z1 / 9 + up < o.z1 - .02) M.box(-W / 2, y - .03, i * o.z1 / 9 + .012 + up, W / 2, y + .03, min(o.z1, (i + 1) * o.z1 / 9 + up), i % 2 ? '#f1f0ec' : '#e9e8e3'); F0(-W / 2, -W / 2 + .06, 0, o.z1, .06); F0(W / 2 - .06, W / 2, 0, o.z1, .06); }
       else if (o.k === 'arch' || o.k === 'gap') { if (!w.ext) lining(); }
       if (o.shut > .02) { M.room = room; const yb = w.ext ? flip * (w.t / 2 + .015) : 0, zt = o.z1 + .04, zl = lerp(zt, o.k === 'window' ? o.z0 - .02 : .05, o.shut); M.box(-W / 2 - .04, yb - .012, zl, W / 2 + .04, yb + .012, zt, o.blind || '#ded8ca'); M.box(-W / 2 - .04, yb - .018, zl - .02, W / 2 + .04, yb + .018, zl + .01, '#c9c2b3'); }
@@ -353,11 +358,31 @@
   const spindle = (M, x, y, z, h, c) => { M.box(x - .017, y - .017, z, x + .017, y + .017, z + h * .2, c); M.tube(x, y, z + h * .2, z + h * .5, .011, .018, c, 0, 6, false); M.tube(x, y, z + h * .5, z + h * .8, .018, .011, c, 0, 6, false); M.box(x - .017, y - .017, z + h * .8, x + .017, y + .017, z + h, c); };
   const disc = (M, x, y, z, r, c, n = 24, mat = 0) => M.face(Array.from({length: n}, (_, i) => [x + cos(i / n * 2 * PI) * r, y, z + sin(i / n * 2 * PI) * r]), c, mat, null, [0, -1, 0]);
   // an outside light's glow, there while it's on (its place among the rooms: see setHouse)
-  const LIGHTS = ['lantern', 'pendant', 'postlight', 'spotlight', 'stringlights'];
+  const LIGHTS = ['lantern', 'pendant', 'postlight', 'spotlight', 'stringlights', 'xmastree', 'garland', 'fairylights', 'pumpkin'];
+  // Decorations, and when they're up (month-day): `season` or `when` on one says otherwise
+  const DECOR = {xmastree: 'christmas', garland: 'christmas', fairylights: 'christmas', snowman: 'christmas', pumpkin: 'halloween'}, SEASONS = {christmas: ['12-01', '01-06'], halloween: ['10-18', '11-02']};
+  const isUp = (o, season, mode, day) => { if (mode === 'on' || mode === 'off') return mode === 'on'; const s = o.season || season; if (s === 'always') return true; const [a, b] = Array.isArray(o.when) && o.when.length === 2 ? o.when : SEASONS[s] || SEASONS.christmas; return a <= b ? day >= a && day <= b : day >= a || day <= b; };
+  const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  const BULBS = ['#ffd9a0'];
+  /* Where lights on a house run: `along` some of roof (its front edge, up and over a gable there), left and right (down
+   * the front's corners), and any `path` or `paths` of [x, y, z] of their own. z is from the ground. */
+  function fairyRuns(o, H) {
+    const out = [...(o.paths || []), ...(o.path ? [o.path] : [])].filter((p) => Array.isArray(p) && p.length > 1), al = o.along || [], T = (H.roofs || []).filter((r) => r.rect && ['gable', 'hip', 'flat'].includes(r.t)).sort((a, b) => (b.eaves ?? b.z) - (a.eaves ?? a.z))[0]; if (!T || !al.length) return out;
+    const [x0, y0, x1] = T.rect, flat = T.t === 'flat', front = T.t === 'gable' && T.axis === 'y', half = (front ? x1 - x0 : T.rect[3] - y0) / 2, k = flat ? 0 : (T.ridge - T.eaves) / half, v = flat ? .12 : T.over_ ?? .28, e = (flat ? T.z : T.eaves) - (flat ? .06 : v * k), y = y0 - (front ? .2 : v + .08);
+    if (al.includes('roof')) {
+      if (front) out.push([[x0 - v, y, e], [(x0 + x1) / 2, y, T.ridge - .04], [x1 + v, y, e]]);
+      else { const L = [[x0 - .1, y, e]]; for (const g of (H.roofs || []).filter((r) => r.t === 'frontgable' && r.over === T.over).sort((a, b) => a.x0 - b.x0)) { const m = (g.x0 + g.x1) / 2, h = (g.x1 - g.x0) / 2, dz = .2 * (g.ridge - g.eaves) / h, q = g.y - .2; L.push([m - h - .2, y, e], [m - h - .2, q, g.eaves - dz], [m, q, g.ridge - .02], [m + h + .2, q, g.eaves - dz], [m + h + .2, y, e]); } L.push([x1 + (T.cut === 'max' ? 0 : .1), y, e]); out.push(L); }
+    }
+    for (const [s, x, d] of [['left', x0, 1], ['right', x1, -1]]) if (al.includes(s)) out.push([[x + d * .05, y0 - .04, e], [x + d * .05, y0 - .04, .3]]);
+    return out;
+  }
+  const runAt = (P, s) => { for (let i = 0; i + 1 < P.length; i++) { const l = hypot(...P[i].map((v, k) => P[i + 1][k] - v)); if (s <= l || i + 2 === P.length) { const t = l ? min(1, s / l) : 0; return P[i].map((v, k) => lerp(v, P[i + 1][k], t)); } s -= l; } return P[0]; }, runLen = (P) => P.slice(1).reduce((t, p, i) => t + hypot(...p.map((v, k) => v - P[i][k])), 0);
+  const gem = (M, x, y, z, r, c, mat) => { const V = [[r, 0, 0], [0, r, 0], [-r, 0, 0], [0, -r, 0]].map((q) => [x + q[0], y + q[1], z]); for (let i = 0; i < 4; i++) { const a = V[i], b = V[(i + 1) % 4]; M.face([a, b, [x, y, z + r]], c, mat); M.face([b, a, [x, y, z - r]], c, mat); } };
+  const bulb = (M, o, x, y, z, r, i) => { const C = o.colors && o.colors.length ? o.colors : BULBS, was = M.room; M.room = o.light >= 0 ? o.light : was; gem(M, x, y, z, r, C[i % C.length], MAT.bulb); M.room = was; };
   // a string of lights: where it is, t of the way along (from x, y at z0 to `to`), hanging down between its ends
   const strung = (o, t) => { const a = o.z0 ?? 2.3, [X, Y, Z = a] = o.to || [o.x + 3, o.y, a], d = o.sag ?? hypot(X - o.x, Y - o.y) * .07; return [(X - o.x) * t, (Y - o.y) * t, lerp(a, Z, t) - 4 * d * t * (1 - t)]; };
   // where an outside light shines from: [x, y, z] from its own place, before it's turned
-  const shineAt = (o) => o.t === 'stringlights' ? [.2, .5, .8].map((t) => strung(o, t)) : [o.t === 'pendant' ? [0, -.08, o.z0 || 1.9] : o.t === 'postlight' ? [0, 0, (o.h || .9) - .1] : o.t === 'spotlight' ? [0, .35, .45] : [0, -.08, o.h || 1.9]];
+  const shineAt = (o) => o.t === 'xmastree' ? [[0, 0, (o.h || 2) * .5]] : o.t === 'pumpkin' ? [[0, -.25, .2]] : o.t === 'garland' ? [strung(o, .5)] : o.t === 'stringlights' ? [.2, .5, .8].map((t) => strung(o, t)) : [o.t === 'pendant' ? [0, -.08, o.z0 || 1.9] : o.t === 'postlight' ? [0, 0, (o.h || .9) - .1] : o.t === 'spotlight' ? [0, .35, .45] : [0, -.08, o.h || 1.9]];
   const glow = (M, o, x, y, z, r) => { if (!(o.light >= 0)) return; const was = M.room; M.room = o.light; M.ball(x, y, z, r, '#fff2c8', MAT.lamp, 1, 10); M.room = was; };
   const PIECES = {
     sofa(M, o) { const w = o.w || 2.1, d = o.d || .92, c = o.c || '#5c636b', q = shadeOf(c, .08), ch = o.chaise; M.box(-w / 2, -d / 2, .06, w / 2, d / 2, .4, shadeOf(c, -.1)); M.box(-w / 2, d / 2 - .24, .4, w / 2, d / 2, .82, c); for (const s of [-1, 1]) M.box(s > 0 ? w / 2 - .2 : -w / 2, -d / 2, .4, s > 0 ? w / 2 : -w / 2 + .2, d / 2, .62, c); const n = max(2, round((w - .4) / .75)), cw = (w - .44) / n; for (let i = 0; i < n; i++) { const x = -w / 2 + .22 + i * cw; M.box(x + .012, -d / 2 + .02, .4, x + cw - .012, d / 2 - .25, .5, q); M.box(x + .03, d / 2 - .36, .5, x + cw - .03, d / 2 - .2, .86, q); }
@@ -438,6 +463,19 @@
     lantern(M, o) { const z = o.h || 1.9; M.box(-.02, -.02, z + .1, .02, .1, z + .14, '#1c1d20'); M.box(-.08, -.16, z - .12, .08, 0, z + .1, '#26282c'); M.box(-.06, -.165, z - .1, .06, .005, z + .08, '#f3e6c0'); M.box(-.1, -.18, z + .1, .1, .02, z + .13, '#1c1d20'); glow(M, o, 0, -.08, z, .115); },
     // a lantern hung on a chain, e.g. in a porch: from h down to z0
     pendant(M, o) { const z = o.z0 || 1.9, h = o.h || 2.5, c = o.c || '#2a2b2e'; M.tube(0, 0, z + .17, h, .008, .008, c, 0, 6); M.tube(0, 0, z + .1, z + .19, .1, .02, c, 0, 4); M.box(-.075, -.075, z - .1, .075, .075, z + .1, '#f3ecd8'); for (const x of [-1, 1]) for (const y of [-1, 1]) M.box(x * .078 - .008, y * .078 - .008, z - .12, x * .078 + .008, y * .078 + .008, z + .11, c); M.box(-.09, -.09, z - .13, .09, .09, z - .1, c); glow(M, o, 0, 0, z, .12); },
+    // for the season: a tree w wide and h high, a wreath, a garland from x, y at z0 to `to` in n swags, lights on the house
+    xmastree(M, o) {
+      const h = o.h || 2, R = (o.w || h * .56) / 2, G = o.c || '#2f5c3a', B = o.baubles || ['#b3262e', '#d9b45a', '#e8e4dc'], z0 = h * .13, H = h * .93 - z0, rad = (t) => R * (1 - t) + .02; M.tube(0, 0, 0, z0 + .1, .04, .04, '#5b4330', 0, 8); M.tube(0, 0, 0, .2, R * .34, R * .42, o.pot || '#8a6a4a', 0, 14);
+      for (let i = 0; i < 6; i++) { const a = i / 6, b = min(1, a + .3); M.tube(0, 0, z0 + H * a, z0 + H * b, rad(a) * (.94 + .06 * hash(i, 3)), rad(b) * .5, shadeOf(G, (i % 3 - 1) * .07), MAT.leaves, 16, false); }
+      for (let i = 0; i < 190; i++) { const t = (i + .5) / 193, a = i * 2.39996, r = rad(t) * .93 + .015; bulb(M, o, cos(a) * r, sin(a) * r, z0 + H * (t * .97 + .015), .0145, i); }
+      for (let i = 0; i < 26; i++) { const t = (i + .6) / 29, a = i * 2.39996 + .9, r = rad(t) * .95; M.ball(cos(a) * r, sin(a) * r, z0 + H * t + .01, .034, B[i % B.length], 0, 1, 6); }
+      const S = Array.from({length: 10}, (_, i) => { const a = PI / 2 + i * PI / 5, r = i % 2 ? .045 : .11; return [cos(a) * r, sin(a) * r]; }); for (const s of [-1, 1]) for (let i = 0; i < 10; i++) { const p = S[i], q = S[(i + 1) % 10], z = h * .95 + .05; M.face([[p[0], 0, z + p[1]], [q[0], 0, z + q[1]], [0, s * .025, z]], '#f2cf6b', 0, null, [0, s, 0]); }
+    },
+    wreath(M, o) { const R = o.r0 || .19, c = /^#/.test(o.c || '') ? o.c : '#8e2437'; for (let i = 0; i < 20; i++) { const a = i / 20 * 2 * PI, k = R + (i % 2 ? .035 : -.02); M.ball(cos(a) * k, -.03, sin(a) * k, .055, ['#2f5c3a', '#3c6d45', '#28502f'][i % 3], MAT.leaves, 1, 6, .3, i); } for (let i = 0; i < 9; i++) { const a = i / 9 * 2 * PI + .2; M.ball(cos(a) * R, -.075, sin(a) * R, .042, shadeOf(c, (i % 3 - 1) * .12), 0, 1, 6); } },
+    garland(M, o) { const n = o.n || max(1, round(hypot(...strung(o, 1).slice(0, 2)) / 1.1)), G = o.c || '#33603d', a = o.z0 ?? 1.2, e = o.to || [o.x + 1.4, o.y, a], d = [e[0] - o.x, e[1] - o.y, (e[2] ?? a) - a], L = hypot(...d), N = max(8, round(L / .055)), sag = o.sag ?? .12; for (let i = 0; i <= N; i++) { const t = i / N, u = t * n % 1, p = [d[0] * t, d[1] * t, a + d[2] * t - 4 * sag * u * (1 - u)], j = (k) => (hash(i, k) - .5) * .05; M.ball(p[0] + j(1), p[1] + j(2), p[2] + j(3), .052 + hash(i, 4) * .016, shadeOf(G, (i % 3 - 1) * .1), MAT.leaves, .9, 6, .35, i); for (const s of [0, 1]) bulb(M, o, p[0] + j(5 + s) * 2.4, p[1] + j(7 + s) * 2.4, p[2] + .03 + j(9 + s) * 1.6, .014, i + s); if (i % 5 === 2) M.ball(p[0], p[1], p[2] - .05, .032, ['#b3262e', '#d9b45a'][i % 2], 0, 1, 6); } },
+    fairylights(M, o) { let n = 0; for (const P of o.runs || []) { const L = runLen(P), gap = clamp(L / 700, o.gap || .024, .3), Q = P.map((p) => [p[0] - o.x, p[1] - o.y, p[2]]); for (let i = 0; i + 1 < Q.length; i++) M.limb(Q[i], Q[i + 1], .007, .007, '#24402b', 4); for (let s = 0; s <= L; s += gap, n++) { const p = runAt(Q, s), j = (k) => (hash(n, k) - .5) * .13; bulb(M, o, p[0] + j(1), p[1] - .025 - abs(j(2)) * .5, p[2] + j(3), .019, floor(hash(n, 4) * 97)); } } },
+    pumpkin(M, o) { const r = (o.w || .34) / 2, c = o.c || '#d9731f', q = r * .8; for (let i = 0; i < 9; i++) { const a = i / 9 * 2 * PI; M.ball(cos(a) * r * .48, sin(a) * r * .48, q, r * .56, i % 2 ? c : shadeOf(c, -.08), 0, 1.35, 8); } M.tube(0, 0, q * 1.7, q * 2.25, r * .13, r * .08, '#5f6b38', 0, 6); const f = (P) => { const was = M.room; if (o.light >= 0) M.room = o.light; for (const [k, m] of [[0, 0], [.004, MAT.lamp]]) if (!k || o.light >= 0) M.face(P.map(([x, z]) => [x * r, -r * 1.07 - k - .004, q + z * r]), k ? '#ffd27a' : '#2a1608', m, null, [0, -1, 0]); M.room = was; }; f([[-.5, .15], [-.16, .15], [-.33, .48]]); f([[.16, .15], [.5, .15], [.33, .48]]); f([[-.5, -.12], [-.25, -.38], [.25, -.38], [.5, -.12], [.2, -.2], [-.2, -.2]]); },
+    snowman(M, o) { const h = o.h || 1.4, w = '#f3f6f9', a = h * .23, b = h * .17, c = h * .12; M.ball(0, 0, a * .9, a, w, 0, .95, 14); M.ball(0, 0, a * 1.75 + b * .7, b, w, 0, .95, 12); const z = a * 1.75 + b * 1.45 + c * .75; M.ball(0, 0, z, c, w, 0, 1, 12); M.limb([0, -c * .9, z], [0, -c * 1.9, z - .01], .022, .004, '#e0792b', 6); for (const s of [-1, 1]) { M.ball(s * c * .36, -c * .88, z + c * .3, .016, '#1c1d20', 0, 1, 6); M.limb([s * b * .8, 0, a * 1.75 + b * .9], [s * b * 2.3, -.05, a * 1.75 + b * 1.7], .014, .008, '#5b4330', 5); } for (let i = 0; i < 3; i++) M.ball(0, -b * .97, a * 1.75 + b * (.4 + i * .35), .018, '#1c1d20', 0, 1, 6); M.tube(0, 0, z - c * .95, z - c * .6, c * .95, c * .9, o.c || '#b3262e', 0, 14); M.tube(0, 0, z + c * .75, z + c * .85, c * 1.35, c * 1.35, '#1f2125', 0, 16); M.tube(0, 0, z + c * .85, z + c * 1.95, c * .82, c * .82, '#1f2125', 0, 16); },
     // in the garden: a light on a post, a spotlight on a spike (it points to its back), and a string of bulbs
     postlight(M, o) { const h = o.h || .9, c = o.c || '#2a2b2e', big = h > 1.6, w = big ? .13 : .07; M.tube(0, 0, 0, .03, w + .02, w + .02, c, 0, 12); M.tube(0, 0, 0, h - .2, big ? .045 : .05, big ? .035 : .05, c, 0, 10); M.box(-w, -w, h - .2, w, w, h - .18, c); M.box(-w + .015, -w + .015, h - .18, w - .015, w - .015, h - .03, '#f3ecd8'); for (const x of [-1, 1]) for (const y of [-1, 1]) M.box(x * (w - .01) - .008, y * (w - .01) - .008, h - .18, x * (w - .01) + .008, y * (w - .01) + .008, h - .03, c); M.tube(0, 0, h - .03, h + .03, w * 1.35, .02, c, 0, 4); glow(M, o, 0, 0, h - .1, w * 1.25); },
     spotlight(M, o) { const c = o.c || '#2a2b2e'; M.tube(0, 0, 0, .14, .012, .012, c, 0, 6); M.limb([0, -.07, .13], [0, .07, .25], .045, .06, c, 12); M.limb([0, .07, .25], [0, .078, .257], .052, .052, '#f3ecd8', 12); glow(M, o, 0, .085, .26, .06); },
@@ -489,7 +527,7 @@
     steps(M, o) { const w = o.w || 1.4; M.box(-w / 2, -.35, 0, w / 2, .35, .1, '#a9553c', MAT.brick); },
   };
   // (ext: 1 for what hangs on an outside wall, its back to it: it's cut away with the wall)
-  const furniture = (M, it, F) => { const fn = PIECES[it.t]; if (!fn) return; if (it.ext || it.out) { const b = [0, it.out ? -1 : 1, 0], n = M.mn ? M.mn(b) : b; M.wall = [2.5, n[0], n[1]]; } else if (it.cut) M.wall = [1.5, 0, 0]; fn(M, it, F); M.wall = [0, 0, 0]; };
+  const furniture = (M, it, F) => { const fn = PIECES[it.t]; if (!fn || it.away) return; if (it.ext || it.out) { const b = [0, it.out ? -1 : 1, 0], n = M.mn ? M.mn(b) : b; M.wall = [2.5, n[0], n[1]]; } else if (it.cut) M.wall = [1.5, 0, 0]; fn(M, it, F); M.wall = [0, 0, 0]; };
 
   // ---------- roofs, porches, chimneys ----------
   function buildRoof(M, B, r) {
@@ -572,7 +610,7 @@
       if (k === 'spiky') { for (let i = 0; i < 46; i++) { const a = i * 2.4, e = .25 + hash(i, 1) * 1.2, l = h * (.75 + hash(i, 2) * .4), d = [cos(a) * cos(e), sin(a) * cos(e), sin(e)], n = [-sin(a) * .035, cos(a) * .035, 0], m = d.map((v, j) => [x, y, .1][j] + v * l * .55), q = d.map((v, j) => [x, y, .02][j] + v * l * (j === 2 ? .88 : 1)); M.face([[x, y, .1], m.map((v, j) => v + n[j]), q, m.map((v, j) => v - n[j])], ['#6f9a4c', '#86ad5c', '#5b8542'][i % 3], 0, null, unit([-d[0] * .4, -d[1] * .4, 1])); } continue; }
       if (k === 'fir') { M.tube(x, y, 0, h * .2, h * .03, h * .025, '#5b4330'); for (let i = 0; i < 4; i++) M.tube(x, y, h * (.14 + i * .2), h * (.46 + i * .18), h * (.24 - i * .045), .03, ['#3c6a4a', '#437552', '#4b805a', '#548b63'][i], MAT.leaves, 14, false); continue; } M.tube(x, y, 0, h * .55, h * .026, h * .016, '#7a5c41', 0, 8); for (let i = 0; i < 6; i++) { const a = i * 2.4 + x, q = h * .16 * (i ? 1 : 0); M.ball(x + cos(a) * q, y + sin(a) * q, h * (.6 + .07 * i), h * (.23 - .014 * i), ['#6f9e4d', '#7fae58', '#5f8d44', '#8bb863'][i % 4], MAT.leaves, .85, 10, .3, i + x); } }
     for (const b of S.hedges || []) { const [ax, ay, bx, by, h = 1.2, w = .8, hc] = b, L = hypot(bx - ax, by - ay), n = max(1, round(L / .7)); for (let i = 0; i <= n; i++) { const t = i / n; for (const k of [0, 1]) M.ball(lerp(ax, bx, t) + (hash(i, k) - .5) * .2, lerp(ay, by, t) + (hash(k, i) - .5) * .2, h * (.36 + k * .34), w * (.62 + .12 * hash(i, 5)), hc ? shadeOf(hc, [0, .12, -.14][(i + k) % 3]) : ['#5c8a45', '#6b9a50', '#4f7b3d'][(i + k) % 3], MAT.leaves, .8, 9, .35, i * 3 + k); } }
-    for (const it of S.items || []) if (it.t !== 'bin' && (!it.id || LIGHTS.includes(it.t))) M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it));   // (what can come and go is a part of its own)
+    for (const it of S.items || []) if (it.t !== 'bin' && it.t !== 'fairylights' && (!it.id || LIGHTS.includes(it.t))) M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it));   // (what can come and go is a part of its own)
   }
   // ---------- the view ----------
   const STYLE = `
@@ -655,16 +693,27 @@
 
     // ---------- the house ----------
     setHouse(house) { if (this.failed) this.say(''); this.failed = false; this.el.classList.remove('broken'); try { this.putHouse(house); } catch (e) { this.broke(e); } }
+    /* Decorations: 'season' up at their time of year (the usual), 'on' always, 'off' never */
+    setDecor(mode) { this.decor = mode || 'season'; const s = `${this.decor}/${today()}`; if (s === this.dressed || !this.house) return; const was = JSON.stringify(this.ups); this.dress(JSON.parse(this.raw)); if (JSON.stringify(this.ups) !== was) this.setHouse(JSON.parse(this.raw)); }
+    dress(H) {
+      const mode = this.opt.decor || this.decor || 'season', day = today(); this.dressed = `${this.decor || 'season'}/${day}`; this.ups = []; const see = (o, s, k) => { o[k] = !isUp(o, s, mode, day); this.ups.push(o[k]); };
+      for (const B of [H, ...(H.outbuildings || [])]) for (const F of B.floors || []) { for (const o of F.openings || []) if (o.wreath) see(o, 'christmas', 'bare'); for (const it of F.items || []) if (DECOR[it.t] || it.season || it.when) see(it, DECOR[it.t], 'away'); }
+      for (const it of (H.site || {}).items || []) { if (DECOR[it.t] || it.season || it.when) see(it, DECOR[it.t], 'away'); if (it.t === 'fairylights') it.runs = fairyRuns(it, H); }
+    }
+    // the colour a decoration's lights throw: its bulbs', together
+    tint(it) { const C = (it.t === 'pumpkin' ? ['#ff9a3c'] : it.colors && it.colors.length ? it.colors : BULBS).map(hex); return [0, 1, 2].map((k) => round(255 * C.reduce((t, c) => t + c[k], 0) / C.length)); }
+    // four places along a string of lights, for the light it throws; and its lowest, where it's tapped
+    along(it) { const R = it.runs || [], T = R.reduce((t, p) => t + runLen(p), 0), out = [.12, .37, .62, .87].map((k) => { let s = k * T; for (const P of R) { const l = runLen(P); if (s <= l) { const p = runAt(P, s); return [p[0], p[1] - .35, p[2]]; } s -= l; } return [it.x, it.y, 1]; }), low = R.flat().reduce((a, p) => !a || p[2] < a[2] ? p : a, null) || [it.x, it.y, 1]; out.low = [low[0], low[1], clamp(low[2], .9, 2)]; return out; }
     putHouse(house) {
-      this.house = JSON.parse(JSON.stringify(house)); const H = this.house; this.rooms = []; this.floors = [];
-      const take = (B, out) => { for (const F of B.floors || []) { this.floors.push({F, B, out, i: this.floors.length}); for (const r of F.rooms) { r.i = this.rooms.length < MAXR ? this.rooms.length : -1; r.mid = middle(r.poly); r.area = abs(area2(r.poly)) / 2; r.lamps = (r.lamps || [r.mid]).map((p) => [p[0], p[1], p[2] ?? min((F.height || 2.5) - .32, F.attic ? 1.75 : 9)]); r.F = F; if (r.i >= 0) this.rooms.push(r); } } };
+      this.raw = JSON.stringify(house); this.house = JSON.parse(this.raw); const H = this.house; this.rooms = []; this.floors = [];
+      this.dress(H); const take = (B, out) => { for (const F of B.floors || []) { this.floors.push({F, B, out, i: this.floors.length}); for (const r of F.rooms) { r.i = this.rooms.length < MAXR ? this.rooms.length : -1; r.mid = middle(r.poly); r.area = abs(area2(r.poly)) / 2; r.lamps = (r.lamps || [r.mid]).map((p) => [p[0], p[1], p[2] ?? min((F.height || 2.5) - .32, F.attic ? 1.75 : 9)]); r.F = F; if (r.i >= 0) this.rooms.push(r); } } };
       take(H, false); for (const o of H.outbuildings || []) { o.brick = o.brick || H.brick; take(o, true); }
       // (an outside light with an id is much like a room: it has lights, a glow and a panel)
-      const lamps = (list, F) => { for (const it of list || []) if (it.id && LIGHTS.includes(it.t) && this.rooms.length < MAXR) {
-        const a = (it.r || 0) * PI / 180, c = cos(a), s = sin(a), z0 = F.id ? 0 : it.z ?? 0, at = shineAt(it).map(([x, y, z]) => [it.x + x * c - y * s, it.y + x * s + y * c, z + z0]), p = at[at.length >> 1]; it.light = this.rooms.length;
-        this.rooms.push({id: it.id, name: it.name || it.id, i: it.light, out: true, n: it.t === 'lantern' || it.t === 'pendant' ? [s, -c] : [0, 0], F, at: [p[0], p[1], p[2] + (F.z || 0)], glows: at.map((q) => [q[0], q[1], q[2] + (F.z || 0)]), mid: [p[0], p[1]], area: .4, poly: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [it.x + x * .9, it.y + y * .9]), lamps: [p]});
-      } };
-      for (const f of this.floors) lamps((f.F.items || []).filter((it) => it.out), f.F); lamps((H.site || {}).items, {z: 0});
+      const lamps = (list, F) => { for (const it of list || []) { delete it.light; if (it.id && !it.away && LIGHTS.includes(it.t) && this.rooms.length < MAXR) {
+        const a = (it.r || 0) * PI / 180, c = cos(a), s = sin(a), z0 = F.id ? 0 : it.z ?? 0, at = it.t === 'fairylights' ? this.along(it) : shineAt(it).map(([x, y, z]) => [it.x + x * c - y * s, it.y + x * s + y * c, z + z0]), p = it.t === 'fairylights' ? at.low : at[at.length >> 1]; it.light = this.rooms.length;
+        this.rooms.push({id: it.id, name: it.name || it.id, i: it.light, out: true, n: it.t === 'lantern' || it.t === 'pendant' ? [s, -c] : [0, 0], F, deco: !!DECOR[it.t], tint: DECOR[it.t] && this.tint(it), inn: F.id && !it.out ? (F.rooms.find((q) => inside(it.x, it.y, q.poly)) || {id: 0}).id : undefined, at: [p[0], p[1], p[2] + (F.z || 0)], glows: at.map((q) => [q[0], q[1], q[2] + (F.z || 0)]), mid: [p[0], p[1]], area: .4, poly: [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => [it.x + x * .9, it.y + y * .9]), lamps: [p]});
+      } } };
+      for (const f of this.floors) lamps((f.F.items || []).filter((it) => it.out || DECOR[it.t]), f.F); lamps((H.site || {}).items, {z: 0});
       this.moving = new Map(); this.link(true); this.now = this.rooms.map(() => [1, .8, .5, 0]); if (!this.views().some(([k]) => k === this.view)) this.view = 'house'; if (this.sel && !this.rooms.some((r) => r.id === this.sel)) this.sel = null;
       this.cv.setAttribute('aria-label', `${H.name || 'House'} in 3D. Drag to turn it, pinch or scroll to zoom, tap a room to go to it.`);
       this.build(); this.buttons(); this.names(); this.goal(true); this.tell(); this.wake();
@@ -676,7 +725,7 @@
       if (H.site) {
         const M = new Mesh(); buildSite(M, H.site); G.push(this.group('site', M, {z: -.07}));
         // (what comes and goes or moves: a car or a cable by its id, a bin, a gate)
-        for (const it of H.site.items || []) if (it.t === 'bin' || it.id && !LIGHTS.includes(it.t)) G.push(this.thing(it));
+        for (const it of H.site.items || []) if (!it.away && (it.t === 'bin' || it.t === 'fairylights' || it.id && !LIGHTS.includes(it.t))) G.push(this.thing(it));
         for (const w of H.site.fences || []) if (w.t === 'gate') G.push(this.thing(w));
       }
       for (const f of this.floors) {
@@ -693,7 +742,7 @@
     thing(it) { const q = new Mesh(), a = (it.r || 0) * PI / 180; if (it.line) buildFence(q, this.house.site, it); else q.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(q, it)); return this.group('thing', q, {z: -.07, it, go: it.t === 'car' ? [sin(a), -cos(a)] : [0, 0]}); }
     floorOf(f) {
       const {F, B} = f, M = new Mesh(), out = buildFloor(M, F, B, f.i), base = F.z || 0; this.wins = this.wins.filter((w) => w.f !== f); for (const w of out.wins) this.wins.push({...w, z: w.z + base, f});
-      for (const r of this.rooms) if (r.out && r.F === F) for (const [x, y, z] of r.glows) this.wins.push({x: x + r.n[0] * .12, y: y + r.n[1] * .12, z, a: 2.6 / Math.sqrt(r.glows.length), room: r.i, f});
+      for (const r of this.rooms) if (r.out && r.F === F && r.inn === undefined) for (const [x, y, z] of r.glows) this.wins.push({x: x + r.n[0] * .12, y: y + r.n[1] * .12, z, a: 2.6 / Math.sqrt(r.glows.length), room: r.i, f});
       return this.group('floor', M, {f, z: base, shell: M.shell, ...this.dark2(F, out, M)});
     }
     // One part drawn again, in its place: something in it moved
@@ -714,7 +763,9 @@
     // the dashboards rooms open: {room id: path}, and whether a tap goes straight there
     setPages(pages, straight) { this.pages = pages || {}; this.straight = !!straight; this.tell(); }
     // which cars are home (HouseView.whatsHome): one that isn't known is drawn, and a cable goes with its car
-    setHere(here) { const was = JSON.stringify(this.here || {}); this.here = {...this.here, ...here}; if (JSON.stringify(this.here) === was) return; for (const g of this.groups) if (g.kind === 'thing') g.show.t = this.view === 'all' || !this.isHere(g.it) ? 0 : 1; this.wake(); }
+    setHere(here) { const was = JSON.stringify(this.here || {}); this.here = {...this.here, ...here}; if (JSON.stringify(this.here) === was) return; for (const g of this.groups) if (g.kind === 'thing') g.show.t = this.shows(g.it); this.wake(); }
+    // (lights along the roof are with the whole house: with a floor open there's nothing for them to be on)
+    shows(it) { return this.view === 'all' || !this.isHere(it) || it.t === 'fairylights' && this.view !== 'house' ? 0 : 1; }
     isHere(it) { const H = this.here || {}; return H[it.id] !== false && !(it.car && H[it.car] === false); }
     // the thermostats (HouseView.placeClimate), and whether things can be turned on and off from here
     setClimate(places, can) { this.climate = places || {}; this.can = !!can && !!this.opt.control; const H = this.climate['*'] || [], c = H[0], t = c && !c.missing && c.now !== null ? this.deg(c.now) : ''; this.hbtn.hidden = !c; if (!c && this.heating === 'heat') this.heating = false; const html = `<svg viewBox="0 0 24 24" aria-hidden="true" class="${this.tone(c)}"><path d="M10 13.6V5a2 2 0 1 1 4 0v8.6a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></svg><span>Heating${t ? ' ' + t : ''}</span>`; if (this.hbtnWas !== html) { this.hbtnWas = html; this.hbtn.innerHTML = html; } this.names(); this.tell(); }
@@ -738,7 +789,7 @@
     // Which parts show, open and lifted off, for this view; and the camera to see them
     goal(quick) {
       const v = this.view, cur = this.floors.find((q) => q.F.id === v), all = v === 'all';
-      for (const g of this.groups) { const f = g.f; let show = 1, open = 0; if (g.kind === 'site') show = all ? 0 : 1; else if (g.kind === 'thing') show = all || !this.isHere(g.it) ? 0 : 1; else if (all) { show = g.kind === 'floor' ? 1 : 0; open = 1; } else if (cur && f.B === cur.B) { if (g.kind === 'floor') { show = f.i <= cur.i ? 1 : 0; open = f === cur ? 1 : 0; } else show = f.i < cur.i ? 1 : 0; } g.show.t = show; g.open.t = open; if (quick) { g.show.v = show; g.open.v = open; } }
+      for (const g of this.groups) { const f = g.f; let show = 1, open = 0; if (g.kind === 'site') show = all ? 0 : 1; else if (g.kind === 'thing') show = this.shows(g.it); else if (all) { show = g.kind === 'floor' ? 1 : 0; open = 1; } else if (cur && f.B === cur.B) { if (g.kind === 'floor') { show = f.i <= cur.i ? 1 : 0; open = f === cur ? 1 : 0; } else show = f.i < cur.i ? 1 : 0; } g.show.t = show; g.open.t = open; if (quick) { g.show.v = show; g.open.v = open; } }
       this.apart.t = all ? 1 : 0; if (quick) this.apart.v = this.apart.t; if (quick) { this.to.yaw = this.base().yaw; this.to.pitch = this.base().pitch; this.night.v = this.night.t; }
       this.aim(); if (quick) this.cam = {...this.to};
     }
@@ -776,7 +827,7 @@
       this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false; if (this.sharp) { this.sharp = false; this.fitCanvas(); }
       const ease = (o, k) => { const d = o.t - o.v; if (abs(d) < .002 || this.still) { if (d) busy = busy || !this.still; o.v = o.t; } else { o.v += d * (1 - Math.exp(-dt * k)); busy = true; } };
       for (const g of this.groups) { ease(g.show, g.kind === 'thing' ? 2.2 : 6); ease(g.open, 6); } ease(this.apart, 5); for (const q of this.wall) ease(q, 6); ease(this.night, 4);
-      this.rooms.forEach((r, i) => { const L = this.lights[r.id], a = L ? clamp(L.level) : 0, c = this.now[i], rgb = (L && L.rgb || [255, 200, 130]).map((v) => pow22(v / 255)), k = this.still ? 1 : 1 - Math.exp(-dt * 7); if (a > 0 || c[3] > .003) for (let j = 0; j < 3; j++) { const t = a > 0 ? rgb[j] : c[j], d = t - c[j]; if (abs(d) > .003) busy = true; c[j] += c[3] < .01 ? d : d * k; } const d = a - c[3]; if (abs(d) > .003) { c[3] += d * k; busy = true; } else c[3] = a; });
+      this.rooms.forEach((r, i) => { const L = this.lights[r.id], own = !!(L && L.lights && L.lights.length); let a = L ? clamp(L.level) : 0; if (r.deco && !own) a = this.night.t > .5 ? .9 : 0; if (!r.out) for (const d of this.rooms) if (d.inn === r.id) a = max(a, .22 * this.now[d.i][3]); const c = this.now[i], rgb = (r.tint || L && L.level && L.rgb || [255, 200, 130]).map((v) => pow22(v / 255)), k = this.still ? 1 : 1 - Math.exp(-dt * 7); if (a > 0 || c[3] > .003) for (let j = 0; j < 3; j++) { const t = a > 0 ? rgb[j] : c[j], d = t - c[j]; if (abs(d) > .003) busy = true; c[j] += c[3] < .01 ? d : d * k; } const d = a - c[3]; if (abs(d) > .003) { c[3] += d * k; busy = true; } else c[3] = a; });
       if (!this.held && hypot(...this.spin) > .02) { this.to.yaw += this.spin[0] * dt; this.to.pitch = clamp(this.to.pitch + this.spin[1] * dt, .08, 1.5); const f = Math.exp(-dt * 4.2); this.spin = this.spin.map((v) => v * f); this.aim(); busy = true; } else if (!this.held) this.spin = [0, 0];
       const k = this.still ? 1 : 1 - Math.exp(-dt * (this.held ? 26 : 6.5)); for (const q of ['x', 'y', 'z', 'yaw', 'pitch', 'dist']) { const d = this.to[q] - this.cam[q]; if (abs(d) > (q === 'yaw' || q === 'pitch' ? .0004 : .003)) { this.cam[q] += d * k; busy = true; } else this.cam[q] = this.to[q]; }
       if (this.moveParts(dt)) busy = true;
@@ -1021,7 +1072,7 @@
     },
   });
   // How big a piece is as drawn, at r 0 round its own place: [x0, y0, x1, y1, top], or null (for the add-on's editor)
-  HouseView.foot = (it) => { if (!PIECES[it.t]) return null; const M = new Mesh(); furniture(M, {...it, r: 0, x: 0, y: 0, ...(Array.isArray(it.to) ? {to: [it.to[0] - it.x, it.to[1] - it.y, it.to[2]]} : {}), light: -1}, {height: 2.45}); const b = [1e9, 1e9, -1e9, -1e9, 0]; for (let i = 0; i < M.v.length; i += STRIDE) { const x = M.v[i], y = M.v[i + 1]; b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); b[4] = max(b[4], M.v[i + 2]); } return b[2] < b[0] ? null : b; };
+  HouseView.foot = (it) => { if (!PIECES[it.t]) return null; if (it.t === 'fairylights') return [-.3, -.3, .3, .3, 1]; const M = new Mesh(); furniture(M, {...it, r: 0, x: 0, y: 0, ...(Array.isArray(it.to) ? {to: [it.to[0] - it.x, it.to[1] - it.y, it.to[2]]} : {}), light: -1}, {height: 2.45}); const b = [1e9, 1e9, -1e9, -1e9, 0]; for (let i = 0; i < M.v.length; i += STRIDE) { const x = M.v[i], y = M.v[i + 1]; b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); b[4] = max(b[4], M.v[i + 2]); } return b[2] < b[0] ? null : b; };
   HouseView.floors = Object.fromEntries(Object.entries(FLOORS).map(([k, v]) => [k, v[0]]));
   /* Whether a house can be drawn, before it's kept: all of it is made, but not shown.
    * {error: what went wrong or null, unknown: [what's in it that this version leaves out]} */
@@ -1109,7 +1160,7 @@
     _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = this._ids.map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); }
     // to another page of Home Assistant, as its own links do
     _go(path) { if (!/^\/(?!\/)/.test(path || '')) return false; history.pushState(null, '', path); window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}})); return true; }
-    _climate() { this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
+    _climate() { this._view.setDecor(this._data.decor); this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
   }
   if (!customElements.get('house-view-card')) customElements.define('house-view-card', HouseViewCard);
   window.customCards = window.customCards || [];
