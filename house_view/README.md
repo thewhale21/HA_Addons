@@ -68,6 +68,28 @@ change it.
 Only the house file is needed; the rest is up to you. It can only change what
 you've chosen, and never a lock. To have it just show things, turn off **Settings › Control from the house**.
 
+## Connect your lights
+
+**A light in a room:** in **Settings › Rooms and lights**, find the room and
+pick its lights, or press **Suggest lights**. All the lamps in a room go there
+together.
+
+**A light outside, or a decoration:**
+
+1. On the **Edit** tab, choose the floor it's on (or **Garden**), then
+   **Add…**, and tap where it goes.
+2. Give it a name and press **Save**.
+3. Press **Choose what works it**, and pick its light, smart switch or plug.
+
+| How yours are wired | What to do |
+| --- | --- |
+| Several lights on one switch | **Copy** the first, or tap another and set **Switched** to go with it. Pick the switch once. |
+| Two switches, each with its own lights | Make two groups: set one light of the second to **On its own**, name it, and set the others in it to go with that one. Pick a switch for each group. |
+| Two switches for the same lights | Keep one group. If Home Assistant has one light for them, pick that; if it has two, add both. |
+
+Tapping any light in a group works the whole group. Whatever you pick has to be
+in Home Assistant first.
+
 ## Make your own house
 
 Your house is one file: a list of its rooms, windows, doors, roof and

@@ -82,6 +82,28 @@ Lights, heating and sensors stay with a room as long as it isn't deleted, and
 a sensor chosen for a door, window, blind, TV or bin stays with it as it moves.
 What the editor doesn't know about in your house file is kept as it is.
 
+## Connect your lights
+
+**A light in a room:** in **Settings › Rooms and lights**, find the room and
+pick its lights, or press **Suggest lights**. All the lamps in a room go there
+together.
+
+**A light outside, or a decoration:**
+
+1. On the **Edit** tab, choose the floor it's on (or **Garden**), then
+   **Add…**, and tap where it goes.
+2. Give it a name and press **Save**.
+3. Press **Choose what works it**, and pick its light, smart switch or plug.
+
+| How yours are wired | What to do |
+| --- | --- |
+| Several lights on one switch | **Copy** the first, or tap another and set **Switched** to go with it. Pick the switch once. |
+| Two switches, each with its own lights | Make two groups: set one light of the second to **On its own**, name it, and set the others in it to go with that one. Pick a switch for each group. |
+| Two switches for the same lights | Keep one group. If Home Assistant has one light for them, pick that; if it has two, add both. |
+
+Tapping any light in a group works the whole group. Whatever you pick has to be
+in Home Assistant first.
+
 ## Lights and heating
 
 In a room's panel (each only if the room has it):

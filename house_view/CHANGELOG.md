@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1 — How to connect your lights
+
+- **Docs:** a how-to for connecting lights: in **Settings › Rooms and lights**,
+  on a light's panel on the **Edit** tab, in the README and in the
+  documentation.
+
 ## 0.11.0 — Lights on one switch
 
 - **Feature:** outside lights and decorations can share a switch. On the

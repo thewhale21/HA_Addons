@@ -139,6 +139,9 @@
   .seg button { font: inherit; border: 0; background: none; color: var(--text); padding: 6px 11px; cursor: pointer; }
   .seg button + button { border-left: 1px solid var(--divider); }
   .seg button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
+  details.howto { margin: 10px 0 4px; border: 1px solid var(--divider); border-radius: 10px; }
+  details.howto > summary { min-height: 44px; display: flex; align-items: center; padding: 0 12px; cursor: pointer; color: var(--link); font-weight: 500; }
+  details.howto dl { margin: 0; padding: 0 14px 12px; font-size: 14px; line-height: 1.5; } details.howto dt { font-weight: 600; margin-top: 10px; } details.howto dd { margin: 2px 0 0; color: var(--text2); }
   details.more { display: inline; }
   details.more > summary { display: inline; cursor: pointer; color: var(--link); list-style: none; white-space: nowrap; }
   details.more > summary::-webkit-details-marker { display: none; }
@@ -413,6 +416,14 @@
       <div class="card">
         <h2>Rooms and lights</h2>
         <div class="row" style="margin-top:0"><div class="grow note" style="margin:0">A room glows while any of its lights is on, in the light's own colour and brightness. Lights, and switches or helpers that work one, can be added. Tap a room on the house to turn them on and off (Control from the house, below).</div><button class="btn small" id="rl-suggest">Suggest lights</button></div>
+        <details class="howto" id="rl-how"><summary>How to connect your lights</summary><dl>
+          <dt>A light in a room</dt><dd>Find the room below and pick its lights, or press <b>Suggest lights</b>. All the lamps in a room go here together, wherever they're drawn.</dd>
+          <dt>A light outside, or a decoration</dt><dd>Add it on the <b>Edit</b> tab and press <b>Save</b>. It's then under Outside or Decorations at the end of this list: pick what works it.</dd>
+          <dt>Several on one switch</dt><dd>On the <b>Edit</b> tab, <b>Copy</b> a light, or tap another and set <b>Switched</b> to go with the first. They're in this list once, and tapping one on the house works them all.</dd>
+          <dt>Two switches, each with its own lights</dt><dd>Make two groups. Set one light of the second group to <b>On its own</b>, name it, then set the others in it to go with that one. Pick a switch for each group here.</dd>
+          <dt>Two switches for the same lights</dt><dd>Keep them as one group. If Home Assistant has one light for them, pick that. If it has two, add both: the group is lit while either's on.</dd>
+          <dt>Not a smart light?</dt><dd>A smart switch, plug or helper that works it can be picked instead. It has to be in Home Assistant first.</dd>
+        </dl></details>
         <div id="rl-list"></div>
       </div>
       <div class="card">
