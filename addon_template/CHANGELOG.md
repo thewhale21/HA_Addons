@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.28 — Drop-down lists in full
+
+- **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of
+  their card. They open over the page now, upwards where there isn't room below.
+
 ## 0.1.27 — Seasonal surprises, smoother on phones
 
 - **Improvement:** the seasonal surprises take much less work to draw, so they run more smoothly on phones.
