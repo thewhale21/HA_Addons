@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1 — Drop-down lists in full
+
+- **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of
+  their card. They open over the page now, upwards where there isn't room below.
+
 ## 0.7.0 — By the time of day: a month too, and zoom in 3D
 
 - **Feature:** the time-of-day chart (now **By the time of day**) shows a
