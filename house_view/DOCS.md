@@ -277,13 +277,14 @@ date where you're looking. **Settings › Look › Decorations** can keep them u
 year or put them away, and each can have its own time on the **Edit** tab.
 
 One indoors belongs to its room: what switches its lights is in the room's row in
-**Settings › Rooms**, and its switch is in the room's panel with the other lights.
+**Settings › Rooms**, and its switch is in the room's panel under **Decorations**.
 Those outside are in **Settings › Look › Decorations**. Pick the light, smart plug or
 helper that works each one. It's lit while that's
 on. Tap one indoors for its room's panel; tap one outside for its own, on its own floor
 (the ground floor for lights on the house). One with nothing chosen is lit after dark. With see-through
 windows off, a tree near a window or glass doors of its room can still be seen
-from outside. Its lights light its room a little.
+from outside. It doesn't count as one of the room's lights: a room with only its tree on is
+not lit, and the switch for all the room's lights leaves the tree as it is.
 
 ## The dashboard card
 

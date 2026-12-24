@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.2 — A tree isn't a light
+
+- **Fix:** a Christmas tree or garland that's on no longer makes its room look lit, or
+  counts among the room's lights. In the room's panel it's under **Decorations**, and the
+  switch for all the room's lights leaves it alone.
+
 ## 0.21.1 — Switches in the card's settings
 
 - **Improvement:** in the card's editor, turning by itself, the time and date, and the live
