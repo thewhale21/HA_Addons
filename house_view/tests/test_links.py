@@ -129,3 +129,19 @@ def test_a_blind_or_curtains_can_follow_the_sun():
     assert entities({"things": {}, "parts": chosen, "energy": {}}, house, set()) == {"binary_sensor.front"}
     with pytest.raises(ValueError):
         valid_parts({keys["Front door"]: "sun"})
+
+
+def test_only_what_hangs_at_a_window_is_listed():
+    """0.17.0: "cover" on a window, and curtains drawn across one."""
+    house = small()
+    floor = house["floors"][0]
+    floor["openings"] = [{"k": "window", "at": [3, 0], "w": 1}, {"k": "window", "at": [5.5, 0], "w": .8}]
+    floor["items"] = [{"t": "curtains", "x": 3, "y": .2, "r": 180, "w": 1.4}]
+
+    def blinds():
+        return [(p["name"], p.get("spare", False)) for p in parts(house) if p["key"].endswith("/blind")]
+    assert [s for _, s in blinds()] == [True, False]  # (the first has curtains: only if it's connected already)
+    floor["openings"][0]["cover"] = "both"
+    assert [s for _, s in blinds()] == [False, False]
+    floor["openings"][0]["cover"], floor["openings"][1]["cover"] = "curtains", "none"
+    assert blinds() == [] and any("curtains" in p["key"] for p in parts(house))

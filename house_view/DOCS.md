@@ -67,6 +67,9 @@ top left. Nothing's kept until you press **Save**.
 - **Roof and floors:** with nothing chosen, the panel has the floor's name and
   ceiling height, the roof's shape and rise, **Add a floor on top**, **Add a
   garage or shed** and **Start a new house**.
+- **At the window** (or doors): what hangs at one to outside: a blind, curtains, both
+  or nothing. Settings only offers what's there. Curtains go up to fit; **Same for
+  this room's others** sets the whole room.
 - **Curtains:** added near a door or window they fit it, and any beside it, as
   one pair: across a back door and the windows either side, say. **Fit the doors
   and windows** does it again after a move, and their width, bottom and top can be
@@ -247,6 +250,7 @@ in Home Assistant or their own name. It can be undone.
 - **House file:** load yours, edit it, download the one in use, or go back to
   the sample. The lights chosen are kept, by each room's id.
 - **Dashboard card:** whether it's ready, and its private file (below).
+- **Wall tablet:** what a card with `tablet: true` does while it's left alone (below).
 
 ## Decorations
 
@@ -277,10 +281,11 @@ It fills the screen in a **panel** view. All optional:
 | --- | --- |
 | `view` | What it opens on: `house`, `all`, or a floor's id (e.g. `ground`) |
 | `daylight` | `sun`, `day` or `evening`, instead of the add-on's setting |
-| `buttons: false` | Without the row of buttons, and the Heating and walls buttons |
+| `buttons: false` | Without the row of buttons, and the walls and Energy buttons |
 | `control: false` | Only shows the lights and heating |
 | `walls` | `cut`, `up` or `down` to start with, until the walls button is used in that browser |
 | `height` | e.g. `500px`, outside a panel view |
+| `tablet: true` | For a tablet on the wall ([below](#a-tablet-on-the-wall)) |
 
 In an ordinary view, swiping up or down on the card scrolls the dashboard;
 drag sideways to turn the house.
@@ -298,6 +303,28 @@ long random one, told only to signed-in users (an attribute of
 `sensor.house_view_status`). If it's got out, e.g. in a screenshot of that
 sensor, **Settings › Dashboard card › New private name** makes a new one and
 deletes the old file.
+
+
+## A tablet on the wall
+
+In a panel view on the tablet's dashboard:
+
+```yaml
+type: custom:house-view-card
+tablet: true
+```
+
+It's an ordinary card while it's being used. Left alone for a minute, it closes what
+was open, goes back to the whole house and turns slowly, once round in about two and a
+half minutes. From 22:00 to 07:00 it's dimmed and still, and a touch only wakes it.
+When a doorbell connected in **Settings › Outside › Cameras and doorbells** is pressed
+it lights up, turns to that side of the house and shows the camera's picture for a
+minute. Smoke, gas and leak alerts keep it bright.
+
+Change any of it in **Settings › House and dashboard › Wall tablet**; it's the same for
+every card with `tablet: true`. It darkens the picture, not the screen's backlight, and
+can't keep the screen on: an app such as Fully Kiosk Browser does both. A tablet set to
+reduce motion doesn't turn the house.
 
 ## The house file
 

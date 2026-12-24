@@ -6,6 +6,7 @@ The settings here are only entity ids; what they look like is worked out where i
 """
 from __future__ import annotations
 
+import math
 import re
 
 THING_DOMAINS = ("sensor", "binary_sensor", "cover", "media_player", "fan", "scene", "lock")
@@ -122,6 +123,18 @@ def _beside(floor: dict, at: list) -> list[tuple]:
     return found[:2]
 
 
+def _curtained(floor: dict, o: dict) -> bool:
+    """Whether curtains drawn on this floor hang across this window or door."""
+    for it in floor.get("items") or []:
+        if it.get("t") != "curtains":
+            continue
+        a = math.radians(it.get("r") or 0)
+        dx, dy = o["at"][0] - it["x"], o["at"][1] - it["y"]
+        if abs(dx * math.cos(a) + dy * math.sin(a)) <= (it.get("w") or 1.8) / 2 and abs(dy * math.cos(a) - dx * math.sin(a)) < 0.45:
+            return True
+    return False
+
+
 def _num(v) -> str:
     return f"{round(float(v), 2):g}"
 
@@ -156,8 +169,10 @@ def parts(house: dict) -> list[dict]:
                     blind = f"{names[0]} blind"
                 key = f"{f['id']}/{kind}/{_num(o['at'][0])}/{_num(o['at'][1])}"
                 add(name, side, key=key, t="open", floor=f["id"], i=i, rooms=rooms)
-                if kind in ("window", "french", "folding") and len(near) < 2:
-                    add(blind, side, key=key + "/blind", t="blind", floor=f["id"], i=i, rooms=rooms)
+                if kind in ("window", "french", "folding") and len(near) < 2 and o.get("cover") not in ("curtains", "none"):
+                    # (curtains there and nothing said about a blind: only listed if it's connected already)
+                    spare = {"spare": True} if not o.get("cover") and _curtained(f, o) else {}
+                    add(blind, side, key=key + "/blind", t="blind", floor=f["id"], i=i, rooms=rooms, **spare)
             for i, it in enumerate(f.get("items") or []):
                 t = {"tv": "tv", "curtains": "blind"}.get(it.get("t"))
                 if not t:

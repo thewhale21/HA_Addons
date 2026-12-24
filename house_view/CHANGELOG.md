@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.17.0 — A tablet on the wall
+
+- **Feature:** wall tablet mode, for a card with `tablet: true`. Left alone, it goes
+  back to the whole house and turns slowly, dims at night until it's touched, and
+  shows the doorbell's camera when it's pressed. Each can be turned off, and the
+  times changed, in **Settings › House and dashboard › Wall tablet**, where you can
+  try it too.
+- **Feature:** say what's at each window and glass door to outside on the **Edit**
+  tab: a blind, curtains, both or nothing. Settings only offers those to connect, and
+  **Same for this room's others** does a whole room at once. Picking curtains hangs a
+  pair that fits.
+- **Improvement:** a window with curtains drawn at it no longer has a blind to
+  connect as well, unless you've connected one or say it has both.
+- **Fix:** **Choose its sensor** for a door or window on the **Edit** tab goes to its
+  room in Settings.
+
 ## 0.16.2 — No Heating button on the house
 
 - **Change:** no **Heating** button on the house. The whole house's thermostat is in

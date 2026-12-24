@@ -718,6 +718,8 @@
     .modes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .modes button { flex: 1 0 auto; min-height: 40px; padding: 0 12px; border: 0; border-radius: 10px; background: rgba(120,135,150,.16); color: inherit; font: inherit; font-weight: 600; cursor: pointer; } .modes button[aria-pressed=true] { background: #1f4f8f; color: #fff; } .night .modes button[aria-pressed=true] { background: #3b78c9; }
     .more { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; margin-top: 12px; padding: 0 10px 0 14px; border: 0; border-radius: 10px; background: rgba(31,111,208,.13); color: inherit; font: inherit; font-weight: 600; cursor: pointer; } .more svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .night .more { background: rgba(90,150,230,.25); }
     .mk { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; display: none; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; } .mk.show { display: grid; } .mk span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #f59e0b; color: #1d1300; box-shadow: 0 0 0 4px rgba(245,158,11,.35), 0 2px 8px rgba(15,25,40,.35); } .mk.ring span { background: #c62828; color: #fff; box-shadow: 0 0 0 5px rgba(198,40,40,.35), 0 2px 8px rgba(15,25,40,.35); } .mk svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round; } .mk:focus-visible span { outline: 2px solid #3b82f6; outline-offset: 3px; }
+    .shade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.2s; } .shade.on { opacity: .8; pointer-events: auto; }
+    .tablet .info.eye { width: min(680px, calc(100% - 28px)); } .tablet .info.eye h3 { font-size: 20px; }
     .feed { position: relative; margin: 8px 0 4px; border-radius: 10px; overflow: hidden; background: #11161d; aspect-ratio: 16 / 9; display: grid; place-items: center; color: #cfd8e2; font-size: 12px; text-align: center; } .feed img { display: block; width: 100%; height: 100%; object-fit: contain; } .feed p { margin: 0; padding: 12px; }
     .alerts { position: absolute; right: 14px; top: 14px; max-width: calc(100% - 28px); min-height: 44px; padding: 0 16px; border: 0; border-radius: 14px; background: #ffe3b0; color: #5b3a00; font: inherit; font-weight: 650; cursor: pointer; box-shadow: 0 4px 18px rgba(15,25,40,.2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .alerts.bad { background: #c62828; color: #fff; } .alerts[hidden] { display: none; } .alerts:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
     .narrow.told .alerts { display: none; }
@@ -735,7 +737,7 @@
   class HouseView {
     constructor(box, opt = {}) {
       this.box = box; this.opt = opt; const root = this.root = box.shadowRoot || box.attachShadow({mode: 'open'});
-      root.innerHTML = `<style>${STYLE}</style><div class="hv"><div class="sky day"></div><div class="sky night"></div><canvas tabindex="0" role="img"></canvas><div class="labels"></div><div class="info" aria-live="polite"></div><div class="bar" role="group" aria-label="View"></div><button class="heat energy" type="button" hidden></button><button class="alerts" type="button" hidden></button><button class="walls" type="button" hidden></button><div class="msg" hidden></div></div>`;
+      root.innerHTML = `<style>${STYLE}</style><div class="hv"><div class="sky day"></div><div class="sky night"></div><canvas tabindex="0" role="img"></canvas><div class="labels"></div><div class="info" aria-live="polite"></div><div class="bar" role="group" aria-label="View"></div><button class="heat energy" type="button" hidden></button><button class="alerts" type="button" hidden></button><button class="walls" type="button" hidden></button><div class="shade"></div><div class="msg" hidden></div></div>`;
       const q = (s) => root.querySelector(s); this.el = q('.hv'); this.el.classList.toggle('plain', !!opt.plain); this.cv = q('canvas'); this.labs = q('.labels'); this.info = q('.info'); this.bar = q('.bar'); this.msg = q('.msg'); this.wbtn = q('.walls'); this.ebtn = q('.energy'); this.ebtn.onclick = () => this.beside('energy'); this.abtn = q('.alerts'); this.abtn.onclick = () => { const A = this.alerts, one = A.length && A[0].cam && (A.length === 1 || A[0].bad); this.beside(one ? 'cam:' + A[0].cam : 'alerts'); }; this.cams = {}; this.covers = []; this.things = {}; this.links = []; this.alerts = []; this.energy = null; this.moving = new Map(); this.climate = {}; this.pages = {}; this.can = false; this.pend = {}; this.wait = {}; this.oops = '';
       this.info.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) this.press(b.dataset); });
       this.info.addEventListener('input', (e) => { if (e.target.dataset.dim) { this.holding = true; const s = this.info.querySelector(`[data-pct="${e.target.dataset.dim}"]`); if (s) s.textContent = e.target.value + '%'; } else if (e.target.dataset.rng) { this.holding = true; const s = this.info.querySelector(`[data-pct="${e.target.dataset.id}"]`); if (s) s.textContent = e.target.value + '%'; } });
@@ -748,7 +750,7 @@
       this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; this.groups = []; this.gonePicture(); }); this.cv.addEventListener('webglcontextrestored', () => { if (this.gone) return; clearTimeout(this.lostT); this.setup(); this.build(); this.goal(); for (const g of this.groups) { g.show.v = g.show.t; g.open.v = g.open.t; } this.draw(); this.wake(); });
       this.hands(); this.ro = new ResizeObserver(() => this.size()); this.ro.observe(this.el); this.setup(); this.size();
     }
-    destroy() { this.gone = true; clearTimeout(this.lostT); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.mq.removeEventListener?.('change', this.onStill); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
+    destroy() { this.gone = true; this.setTablet(null); clearTimeout(this.lostT); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.mq.removeEventListener?.('change', this.onStill); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
     // The device took its graphics back (phones do, with another app open): if they aren't given again soon
     // after it's looked at, whoever made this picture makes a new one (opt.onlost)
     gonePicture() { clearTimeout(this.lostT); this.lostT = setTimeout(() => { if (this.gone || this.gl) return; if (document.hidden) { this.gonePicture(); return; } if (this.opt.onlost) this.opt.onlost(); else this.say('The 3D picture stopped. Open this page again to bring it back.'); }, 1500); }
@@ -913,7 +915,7 @@
     wake() { if (!this.raf && !this.gone && !this.failed) { this.last = 0; this.raf = requestAnimationFrame((t) => this.frame(t)); } }
     frame(t) { try { this.tick(t); } catch (e) { cancelAnimationFrame(this.raf); this.raf = 0; this.broke(e); } }
     tick(now) {
-      this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false; if (this.sharp) { this.sharp = false; this.fitCanvas(); }
+      this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; if (this.turning) this.turnOn(now); const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false; if (this.sharp) { this.sharp = false; this.fitCanvas(); }
       const ease = (o, k) => { const d = o.t - o.v; if (abs(d) < .002 || this.still) { if (d) busy = busy || !this.still; o.v = o.t; } else { o.v += d * (1 - Math.exp(-dt * k)); busy = true; } };
       for (const g of this.groups) { ease(g.show, g.kind === 'thing' ? 2.2 : 6); ease(g.open, 6); } ease(this.apart, 5); for (const q of this.wall) ease(q, 6); ease(this.night, 4);
       this.rooms.forEach((r, i) => { const L = this.lights[r.id], own = !!(L && L.lights && L.lights.length); let a = L ? clamp(L.level) : 0; if (r.deco && !own) a = this.night.t > .5 ? .9 : 0; if (!r.out) for (const d of this.lamps()) if (d.inn === r.id) a = max(a, .22 * this.now[d.i][3]); const c = this.now[i], rgb = (r.tint || L && L.level && L.rgb || [255, 200, 130]).map((v) => pow22(v / 255)), k = this.still ? 1 : 1 - Math.exp(-dt * 7); if (a > 0 || c[3] > .003) for (let j = 0; j < 3; j++) { const t = a > 0 ? rgb[j] : c[j], d = t - c[j]; if (abs(d) > .003) busy = true; c[j] += c[3] < .01 ? d : d * k; } const d = a - c[3]; if (abs(d) > .003) { c[3] += d * k; busy = true; } else c[3] = a; });
@@ -924,8 +926,8 @@
       const pulse = !this.still && this.sel && now - (this.selAt || now) < 1600; if (pulse) busy = true; this.pulse = pulse ? .5 + .5 * sin((now - this.selAt) / 210) : .4;
       if (this.last && real < 400 && busy) { this.slow = this.slow * .92 + real * .08; if (++this.frames > 25 && this.slow > 30 && this.scale > .55) { this.scale = max(.5, this.scale * .8); this.slow = 16; this.frames = 0; this.fitCanvas(); } } else this.frames = 0;
       // (a slower device draws smaller while it moves, and sharp again once it's still)
-      if (!busy && !this.held && this.scale < 1) { this.sharp = true; this.fitCanvas(); }
-      this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.frame(t));
+      if (!busy && !this.held && !this.turning && this.scale < 1) { this.sharp = true; this.fitCanvas(); }
+      this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.frame(t)); else if (this.turning) { clearTimeout(this.turnT); this.turnT = setTimeout(() => this.wake(), 40); }   // (turning by itself: slow enough for fewer pictures)
     }
     // where each part is just now
     place() {
@@ -1000,7 +1002,7 @@
         return `<section class="cl${solo ? ' solo' : ''}"><header><span>${esc(c.name)}</span><small class="${this.tone(c)}">${c.missing ? 'Not available' : [at, does].filter(Boolean).join(' · ')}</small></header>${c.missing ? '' : (has && c.mode !== 'off' ? `<div class="set">${this.can ? `<button type="button" data-a="temp" data-v="-1" data-id="${id}" aria-label="Lower"${(c.t ?? c.lo) <= c.min ? ' disabled' : ''}>−</button>` : '<span>Set to</span>'}<output>${c.t !== null ? this.deg(c.t) : this.deg(c.lo) + ' – ' + this.deg(c.hi)}</output>${this.can ? `<button type="button" data-a="temp" data-v="1" data-id="${id}" aria-label="Higher"${(c.t ?? c.hi) >= c.max ? ' disabled' : ''}>+</button>` : ''}</div>` : '') + (this.can && c.modes.length > 1 ? `<div class="modes" role="group" aria-label="${esc(c.name)}">${c.modes.map((m) => `<button type="button" data-a="mode" data-v="${esc(m)}" data-id="${id}" aria-pressed="${m === c.mode}">${esc(N[m] || m.replace(/_/g, ' '))}</button>`).join('')}</div>` : '') + this.extrasHtml(c)}</section>`; }).join('');
     }
     tell() {
-      const r = this.sel && this.rooms && this.rooms.find((q) => q.id === this.sel), heat = !r && this.heating; this.info.classList.toggle('show', !!r || !!heat); this.el.classList.toggle('told', !!r || !!heat); this.ebtn.setAttribute('aria-pressed', heat === 'energy'); this.abtn.setAttribute('aria-pressed', heat === 'alerts'); if (!r && !heat) { this.infoWas = ''; this.watch(null); return; } if (this.holding) return;
+      const r = this.sel && this.rooms && this.rooms.find((q) => q.id === this.sel), heat = !r && this.heating; this.info.classList.toggle('show', !!r || !!heat); this.el.classList.toggle('told', !!r || !!heat); this.info.classList.toggle('eye', String(heat).startsWith('cam:')); this.ebtn.setAttribute('aria-pressed', heat === 'energy'); this.abtn.setAttribute('aria-pressed', heat === 'alerts'); if (!r && !heat) { this.infoWas = ''; this.watch(null); return; } if (this.holding) return;
       let html;
       if (heat) html = this.heating === 'energy' ? this.energyHtml() : this.heating === 'alerts' ? this.alertsHtml() : String(this.heating).startsWith('cam:') ? this.camHtml(this.heating.slice(4)) : String(this.heating).startsWith('car:') ? this.carHtml(this.heating.slice(4)) : '';
       else {
@@ -1155,11 +1157,38 @@
     beside(which) { this.heating = this.heating === which ? false : which; if (this.heating && this.sel) this.pick(null, null, true); this.tell(); this.wake(); },
     reading(room) { let temp = null, busy = false; for (const x of this.things[room] || []) if (!x.missing) { if (temp === null && x.d === 'sensor' && x.k === 'temperature') temp = num(x.s); if (x.d === 'binary_sensor' && BUSY.includes(x.k) && x.s === 'on') busy = true; } return {temp, busy}; },
     alertsHtml() { return `<h3>To check</h3><div class="rows">${this.alerts.map((a, i) => a.room || a.cam ? `<button type="button" data-a="alert" data-v="${i}"><span class="${a.bad ? 'bad' : ''}">${esc(a.text)}</span><b aria-hidden="true">›</b></button>` : `<div><span>${esc(a.text)}</span></div>`).join('')}</div>`; },
+    // --- a tablet on the wall ---
+    // t: {turn, after (seconds left alone), dim, from, to ('HH:MM'), bell}, or null. Left alone, it goes back to the whole
+    // house and turns slowly; between those times it's dark until it's touched; and a doorbell's press shows its camera
+    setTablet(t) {
+      const was = JSON.stringify(this.tab || null); if (JSON.stringify(t || null) === was) return; this.tab = t || null; this.el.classList.toggle('tablet', !!t); clearInterval(this.tabT); this.rest(false);
+      if (!t) { if (this.onTouch) for (const e of ['pointerdown', 'keydown', 'wheel']) this.el.removeEventListener(e, this.onTouch, true); this.onTouch = null; return; }
+      if (!this.onTouch) { this.onTouch = () => { this.touchAt = performance.now(); this.rest(false); }; for (const e of ['pointerdown', 'keydown', 'wheel']) this.el.addEventListener(e, this.onTouch, {capture: true, passive: true}); }
+      this.touchAt = performance.now(); this.tabT = setInterval(() => this.minute(), 1000);
+    },
+    minute() {
+      if (this.gone || !this.tab || !this.house || document.hidden) return; const t = this.tab, alone = performance.now() - this.touchAt > (t.after || 60) * 1000; if (!alone || this.held) return;
+      if (!this.resting) { this.resting = true; this.heating = false; if (this.view !== 'house' || this.sel || this.zoom !== 1 || this.pan[0] || this.pan[1]) this.show('house'); else this.tell(); }
+      const dark = !!t.dim && HouseView.inHours(t.from, t.to) && !(this.alerts[0] && this.alerts[0].bad); this.shade(dark); const turn = !!t.turn && !dark && !this.still; if (turn !== !!this.turning) { this.turning = turn; this.turnAt = 0; this.wake(); }
+    },
+    // resting is over: light again, and still
+    rest() { this.resting = false; this.turning = false; clearTimeout(this.turnT); this.shade(false); },
+    // (the touch that wakes it only does that: it's kept from the house under it for a moment)
+    shade(on) { const s = this.root.querySelector('.shade'); if (on === !!this.shaded) return; this.shaded = on; clearTimeout(this.shadeT); if (on) { s.style.pointerEvents = ''; s.classList.add('on'); } else { s.style.pointerEvents = 'auto'; s.classList.remove('on'); this.shadeT = setTimeout(() => { s.style.pointerEvents = ''; }, 500); } },
+    // a little further round: once in about two and a half minutes, the house staying the same size
+    turnOn(now) {
+      if (this.held || abs(this.to.yaw - this.cam.yaw) > .01 || this.moving.size) { this.turnAt = 0; return; } const dt = this.turnAt ? min(now - this.turnAt, 400) / 1000 : 0;
+      if (!this.turnAt) { const y = this.to.yaw; let d = 0; for (let i = 0; i < 8; i++) { this.to.yaw = y + i * PI / 4; this.aim(); d = max(d, this.to.dist); } this.to.yaw = y; this.turnFar = d; }
+      this.turnAt = now; const d0 = this.cam.dist; this.to.yaw += dt * .042; this.aim(); this.to.dist = this.turnFar; this.cam = {...this.to, dist: d0 + (this.turnFar - d0) * min(1, dt * 1.5)}; this.to.dist = this.cam.dist;
+    },
+    // someone's at the door: that side of the house, and what the camera sees
+    rung(id) { const q = this.camList().find(({it}) => it.id === id); if (!this.tab || !this.tab.bell || !q) return; this.touchAt = performance.now() + max(0, 60 - (this.tab.after || 60)) * 1000; this.rest(); this.show('house'); this.to.yaw = this.turnTo(lensOf(q.it).a); this.aim(); this.heating = 'cam:' + id; this.tell(); this.wake(); },
     // --- cameras and doorbells ---
     // each one drawn: {it, f} (f: the floor it's on; none for the garden)
     camList() { const H = this.house; if (!H) return []; const at = (L, f) => (L || []).filter((it) => CAMERAS.includes(it.t) && it.id).map((it) => ({it, f})); return [...this.floors.flatMap((f) => at(f.F.items, f)), ...at((H.site || {}).items, null)]; },
     setCams(cams) {
       this.cams = cams; if (String(this.heating).startsWith('cam:') && !cams[this.heating.slice(4)]) this.heating = false;
+      const ring = Object.entries(cams).filter(([, c]) => c.ring && isOn(c.ring)).map(([id]) => id), before = this.ringing || []; this.ringing = ring; for (const id of ring) if (!before.includes(id)) this.rung(id);
       // (an event's over after a while, without anything being said)
       clearTimeout(this.camT); const now = Date.now(), next = Object.values(cams).flatMap((c) => [...c.motion, ...(c.ring ? [c.ring] : [])]).map((q) => q.until).filter((u) => u > now); if (next.length) this.camT = setTimeout(() => { if (this.gone) return; this.setCams(this.cams); this.tell(); }, min(...next) - now + 50); this.watchOver(); this.wake();
     },
@@ -1255,6 +1284,8 @@
   /* Whether a house can be drawn, before it's kept: all of it is made, but not shown.
    * {error: what went wrong or null, unknown: [what's in it that this version leaves out]} */
   HouseView.treeNow = treeNow;
+  // is it between two times of day, round midnight too?
+  HouseView.inHours = (from, to, at = new Date()) => { const m = (s) => { const [h, q] = String(s || '').split(':').map(Number); return h * 60 + q; }, a = m(from), b = m(to), n = at.getHours() * 60 + at.getMinutes(); return isFinite(a) && isFinite(b) && a !== b && (a < b ? n >= a && n < b : n >= a || n < b); };
   HouseView.trial = (house) => {
     const nil = () => {}, gl = new Proxy({}, {get: (o, k) => typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? 1 : () => ({})}), v = Object.create(HouseView.prototype), unknown = new Set();
     Object.assign(v, {gl, cv: {setAttribute: nil}, groups: [], links: [], moving: new Map(), things: {}, lights: {}, here: {}, climate: {}, pages: {}, alerts: [], opt: {}, view: 'house', sel: null, buttons: nil, names: nil, goal: nil, tell: nil, wake: nil});
@@ -1339,7 +1370,7 @@
     _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = this._ids.map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); }
     // to another page of Home Assistant, as its own links do
     _go(path) { if (!/^\/(?!\/)/.test(path || '')) return false; history.pushState(null, '', path); window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}})); return true; }
-    _climate() { this._view.setGlass(this._data.see_in !== false); this._view.setDecor(this._data.decor); this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
+    _climate() { this._view.setTablet(this._config.tablet ? this._data.tablet || {turn: true, after: 60, bell: true} : null); this._view.setGlass(this._data.see_in !== false); this._view.setDecor(this._data.decor); this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
   }
   if (!customElements.get('house-view-card')) customElements.define('house-view-card', HouseViewCard);
   window.customCards = window.customCards || [];

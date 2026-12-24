@@ -18,6 +18,11 @@ const T = {
     const U = P.fresh(); U.floors[0].rooms[0].poly = [[0, 0], [6, 0], [6, 6], [4, 6], [4, 2], [2, 2], [2, 6], [0, 6]]; A.equal(P.split(U, U.floors[0], U.floors[0].rooms[0], 1, 4), null);
   },
   'a door goes on the nearest wall, clear of its ends'() { const F = P.fresh().floors[0]; A.deepEqual(P.place(F, [.3, .5], 1).at, [.13, .78]); A.deepEqual(P.place(F, [5.02, 6.7], 1.2).at, [5, 6.87]); A.equal(P.place(F, [4, 3.5], 1), null); A.equal(P.place(F, [4, 0], 20).w, 7.44); },
+  'what hangs at a window'() {
+    const F = P.fresh().floors[0], foot = () => [-.8, -.05, .8, .05, 2]; F.openings = [{k: 'window', at: [2, 6.87], w: 1}, {k: 'window', at: [3.2, 6.87], w: 1}, {k: 'window', at: [6, 6.87], w: 1}]; F.items = []; const [a, b, c] = F.openings;
+    A.equal(P.cover(F, c), 'blind'); P.setCover(F, c, 'curtains', foot); A.equal(F.items.length, 1); A.equal(F.items[0].x, 6); A.equal(P.cover(F, c), 'curtains'); P.setCover(F, c, 'both', foot); A.equal(F.items.length, 1); A.equal(P.cover(F, c), 'both'); P.setCover(F, c, 'none', foot); A.equal(F.items.length, 0); A.equal(P.cover(F, c), 'none');
+    P.setCover(F, a, 'curtains', foot); A.equal(P.cover(F, b), 'curtains'); A.match(P.setCover(F, a, 'none', foot), /beside it/); A.equal(F.items.length, 1);
+  },
   'trees follow the year'() {
     const vm = require('vm'), w = {HTMLElement: class {}, customElements: {define() {}, get() {}}, document: {createElement: () => ({getContext: () => null, style: {}})}, matchMedia: () => ({matches: false}), console, performance}; w.window = w; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/static/house-view-card.js'), 'utf8'), w); const on = w.HouseView.treeNow;
     for (const k of ['oak', 'beech', 'maple', 'birch', 'cherry', 'apple']) { A.equal(on(k, '01-15').out, 0, k); A.equal(on(k, '07-01').out, 1, k); A.equal(on(k, '07-01').turned, 0); A.equal(on(k, '12-31').out, 0); A(on(k, '11-05').turned > .7, k); A.equal(on(k, '02-29').out, 0); }

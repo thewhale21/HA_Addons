@@ -68,6 +68,23 @@ def valid_cars(value) -> dict:
     return dict(value)
 
 
+TABLET = {"turn": True, "after": 60, "dim": True, "from": "22:00", "to": "07:00", "bell": True}
+
+
+def valid_tablet(value) -> dict:
+    """What a card with `tablet: true` does while it's left alone, with anything not given as usual. Raises ValueError."""
+    if not isinstance(value, dict) or set(value) - set(TABLET):
+        raise ValueError("tablet must be an object: {turn, after, dim, from, to, bell}")
+    out = {**TABLET, **value}
+    if not all(isinstance(out[k], bool) for k in ("turn", "dim", "bell")):
+        raise ValueError("tablet: turn, dim and bell are true or false")
+    if isinstance(out["after"], bool) or not isinstance(out["after"], int) or not 10 <= out["after"] <= 3600:
+        raise ValueError("tablet: after is 10 to 3600 seconds")
+    if not all(isinstance(out[k], str) and re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", out[k]) for k in ("from", "to")):
+        raise ValueError("tablet: from and to are times, e.g. 22:00")
+    return out
+
+
 DECOR = ("season", "on", "off")  # decorations: up at their time of year, always, or never
 DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always evening
 
@@ -83,10 +100,11 @@ DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always eve
 # (src/links.py);
 # control: whether the page and the card can turn things on and off, or only show them;
 # see_in: whether the windows can be seen in through;
+# tablet: how a card on a wall tablet behaves while nobody's using it;
 # start: what it opens on ("house", "all" or a floor's id)
 DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "car_stats": {}, "cameras": {}, "pages": {}, "tap": "panel",
             "things": {}, "parts": {}, "energy": {}, "control": True,
-            "daylight": "sun", "facing": None, "start": "house", "decor": "season", "see_in": True}
+            "daylight": "sun", "facing": None, "start": "house", "decor": "season", "see_in": True, "tablet": dict(TABLET)}
 
 
 class AppSettings:
@@ -140,6 +158,8 @@ class AppSettings:
             if not isinstance(body["see_in"], bool):
                 raise ValueError("see_in must be true or false")
             out["see_in"] = body["see_in"]
+        if "tablet" in body:
+            out["tablet"] = valid_tablet(body["tablet"])
         if "control" in body:
             if not isinstance(body["control"], bool):
                 raise ValueError("control must be true or false")

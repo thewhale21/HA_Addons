@@ -130,7 +130,7 @@
   button.btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   button.btn:disabled { opacity: .5; cursor: default; }
   button.small { padding: 2px 10px; font-size: 12px; }
-  input[type="number"], input[type="search"], input[type="date"], select {
+  input[type="number"], input[type="search"], input[type="date"], input[type="time"], select {
     font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--divider);
     border-radius: 8px; padding: 6px 10px; min-width: 0;
   }
@@ -543,6 +543,16 @@
         <div class="note" style="margin:8px 0 0">The add-on keeps the house for the card in a file in Home Assistant's <code>www</code> folder with a long, private name, which only signed-in users are told: anyone with the name could open it. If you think it's got out (e.g. in a screenshot of the status sensor), make a new one: cards pick it up by themselves.</div>
         <div class="row" style="margin-top:8px"><div class="grow note" style="margin:0" id="s-card-file"></div><button class="btn small" id="s-card-token">New private name</button></div>
       </div>
+      <div class="card">
+        <h2>Wall tablet</h2>
+        <div class="note" style="margin:0 0 8px">For a tablet on the wall. Add <code>tablet: true</code> to the card on its dashboard, and these happen on that card only. Touch it and it's an ordinary card again until it's been left alone. <details class="more"><summary>More</summary><div>On the tablet, open a dashboard with the house in a <b>panel</b> view:<pre style="margin:6px 0;white-space:pre-wrap"><code>type: custom:house-view-card
+tablet: true</code></pre>An app such as Fully Kiosk Browser keeps the screen on and hides the rest of the browser. Dimming here darkens the picture, not the screen's backlight. While it's dark the house doesn't turn, and a touch only wakes it. A smoke, gas or leak alert keeps it bright. With the tablet's reduced motion setting on, it doesn't turn.</div></details></div>
+        <div class="row"><div class="grow">Turn the house slowly<div class="note" style="margin:0">Once round in about two and a half minutes</div></div><label class="switch"><input type="checkbox" id="tb-turn" aria-label="Turn the house slowly"><span></span></label></div>
+        <div class="row"><div class="grow">When it's been left alone for</div><select id="tb-after" aria-label="Left alone for"><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="600">10 minutes</option></select></div>
+        <div class="row"><div class="grow">Dim at night<div class="note" style="margin:6px 0 0" id="tb-hours"><input type="time" id="tb-from" aria-label="Dim from"> to <input type="time" id="tb-to" aria-label="Dim until"></div></div><label class="switch"><input type="checkbox" id="tb-dim" aria-label="Dim at night"><span></span></label></div>
+        <div class="row"><div class="grow">Show the doorbell's camera when it's pressed<div class="note" style="margin:0" id="tb-bellnote">For a doorbell connected in Outside › Cameras and doorbells</div></div><label class="switch"><input type="checkbox" id="tb-bell" aria-label="Show the doorbell's camera when it's pressed"><span></span></label></div>
+        <div class="row" style="margin-top:14px"><button type="button" class="btn small" id="tb-try">Try it on this page</button></div>
+      </div>
     </div>
   </section>
 
@@ -723,7 +733,7 @@ function showTab(name) {
   $('diag-nav').hidden = !diag;
   $('diag-nav').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.sub === name));
   document.querySelectorAll('main > section').forEach((s) => s.hidden = s.id !== 'tab-' + name);
-  document.documentElement.classList.toggle('on-house', name === 'overview');
+  document.documentElement.classList.toggle('on-house', name === 'overview'); if (name !== 'overview' && window.houseView) window.houseView.setTablet(null);   // (tried from Settings)
   if (moved) window.scrollTo(0, 0);  // another tab starts at its top
   try { history.replaceState(null, '', '#' + name); } catch (e) {}
   refreshTab(true);
@@ -909,7 +919,7 @@ async function refreshRooms(force) {
   rl.settings = s; for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === (hv.data ? hv.data.decor : 'season')); $('ctl-on').checked = d.control !== false; $('si-on').checked = s.see_in !== false;
   rl.n = rl.ents.length; Object.assign(rl, {places: d.places, floors: d.floors, rooms: d.rooms, climate: d.climate || {}, things: d.things || {}, linked: d.linked || {}, parts: d.parts || [], partDomains: d.partDomains || {}, pages: d.pages || {}, aircon: d.aircon || []});
   await readBoards(); const now = JSON.stringify([rl.n, rl.rooms, rl.climate, rl.things, rl.linked, rl.pages, (rl.boards || []).length]); if (rl.now !== now) { rl.now = now; rl.rev = (rl.rev || 0) + 1; }
-  drawCars(d.cars || [], d.home || {}); drawCarStats(d.cars || [], d.carStats || {}); drawCams(d.cameras || [], d.cams || {}); drawEnergy(d.energy || {}); drawTap(d.tap); drawRooms(); drawOutside(); drawStart();
+  drawCars(d.cars || [], d.home || {}); drawCarStats(d.cars || [], d.carStats || {}); drawCams(d.cameras || [], d.cams || {}); drawEnergy(d.energy || {}); drawTap(d.tap); drawTablet(s.tablet); drawRooms(); drawOutside(); drawStart(); if (rl.goTo) { const to = rl.goTo; rl.goTo = null; if (activeTab === 'settings') goRow(...to); }
   $('dl-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.daylight));
   if (document.activeElement !== $('dl-facing')) { $('dl-facing').innerHTML = FACING.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('dl-facing').value = s.facing == null ? '' : String(s.facing); }
   if (document.activeElement !== $('dl-start')) { $('dl-start').innerHTML = [['house', 'The whole house'], ['all', 'All floors'], ...d.floors.map((f) => [f.id, f.name])].map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join(''); $('dl-start').value = s.start; if ($('dl-start').selectedIndex < 0) $('dl-start').value = 'house'; }
@@ -1019,6 +1029,17 @@ const asPath = (t) => { t = t.trim(); try { if (/^https?:/i.test(t)) { const u =
 async function readBoards() { if (rl.boards && Date.now() - rl.boardsAt < 60000) return; rl.boardsAt = Date.now(); try { rl.boards = (await api('pages')).pages; } catch (e) { rl.boards = rl.boards || []; } }
 function drawTap(tap) { rl.tap = tap; $('pg-tap').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === tap)); $('pg-note').textContent = tap === 'page' ? 'Rooms without one still show their panel. Lights and heating can\'t be changed from the house in rooms that open a dashboard.' : ''; }
 $('pg-tap').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {tap: v})) refreshRooms(); });
+
+// a card on a wall tablet
+function drawTablet(t) {
+  rl.tablet = t; if (!t) return; for (const k of ['turn', 'dim', 'bell']) $('tb-' + k).checked = t[k]; for (const k of ['from', 'to']) if (document.activeElement !== $('tb-' + k)) $('tb-' + k).value = t[k]; $('tb-hours').hidden = !t.dim;
+  const a = $('tb-after'); if (document.activeElement !== a) { if (![...a.options].some((o) => +o.value === t.after)) a.add(new Option(`${t.after} seconds`, t.after)); a.value = t.after; }
+}
+async function setTab(what) { if (!await post('settings', {tablet: {...rl.tablet, ...what}})) toast('Not saved'); await refreshRooms(); }
+for (const k of ['turn', 'dim', 'bell']) $('tb-' + k).addEventListener('change', (e) => setTab({[k]: e.target.checked}));
+for (const k of ['from', 'to']) $('tb-' + k).addEventListener('change', (e) => { if (e.target.value) setTab({[k]: e.target.value.slice(0, 5)}); });
+$('tb-after').addEventListener('change', (e) => { const v = +e.target.value; e.target.blur(); setTab({after: v}); });
+$('tb-try').addEventListener('click', () => { if (!hv.view || !rl.tablet) return; showTab('overview'); hv.view.setTablet({...rl.tablet, after: 4}); toast('Leave it for a few seconds. Open another tab to stop'); });
 
 // ---------- Settings: its kinds, and getting started ----------
 const SETS = [['rooms', 'Rooms', 'bulb'], ['outside', 'Outside', 'sun'], ['whole', 'Whole house', 'home'], ['look', 'Look', 'palette'], ['setup', 'House and dashboard', 'dash']], SET_KEY = 'house-view-set';
@@ -1321,6 +1342,7 @@ const ROW_ICON = {
   eye: 'M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5ZM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z',
   tap: 'M9 11.24V7.5a2.5 2.5 0 0 1 5 0v3.74c1.21-.81 2-2.18 2-3.74a4.5 4.5 0 0 0-9 0c0 1.56.79 2.93 2 3.74Zm9.84 4.63-4.54-2.26c-.17-.07-.35-.11-.54-.11H13v-6a1.5 1.5 0 0 0-3 0v10.74l-3.43-.72c-.08-.01-.15-.03-.24-.03-.31 0-.59.13-.79.33l-.79.8 4.94 4.94c.27.27.65.44 1.06.44h6.79c.75 0 1.33-.55 1.44-1.28l.75-5.27c.01-.07.02-.14.02-.2 0-.62-.38-1.16-.91-1.38Z',
   play: 'M8 5v14l11-7L8 5Z',
+  tablet: 'M21 4H3a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h18a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2Zm-2 14H5V6h14v12Z',
   trash: 'M6 19c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V7H6v12ZM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4Z',
 };
 const ROWS_KEY = 'house-view-rows-open';  // (each add-on its own)
@@ -1419,11 +1441,12 @@ function fixButton(fix) {
 // Open a row of a list (e.g. Settings › Appearance): its tab, the folds it's in, scrolled to and flashed
 // (a kind of thing in a room is in that room's row)
 function rowFor(id, room) { const first = (rl.floors[0] || {rooms: []}).rooms[0]; return !['rooms', 'climate', 'things', 'parts', 'pages'].includes(id) ? id : room ? 'room-' + room : id === 'climate' ? 'heating' : id === 'parts' ? 'bins' : id === 'rooms' || !first ? 'rooms' : 'room-' + first.id; }
-function goRow(tab, id, room) {
+function goRow(tab, id, room, again) {
   const kindOf = id; id = rowFor(id, room); if (tab === 'settings' && id === 'rooms') { showTab(tab); showSet('rooms'); return; }
   const el = document.querySelector(`details.row-item[data-row="${CSS.escape(id)}"]`);
   showTab(tab);
-  if (!el) return; const list = el.closest('[data-g]'); if (list) showSet(list.dataset.g);
+  if (!el) { if (tab === 'settings' && !again) rl.goTo = [tab, kindOf, room, true]; return; }   // (the rooms aren't drawn yet: refreshRooms goes there)
+  const list = el.closest('[data-g]'); if (list) showSet(list.dataset.g);
   if (kindOf === 'parts') { const p = el.querySelector('.rm-parts'); if (p) p.open = true; }
   for (let d = el; d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
   requestAnimationFrame(() => setTimeout(() => {
@@ -1488,6 +1511,7 @@ function setupRows() {
   set('setup', 'Your house and dashboard', [
     {t: 'House file', id: 'housefile', icon: 'home', sum: () => txt('hf-now')},
     {t: 'Dashboard card', id: 'card', icon: 'dash', sum: () => { const c = (state || {}).card || {}; return c.status === 'manual' ? '<span class="chip warn">Add it by hand</span>' : c.status ? 'Ready: custom:house-view-card' : 'Setting up…'; }},
+    {t: 'Wall tablet', id: 'tablet', icon: 'tablet', sum: () => { const t = rl.tablet; return !t ? '' : [t.turn ? 'Turns' : '', t.dim ? `dims ${esc(t.from)} to ${esc(t.to)}` : '', t.bell ? 'shows the doorbell' : ''].filter(Boolean).join(' · ') || 'Nothing on'; }},
   ]);
   let g = ''; try { g = localStorage.getItem(SET_KEY); } catch (e) {} showSet(g);
   rowList('tab-health', 'Status', [

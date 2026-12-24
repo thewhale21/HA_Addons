@@ -15,6 +15,7 @@ lights, heating, blinds and TV and see its sensors.
   shows its picture.
 - Solar, battery, grid and car charger at a glance.
 - Your Christmas decorations, up and down by themselves and lit when yours are.
+- On a wall tablet it turns slowly, dims at night and shows who's at the door.
 - Trees that blossom, turn and lose their leaves with the seasons.
 - Works for any house: draw yours on a plan, or have an AI assistant make it
   from your photos ([how](#make-your-own-house)).
@@ -63,7 +64,7 @@ change it.
    the right side. Add your tree, garland, wreath and outdoor lights on the **Edit**
    tab, then pick what switches them in **Decorations**.
 6. **On a dashboard:** add a **Manual** card with
-   `type: custom:house-view-card`.
+   `type: custom:house-view-card`. For a tablet on the wall add `tablet: true`.
 
 Only the house file is needed; the rest is up to you. It can only change what
 you've chosen, and never a lock. To have it just show things, turn off
@@ -159,7 +160,7 @@ FLOORS
 OPENINGS, in the floor's "openings"
 - {"k": kind, "at": [x, y], "w": width}. "at" is the middle of the opening and must be on a wall's middle line, clear of the corners.
 - Kinds: window, door (inside or back door), front (front door), french, folding, garage, arch, gap (no door).
-- Windows: sill and head (heights of the bottom and top), cols and rows (panes). Doors: color, hinge "b" for the other side, swing "-" to open the other way, open (degrees), boards 1 for a boarded door.
+- Windows: sill and head (heights of the bottom and top), cols and rows (panes). For one to outside, "cover": "none" if nothing hangs there, or "both" for a blind as well as curtains. Doors: color, hinge "b" for the other side, swing "-" to open the other way, open (degrees), boards 1 for a boarded door.
 - Put in every outside door and window you can see, each in its right place: they can open and close with sensors, and are listed by room and side ("Kitchen window (left)"). Give one a "name" if that wouldn't be clear.
 
 ITEMS, in the floor's "items"
