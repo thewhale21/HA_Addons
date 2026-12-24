@@ -30,8 +30,8 @@ con.
   file there's an **Energy** button at the bottom left instead.
 - **Tap a car** with sensors chosen for its charge, charging speed, range,
   mileage and whatever else you've picked. While it's out, it's in the energy readings: tap it there.
-- **The Heating button** (bottom left) shows the whole house's temperature and
-  opens its thermostat. Orange means it's heating, blue cooling.
+- **The whole house's thermostat** is in the panel of each room that has none of
+  its own.
 - With your device's reduced motion setting on, it goes straight from one
   view to the next.
 
@@ -222,7 +222,8 @@ in Home Assistant or their own name. It can be undone.
 
 ### Whole house
 
-- **Heating:** a thermostat for the whole house, behind the **Heating** button.
+- **Heating:** a thermostat for the whole house. It's in the panel of each room that has
+  none of its own.
 - **Energy:** power sensors in W or kW, and the battery's charge in %. If the
   battery or grid shows the wrong way round, change what above zero means.
 - **Tapping the house:** on, lights, heating, blinds and so on can be changed by

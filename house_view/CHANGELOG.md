@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.2 — No Heating button on the house
+
+- **Change:** no **Heating** button on the house. The whole house's thermostat is in
+  the panel of each room that has none of its own: tap the room.
+- **Improvement:** a drop-down list in Settings stays with its box while the page
+  moves.
+
 ## 0.16.1 — Drop-down lists in full
 
 - **Fix:** drop-down lists in Settings were cut off at the bottom of their card. They
