@@ -29,11 +29,10 @@ con.
   charger readings. E on a keyboard does the same. With no battery in the house
   file there's an **Energy** button at the bottom left instead.
 - **Tap a car** with sensors chosen for its charge, charging speed, range,
-  mileage and whatever else you've picked. The bar on its roof is its battery,
-  as below. While it's out, it's in the energy readings: tap it there.
-- **The bar on the battery** is how full it is: green, amber under 20%, red
-  under 10%, with a pale tip while it's charging. It's there once the battery's
-  charge is chosen in Settings › Energy.
+  mileage and whatever else you've picked. While it's out, it's in the energy readings: tap it there.
+- **The bar on the battery** lights up while the energy readings are open, as
+  full as it is: green, amber under 20%, red under 10%, with a pale tip while
+  it's charging. It needs the battery's charge chosen in Settings › Energy.
 - **The Heating button** (bottom left) shows the whole house's temperature and
   opens its thermostat. Orange means it's heating, blue cooling.
 - With your device's reduced motion setting on, it goes straight from one

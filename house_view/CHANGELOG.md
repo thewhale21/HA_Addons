@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.1 — Charge only when it's asked for
+
+- **Change:** no bar on the car's roof: tap the car, and its panel has it.
+- **Change:** the bar of light on the house battery is only there while the
+  energy readings are open. They have a charge bar too.
+
 ## 0.13.0 — Tap the car, and see in through the windows
 
 - **Feature:** an electric car on the drive has a bar on its roof showing how
