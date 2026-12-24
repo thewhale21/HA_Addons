@@ -280,8 +280,8 @@ One indoors belongs to its room: what switches its lights is in the room's row i
 **Settings › Rooms**, and its switch is in the room's panel with the other lights.
 Those outside are in **Settings › Look › Decorations**. Pick the light, smart plug or
 helper that works each one. It's lit while that's
-on, and is tapped to switch it, on its own floor (or the ground floor for lights
-on the house). One with nothing chosen is lit after dark. With see-through
+on. Tap one indoors for its room's panel; tap one outside for its own, on its own floor
+(the ground floor for lights on the house). One with nothing chosen is lit after dark. With see-through
 windows off, a tree near a window or glass doors of its room can still be seen
 from outside. Its lights light its room a little.
 

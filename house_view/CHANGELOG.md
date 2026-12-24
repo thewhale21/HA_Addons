@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 — A tree is part of its room
+
+- **Change:** tapping a Christmas tree, garland or pumpkin indoors opens its room's panel,
+  where its switch is with the room's other lights, not a panel of its own. Those
+  outside still have their own.
+
 ## 0.20.0 — Time, weather and hatchbacks
 
 - **Fix:** 0.19.1 couldn't start: its page didn't open, and the card stopped being kept
