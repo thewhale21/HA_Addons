@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.74.4 — Drop-down lists in full
+
+- **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of
+  their card. They open over the page now, upwards where there isn't room below.
+
 ## 0.74.3 — One top rate
 
 - **Change:** Settings › Battery rates has one **Rate** and one **Top rate**. **Car
