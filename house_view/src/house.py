@@ -169,6 +169,11 @@ def check(data) -> dict:
         if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in rooms:
             raise ValueError(f"Light id {it['id']!r}: not a room's, in a-z, 0-9 and _")
         lights.add(it["id"])
+    seen_by: set = set()
+    for c in cameras(data):
+        if not isinstance(c["id"], str) or not _ID.match(c["id"]) or c["id"] in seen_by:
+            raise ValueError(f"Camera id {c['id']!r}: each needs its own, in a-z, 0-9 and _")
+        seen_by.add(c["id"])
     rooms |= lights
     if len(rooms) > MAX_ROOMS or len(seen) > MAX_FLOORS:
         raise ValueError(f"Up to {MAX_ROOMS} rooms (with outside lights) and {MAX_FLOORS} floors")
@@ -212,6 +217,16 @@ LIGHTS = ("lantern", "walllight", "pendant", "postlight", "spotlight", "stringli
 DECORATIONS = ("xmastree", "garland", "fairylights", "pumpkin")  # and those with lights of their own, indoors or out
 
 
+CAMERAS = ("camera", "doorbell")  # on a wall or in the garden, each with an id
+
+
+def cameras(house: dict) -> list[dict]:
+    """[{"id", "name", "t"}]: the cameras and doorbells drawn, for Settings to say which is which."""
+    items = [it for b in [house, *(house.get("outbuildings") or [])] for f in b["floors"] for it in f.get("items") or []]
+    return [{"id": it["id"], "name": str(it.get("name") or it["id"]), "t": it["t"]}
+            for it in items + ((house.get("site") or {}).get("items") or []) if it.get("t") in CAMERAS and it.get("id")]
+
+
 def _outside(house: dict) -> list[dict]:
     """The outside lights' items: fixed to a building's walls (out: 1), or in the garden; and decorations'."""
     fixed = [it for b in [house, *(house.get("outbuildings") or [])] for f in b["floors"]
@@ -236,7 +251,7 @@ def places(house: dict) -> list[dict]:
 def cars(house: dict) -> list[dict]:
     """[{"id", "name", "t"}]: what's outside that comes and goes (cars, a charging cable)."""
     return [{"id": it["id"], "name": str(it.get("name") or it["id"]), "t": it.get("t")}
-            for it in (house.get("site") or {}).get("items") or [] if it.get("id") and it.get("t") not in LIGHTS + DECORATIONS]
+            for it in (house.get("site") or {}).get("items") or [] if it.get("id") and it.get("t") not in LIGHTS + DECORATIONS + CAMERAS]
 
 
 class HouseStore:

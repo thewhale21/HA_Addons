@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.0 — Cameras and doorbells
+
+- **Feature:** put your cameras and doorbells on the house. While one's motion
+  sensor is on, the ground it covers glows and there's a mark over it; a doorbell's
+  press shows in red.
+- **Feature:** tap a camera, its mark or the alert for its picture (a new one about
+  each second) and when there was last motion. **Watch live** opens Home
+  Assistant's own view of it. The **Cameras** button lists them all.
+- **Feature:** add them on the **Edit** tab, on a wall inside or out or on a post in
+  the garden, and say which way they point and how far they see. Pick each one's
+  camera, motion sensors and doorbell press in **Settings › Cameras and doorbells**.
+
 ## 0.14.0 — Trees through the year, and blinds at sunset
 
 - **Feature:** trees that change with the seasons by themselves: oak, beech, maple,

@@ -31,7 +31,7 @@ def payload(house: dict, settings: dict) -> dict:
             "pages": settings.get("pages") or {}, "tap": settings.get("tap", "panel"),
             "things": settings.get("things") or {}, "energy": settings.get("energy") or {},
             "links": linked(house, settings.get("parts") or {}) if settings.get("parts") else [],
-            "cars": settings.get("cars") or {}, "car_stats": settings.get("car_stats") or {}, "control": settings.get("control", True), "decor": settings.get("decor", "season"), "see_in": settings.get("see_in", True),
+            "cars": settings.get("cars") or {}, "car_stats": settings.get("car_stats") or {}, "cameras": settings.get("cameras") or {}, "control": settings.get("control", True), "decor": settings.get("decor", "season"), "see_in": settings.get("see_in", True),
             "view": {"daylight": settings.get("daylight"), "start": settings.get("start"),
                      "facing": facing if facing is not None else house.get("facing") or 0}}
 

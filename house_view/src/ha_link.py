@@ -34,7 +34,7 @@ SUPERVISOR_API = "http://supervisor/core/api"
 RECONNECT_DELAYS = (2, 5, 10, 20, 30, 60)
 STEADY_S = 30  # a link that lasted this long was working: the next reconnection starts from the shortest wait
 ENTITY_LIST_TTL_S = 30
-PICKER_DOMAINS = ("light", "switch", "input_boolean", "climate", "device_tracker", "person", "binary_sensor",
+PICKER_DOMAINS = ("camera", "event", "light", "switch", "input_boolean", "climate", "device_tracker", "person", "binary_sensor",
                   "sensor", "cover", "media_player", "fan", "scene", "lock", "calendar")
 ALWAYS_WATCHED = ("sun.sun",)  # (the daylight on the house)
 
@@ -156,13 +156,16 @@ class HaLink:
         """A subscribe_entities event: a = added (full), c = changed (diff), r = removed."""
         changed: list[str] = []
         for entity_id, full in (event.get("a") or {}).items():
-            self.states[entity_id] = {"state": full.get("s"), "attributes": full.get("a") or {}}
+            self.states[entity_id] = {"state": full.get("s"), "attributes": full.get("a") or {},
+                                      **({"last_changed": full["lc"]} if "lc" in full else {})}
             changed.append(entity_id)
         for entity_id, diff in (event.get("c") or {}).items():
             current = self.states.setdefault(entity_id, {"state": None, "attributes": {}})
             plus = diff.get("+") or {}
             if "s" in plus:
                 current["state"] = plus["s"]
+                if "lc" in plus:
+                    current["last_changed"] = plus["lc"]
             if "a" in plus:
                 current["attributes"] = {**current["attributes"], **plus["a"]}
             for key in (diff.get("-") or {}).get("a") or []:
@@ -360,6 +363,22 @@ class HaLink:
     async def list_entities(self) -> list[dict]:
         """Entities for the pickers on the web page."""
         return entity_list(await self.all_states())
+
+    async def camera_picture(self, entity_id: str) -> tuple[bytes, str]:
+        """(the picture, its type) from a camera just now. Raises if there isn't one."""
+        import aiohttp
+
+        async with aiohttp.ClientSession() as session:
+            async with session.get(
+                f"{SUPERVISOR_API}/camera_proxy/{entity_id}",
+                headers={"Authorization": f"Bearer {self._token}"},
+                timeout=aiohttp.ClientTimeout(total=15),
+            ) as resp:
+                resp.raise_for_status()
+                kind = resp.content_type or "image/jpeg"
+                if not kind.startswith("image/") or "svg" in kind:
+                    raise ValueError(f"not a picture ({kind})")
+                return await resp.read(), kind
 
     async def areas(self) -> dict:
         """entity id -> the name of its area in Home Assistant (its own, or its device's)."""

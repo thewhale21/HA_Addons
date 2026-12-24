@@ -94,6 +94,26 @@ Lights, heating and sensors stay with a room as long as it isn't deleted, and
 a sensor chosen for a door, window, blind, TV or bin stays with it as it moves.
 What the editor doesn't know about in your house file is kept as it is.
 
+## Cameras and doorbells
+
+1. On the **Edit** tab pick the floor the camera is on, then **Add… › Camera** or
+   **Doorbell camera**, and tap its wall, inside or out. For one on a post, pick
+   **Garden**. Say how high it is, how far and wide it sees, and which way it
+   points: the plan shows the ground it covers. **Save**.
+2. In **Settings › Cameras and doorbells** pick its camera and sensors.
+
+While a motion sensor is on, the ground the camera covers glows orange and a mark
+shows over it; a doorbell's press is red. Sensors can be binary sensors or helpers
+(while they're on), or events: motion then counts for 30 seconds, a press for a
+minute. Tap the camera, its mark or the alert for its picture. That's a new still
+about each second while the panel's open; **Watch live** opens Home Assistant's own
+live view. It's there on the dashboard card, and on
+this page when it's open inside Home Assistant.
+
+On a dashboard the pictures come from Home Assistant to whoever is signed in, so
+anyone who can see that dashboard can see them: leave the picture empty for a camera
+that should only show motion.
+
 ## Connect your lights
 
 **A light in a room:** in **Settings › Rooms and lights**, find the room and
@@ -172,6 +192,10 @@ card.
   move a window there, pick its sensor again.
 - **Energy:** power sensors in W or kW, and the battery's charge in %. If the
   battery or grid shows the wrong way round, change what above zero means.
+- **Cameras and doorbells:** for each one drawn, its picture (a camera entity),
+  its motion sensors (as many as you like, e.g. one for people and one for
+  vehicles) and, for a doorbell, what says it's pressed. See
+  [Cameras and doorbells](#cameras-and-doorbells).
 - **Cars:** what says each car is home: a device tracker or person that's
   *home*, or a binary sensor or helper that's *on*. The car drives in and out
   as it changes. With nothing picked it's always there; if Home Assistant
@@ -314,14 +338,15 @@ goes back to the file before it.
   bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
   basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture, officechair, curtains, clock, mirror,
   shelf, treadmill, pedalbin, rack, walllight. In the garden: car, charger, cable,
-  battery, outdoorunit, pipe, trunking, lantern, postlight, spotlight, stringlights, tree, drain, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
+  battery, outdoorunit, pipe, trunking, lantern, postlight, spotlight, stringlights, tree, drain, camera, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
   (`lid` for another colour on top), or with `food: 1` a food waste caddy.
 - **More about some items:** bed `padded` (the headboard's colour); wardrobe
   `n` doors, `panels`, `louvre: 1`, `handle` (colour); desk `screens`, `legs`,
   `mat`, `chair: "office"` (0 for none); table `round: 1`, `wire: 1`, `legs`;
   units `has: [["sink", x], ["hob", x], ["washer", x, colour]]`; wallunits
   `glass: 1`; bedside `lamp: "square"`; curtains `w`, `z0`, `z1`, `pole`; tree `kind` (as below), `h`; drain (a drainage
-  channel) `w` long;
+  channel) `w` long; camera and doorbell `id`, `name`, `z0` (height), `see` (metres),
+  `fov` and `aim` (degrees), camera `look: "dome"` or `post: 1`;
   clock and mirror `r0` (radius) and `z0`.
 - **Outside items:** car `c`, `roof` (its roof's colour), `l` and `w`; at `r`
   0 it faces the street. With an `id` (a-z, 0-9 and _) and a `name` it's in

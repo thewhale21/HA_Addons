@@ -12,6 +12,7 @@ THING_DOMAINS = ("sensor", "binary_sensor", "cover", "media_player", "fan", "sce
 MAX_THINGS = 40  # in a room
 CAR_DOMAINS = ("sensor", "binary_sensor", "device_tracker", "lock", "calendar")  # only shown: nothing on a car is worked from here
 CAR_STATS = {"level": ("sensor",), "charging": ("binary_sensor", "sensor", "switch", "input_boolean"), "power": ("sensor",)}
+CAMERA_SENSES = ("binary_sensor", "input_boolean", "event")  # motion and a doorbell's press: on, or something that's just happened
 _ENTITY = re.compile(r"([a-z_]+)\.[a-z0-9_]+")
 _ROOM = re.compile(r"[a-z0-9_]{1,40}")
 _PART = re.compile(r"[a-z0-9_*]{1,40}(/[a-z0-9_.\-]{1,20}){1,4}")
@@ -222,6 +223,38 @@ def valid_car_stats(value) -> dict:
     return out
 
 
+def valid_cameras(value) -> dict:
+    """{a camera's id in the house file: {"feed": camera, "motion": [sensors], "ring": the doorbell's press}}. Raises ValueError."""
+    if not isinstance(value, dict) or len(value) > 40:
+        raise ValueError("cameras must be an object: {camera: {feed, motion, ring}}")
+    out = {}
+    for cam, c in value.items():
+        if not _ROOM.fullmatch(str(cam)) or not isinstance(c, dict) or set(c) - {"feed", "motion", "ring"}:
+            raise ValueError(f"{cam}: feed, motion and ring")
+        kept: dict = {}
+        if c.get("feed"):
+            if domain(c["feed"]) != "camera":
+                raise ValueError(f"{c['feed']} isn't a camera")
+            kept["feed"] = c["feed"]
+        motion = c.get("motion") or []
+        if not isinstance(motion, list) or len(motion) > MAX_THINGS or not all(domain(e) in CAMERA_SENSES for e in motion):
+            raise ValueError(f"{cam}: up to {MAX_THINGS} motion sensors")
+        if motion:
+            kept["motion"] = list(dict.fromkeys(motion))
+        if c.get("ring"):
+            if domain(c["ring"]) not in CAMERA_SENSES:
+                raise ValueError(f"{c['ring']} can't be a doorbell's press")
+            kept["ring"] = c["ring"]
+        if kept:
+            out[cam] = kept
+    return out
+
+
+def camera_entities(settings: dict, ids: set) -> set:
+    """The motion sensors and doorbells of the cameras this house has: read, never controlled."""
+    return {e for cam, c in settings["cameras"].items() if cam in ids for e in [*c.get("motion", []), *([c["ring"]] if "ring" in c else [])]}
+
+
 def aircon(house: dict) -> list[str]:
     """The rooms with an air con unit drawn in them, for Settings to say which has no thermostat yet."""
     out = []
@@ -253,14 +286,15 @@ def car_entities(settings: dict, ids: set) -> set:
             for e in [*(c[k] for k in CAR_STATS if k in c), *c.get("more", [])]}
 
 
-def trimmed(states: dict, ids) -> dict:
-    """Just what the page needs of each state."""
+def trimmed(states: dict, ids, when=frozenset()) -> dict:
+    """Just what the page needs of each state; for those in `when`, when it last changed too."""
     out = {}
     for e in ids:
         st = states.get(e)
         if st:
             a = st.get("attributes") or {}
-            out[e] = {"state": st.get("state"), "attributes": {k: a[k] for k in KEEP if a.get(k) is not None}}
+            out[e] = {"state": st.get("state"), "attributes": {k: a[k] for k in KEEP if a.get(k) is not None},
+                      **({"last_changed": st["last_changed"]} if e in when and st.get("last_changed") else {})}
     return out
 
 

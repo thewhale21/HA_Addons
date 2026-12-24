@@ -54,6 +54,7 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.router.add_get("/api/rooms/suggest", handle_suggest_rooms)
     app.router.add_get("/api/pages", handle_pages)
     app.router.add_post("/api/control", handle_control)
+    app.router.add_get("/api/camera", handle_camera)
     app.router.add_post("/api/card/token", handle_card_token)
     # Your Home Assistant entities (Settings tab)
     app.router.add_get("/api/sensors", handle_get_sensors)
@@ -210,13 +211,14 @@ async def handle_sample_house(request: web.Request) -> web.Response:
 
 async def handle_get_rooms(request: web.Request) -> web.Response:
     """The house's floors and rooms, and the lights chosen for each."""
-    from src.house import cars, floors, places
+    from src.house import cameras, cars, floors, places
     from src.links import PART_DOMAINS, aircon, parts
     app = request.app
     chosen = app["app_settings"].data
     return web.json_response({"floors": floors(app["store"].house), "places": places(app["store"].house), "rooms": app["app_settings"].data["rooms"],
                               "climate": app["app_settings"].data["climate"], "aircon": aircon(app["store"].house), "control": app["app_settings"].data["control"],
                               "cars": cars(app["store"].house), "home": app["app_settings"].data["cars"], "carStats": app["app_settings"].data["car_stats"],
+                              "cameras": cameras(app["store"].house), "cams": chosen["cameras"],
                               "pages": app["app_settings"].data["pages"], "tap": chosen["tap"],
                               "things": chosen["things"], "energy": chosen["energy"], "linked": chosen["parts"],
                               "parts": [{"key": p["key"], "name": p["name"], "t": p["t"]} for p in parts(app["store"].house)],
@@ -260,6 +262,24 @@ async def handle_pages(request: web.Request) -> web.Response:
         return web.json_response({"pages": await find(link.query)})
     except Exception as err:
         return web.json_response({"status": "error", "message": f"Couldn't list your dashboards: {err}"}, status=502)
+
+
+async def handle_camera(request: web.Request) -> web.Response:
+    """?id=: the picture from one of the house's cameras just now, for the page (the dashboard card
+    asks Home Assistant itself). Only a camera chosen in Settings."""
+    app = request.app
+    link = app["ha_link"]
+    feed = (app["app_settings"].data["cameras"].get(request.query.get("id", "")) or {}).get("feed")
+    if not feed:
+        return web.json_response({"status": "error", "message": "No camera is chosen for this one (Settings)"}, status=404)
+    if link is None or not link.available:
+        return web.json_response({"status": "error", "message": "Not connected to Home Assistant"}, status=502)
+    try:
+        body, kind = await link.camera_picture(feed)
+    except Exception as err:
+        logger.debug("No picture from %s: %s", feed, err)
+        return web.json_response({"status": "error", "message": "The camera didn't give a picture"}, status=502)
+    return web.Response(body=body, content_type=kind, headers={"Cache-Control": "no-store"})
 
 
 async def handle_control(request: web.Request) -> web.Response:

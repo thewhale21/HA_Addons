@@ -464,6 +464,12 @@
         <div id="cs-list"></div>
       </div>
       <div class="card">
+        <h2>Cameras and doorbells</h2>
+        <div class="note" style="margin:0 0 4px">When a camera's motion sensor is on, the ground it covers lights up on the house with a mark to tap for its picture. A doorbell's press shows in red. <details class="more"><summary>More</summary><div>Add each one on the <b>Edit</b> tab: on a floor, tap the wall it's on, inside or out, or put one on a post in the garden. There you also say which way it points and how far it sees. A motion or press sensor can be a binary sensor, a helper, or an event: an event counts for 30 seconds, a doorbell's for a minute. A camera can have several, e.g. one for people and one for vehicles. The picture is a new still each second; <b>Watch live</b> opens Home Assistant's own view of the camera.</div></details></div>
+        <div id="cm-none" class="note" hidden>None drawn yet. <button type="button" class="btn small" id="cm-add">Add one on the Edit tab</button></div>
+        <div id="cm-list"></div>
+      </div>
+      <div class="card">
         <h2>Control from the house<span class="spacer"></span><label class="switch"><input type="checkbox" id="ctl-on" aria-label="Control from the house"><span></span></label></h2>
         <div class="note" style="margin:0">Lights, heating, blinds, TVs, fans and scenes can be worked by tapping the house, here and on the dashboard card. Only what's chosen above. Off: it only shows them. <details class="more"><summary>More</summary><div>For one card that only shows them, e.g. on a screen anyone can reach, add <code>control: false</code> to that card. On a dashboard, Home Assistant is asked as whoever is signed in, so what they aren't allowed to change stays that way.</div></details></div>
       </div>
@@ -802,7 +808,7 @@ async function loadHouse() {
   try { hv.data = await api('house'); } catch (e) { hv.version = -1; return; }
   if (!window.HouseView) return;
   const text = JSON.stringify(hv.data.house), first = !hv.view;
-  if (first) { hv.view = new HouseView($('house'), {onlost: newPicture, onbroke: (e) => { drawnOk(); rescue(`It couldn't be drawn (${e.message}).`); }, open: openPage, control: (domain, service, data) => api('control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, service, data})})}); window.houseView = hv.view; }
+  if (first) { hv.view = new HouseView($('house'), {onlost: newPicture, onbroke: (e) => { drawnOk(); rescue(`It couldn't be drawn (${e.message}).`); }, open: openPage, picture: (id) => `./api/camera?id=${encodeURIComponent(id)}&t=${Date.now()}`, watch: watchLive(), control: (domain, service, data) => api('control', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({domain, service, data})})}); window.houseView = hv.view; }
   if (text !== hv.text) {
     hv.text = text; $('house-bad').hidden = true;
     if (!hv.again && drawing(text)) { rescue('The page closed twice while it was drawing it.'); return; }
@@ -880,7 +886,7 @@ async function refreshRooms(force) {
   let d, s; try { [d, s] = await Promise.all([api('rooms'), api('settings')]); } catch (e) { return; }
   if (force || !rl.ents.length || Date.now() - rl.at > 60000) { try { rl.ents = (await api('sensors/entities')).entities; rl.at = Date.now(); } catch (e) { rl.ents = []; } }
   rl.settings = s; for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === (hv.data ? hv.data.decor : 'season')); $('ctl-on').checked = d.control !== false; $('si-on').checked = s.see_in !== false;
-  const same = JSON.stringify([rl.places, rl.rooms, rl.n]) === JSON.stringify([d.places, d.rooms, rl.ents.length]); rl.places = d.places; rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; rl.aircon = d.aircon || []; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {}); drawCarStats(d.cars || [], d.carStats || {}); drawPages(d.pages || {}, d.tap); drawThings(d.things || {}); drawParts(d); drawEnergy(d.energy || {});
+  const same = JSON.stringify([rl.places, rl.rooms, rl.n]) === JSON.stringify([d.places, d.rooms, rl.ents.length]); rl.places = d.places; rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; rl.aircon = d.aircon || []; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {}); drawCarStats(d.cars || [], d.carStats || {}); drawCams(d.cameras || [], d.cams || {}); drawPages(d.pages || {}, d.tap); drawThings(d.things || {}); drawParts(d); drawEnergy(d.energy || {});
   if (!same && !(document.activeElement && document.activeElement.closest('#rl-list'))) drawRooms(); else drawChips();
   $('dl-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.daylight));
   if (document.activeElement !== $('dl-facing')) { $('dl-facing').innerHTML = FACING.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('dl-facing').value = s.facing == null ? '' : String(s.facing); }
@@ -977,6 +983,11 @@ async function savePages(pages, before) { if (!await post('settings', {pages})) 
 $('pg-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rmpage]'); if (b) { const pages = {...rl.pages}; delete pages[b.dataset.rmpage]; savePages(pages, rl.pages); } });
 $('pg-tap').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {tap: v})) refreshRooms(); });
 // (this page is a frame inside Home Assistant's: its address is what changes)
+// Home Assistant's own view of a camera, when the page is open inside it
+function watchLive() {
+  let ha = null; try { ha = window.parent !== window && window.parent.document.querySelector('home-assistant'); } catch (e) { /* not in Home Assistant */ }
+  return ha ? (entityId) => { if (entityId) ha.dispatchEvent(new window.parent.CustomEvent('hass-more-info', {detail: {entityId}, bubbles: true, composed: true})); } : null;
+}
 function openPage(path) {
   let ha = null; try { ha = window.top !== window && window.top.document.querySelector('home-assistant') ? window.top : null; } catch (e) { /* not in Home Assistant */ }
   if (!ha || !asPath(path || '')) { toast('Dashboards open from here only inside Home Assistant'); return false; }
@@ -1016,6 +1027,19 @@ $('cs-list').addEventListener('click', (e) => {
   if (x) { const id = x.closest('[data-stat]').dataset.stat.split('|')[0], s = {...rl.carStats[id]}, k = x.dataset.rmstat; if (k === 'more') { s.more = s.more.filter((q) => q !== x.dataset.e); if (!s.more.length) delete s.more; } else delete s[k]; setCarStat(id, s); }
 });
 $('cs-list').addEventListener('toggle', (e) => { const id = e.target.dataset.cardet; if (id && rl.carOpen) rl.carOpen[e.target.open ? 'add' : 'delete'](id); }, true);
+// what each camera drawn is: its picture, what says there's motion, and a doorbell's press
+const CAM_IS = [['feed', 'Its picture', (e) => e.entity_id.startsWith('camera.')], ['motion', 'Motion', (e) => /^(binary_sensor|input_boolean|event)\./.test(e.entity_id)], ['ring', 'Doorbell pressed', (e) => /^(binary_sensor|input_boolean|event)\./.test(e.entity_id)]];
+const CAM_RANK = {feed: () => 0, motion: (e) => /motion|person|people|vehicle|animal|occupancy|moving|detect/i.test(e.entity_id + ' ' + e.device_class) ? 0 : 1, ring: (e) => /door_?bell|ring|press|ding|visitor|button/i.test(e.entity_id + ' ' + e.device_class) ? 0 : 1};
+function drawCams(list, cams) {
+  const box = $('cm-list'); if (box.contains(document.activeElement)) return; rl.cameras = list; rl.cams = cams; $('cm-none').hidden = list.length > 0;
+  const chip = (e, k) => `<span class="rl-chip" title="${esc(e)}"><span>${esc(entName(e))}</span><button type="button" data-rmcam="${k}" data-e="${esc(e)}" aria-label="Remove ${esc(entName(e))}">×</button></span>`;
+  const html = list.map((c) => `<div class="rl-floor">${esc(c.name)}</div>` + CAM_IS.filter(([k]) => k !== 'ring' || c.t === 'doorbell').map(([k, n]) => { const s = cams[c.id] || {}, id = `cm-${esc(c.id)}-${k}`; return `<div class="rl" data-cam="${esc(c.id)}|${k}"><b style="font-weight:500">${n}</b><div class="rl-r"><div class="rl-chips">${[].concat(s[k] || []).map((e) => chip(e, k)).join('')}</div><div class="combo"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}" aria-label="${esc(c.name)}: ${n}" autocomplete="off" spellcheck="false"><ul class="combo-list" id="${id}" role="listbox" hidden></ul></div></div></div>`; }).join('')).join('');
+  const sig = html + rl.n; if (box._was === sig) return; box._was = sig; box.innerHTML = html;
+  box.querySelectorAll('[data-cam]').forEach((el) => { const [id, k] = el.dataset.cam.split('|'), s = rl.cams[id] || {}, many = k === 'motion', have = [].concat(s[k] || []), of = CAM_IS.find((q) => q[0] === k)[2], ents = rl.ents.filter((e) => of(e) && !have.includes(e.entity_id)).sort((a, b) => CAM_RANK[k](a) - CAM_RANK[k](b)); setupCombo(el.querySelector('.combo'), `cm-${id}-${k}`, [{value: '', label: many ? 'Add a motion sensor…' : have.length ? 'Change it…' : k === 'feed' ? 'Pick a camera…' : 'Pick what says it’s pressed…', sub: ''}, ...ents.map((e) => ({value: e.entity_id, label: e.name, sub: `${e.entity_id} · ${e.state}`}))], (v) => { if (v) setCam(id, {...s, [k]: many ? [...have, v] : v}); }); });
+}
+function setCam(id, c) { const all = {...rl.cams, [id]: c}; if (!Object.values(c).some((v) => v && v.length)) delete all[id]; saveSet('cameras', all, rl.cams); }
+$('cm-list').addEventListener('click', (e) => { const x = e.target.closest('[data-rmcam]'); if (!x) return; const id = x.closest('[data-cam]').dataset.cam.split('|')[0], c = {...rl.cams[id]}, k = x.dataset.rmcam; if (k === 'motion') { c.motion = c.motion.filter((q) => q !== x.dataset.e); if (!c.motion.length) delete c.motion; } else delete c[k]; setCam(id, c); });
+$('cm-add').addEventListener('click', () => showTab('edit'));
 async function saveClimate(climate, before) { if (!await post('settings', {climate})) { refreshRooms(); return; } drawClimate(climate); if (before) undoToast('Saved', () => saveClimate(before)); }
 $('cl-list').addEventListener('change', (e) => { const unit = e.target.dataset.unit; if (unit) { const v = e.target.value, before = rl.climate, climate = Object.fromEntries(Object.entries(before).filter(([, r]) => r !== unit)); e.target.blur(); if (v) climate[v] = unit; saveClimate(climate, before); return; } const id = e.target.dataset.climate; if (!id) return; const v = e.target.value, before = rl.climate, climate = {...before}; e.target.blur(); if (v) climate[id] = v; else delete climate[id]; saveClimate(climate, before); });
 $('ctl-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {control: v})) toast(v ? 'The house can be controlled by tapping it' : 'The house only shows them now'); else e.target.checked = !v; });
@@ -1377,6 +1401,7 @@ function setupRows() {
     {t: 'Energy', id: 'energy', icon: 'replug', sum: () => { const n = ENERGY.filter(([k]) => (rl.energy || {})[k]).length; return n ? `${n} reading${n === 1 ? '' : 's'}` : 'Solar, battery, grid and car charger'; }},
     {t: 'Room dashboards', id: 'pages', icon: 'dash', sum: () => { const have = new Set(rl.floors.flatMap((f) => f.rooms.map((r) => r.id))), n = Object.keys(rl.pages || {}).filter((r) => have.has(r)).length; return n ? `${n} room${n === 1 ? '' : 's'}${rl.tap === 'page' ? ' · opened by a tap' : ''}` : 'Open a dashboard from a room'; }},
     {t: 'Cars', id: 'cars', icon: 'home', sum: () => { const S = (state || {}).cars || {}, L = (rl.cars || []).filter((c) => c.t === 'car'), here = L.filter((c) => { const e = (rl.home || {})[c.id], s = e && S[e] && S[e].state; return !e || s === 'home' || s === 'on'; }); return !L.length ? 'None in your house file' : !L.some((c) => (rl.home || {})[c.id]) ? 'Always on the drive: pick what says they\'re home' : here.length ? 'Here: ' + esc(here.map((c) => c.name).join(', ')) : 'All out'; }},
+    {t: 'Cameras and doorbells', id: 'cameras', icon: 'home', sum: () => { const L = rl.cameras || [], n = L.filter((c) => (rl.cams || {})[c.id]).length; return !L.length ? 'Show motion where it is, and tap for the picture' : n ? `${n} of ${L.length} connected` : 'Say which camera each one is'; }},
     {t: 'Control from the house', id: 'control', icon: 'bulb', sum: () => chk('ctl-on') ? 'On: tap a room to control what\'s in it' : 'Off: it only shows them'},
     {t: 'See-through windows', id: 'seein', icon: 'home', sum: () => chk('si-on') ? 'On: look into the rooms from outside' : 'Off: the windows only reflect'},
     {t: 'Decorations', id: 'decorations', icon: 'season', sum: () => segOn('dc-mode')},

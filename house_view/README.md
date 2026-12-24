@@ -11,6 +11,8 @@ lights, heating, blinds and TV and see its sensors.
 - Doors and windows open in the picture as they do in your house, blinds draw,
   cars come and go, and the bin that's due out is ringed.
 - Alerts for smoke, leaks and low batteries, and anything left open after dark.
+- Cameras and doorbells: the ground one covers glows when there's motion, and a tap
+  shows its picture.
 - Solar, battery, grid and car charger at a glance.
 - Your Christmas decorations, up and down by themselves and lit when yours are.
 - Trees that blossom, turn and lose their leaves with the seasons.
@@ -61,10 +63,12 @@ change it.
    sensors too, and tap it for its charge, range and mileage.
 8. **Settings › Room dashboards:** if you like, pick a dashboard for a room to
    open, for its other sensors.
-9. **Settings › Daylight:** say which way the front of the house faces.
-10. **Decorations:** add your tree, garland, wreath and outdoor lights on the
+9. **Settings › Cameras and doorbells:** add yours on the **Edit** tab, then pick
+   each one's camera and motion sensors.
+10. **Settings › Daylight:** say which way the front of the house faces.
+11. **Decorations:** add your tree, garland, wreath and outdoor lights on the
     **Edit** tab, then pick what switches each one in **Rooms and lights**.
-11. **On a dashboard:** add a **Manual** card with
+12. **On a dashboard:** add a **Manual** card with
    `type: custom:house-view-card`.
 
 Only the house file is needed; the rest is up to you. It can only change what
@@ -187,6 +191,7 @@ ROOFS, a list beside "floors". Heights are from the ground. "over" is the id of 
 OUTSIDE
 - "outbuildings": [{"id", "name", "floors", "roofs"}] for a garage or shed: the same format and the same x and y.
 - "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for brick, "railings" for black railings on a low wall, "wire" for posts and wire, "gate" for a boarded gate between panels, with "gate": [from, to] in metres along the line, and a "name"), "hedges": [[x0, y0, x1, y1, height, width, colour]], "trees": [[x, y, height, kind]] (kind: "oak", "beech", "maple", "birch", "cherry" or "apple", whose leaves change with the seasons by themselves, "tree" for an evergreen, "fir" or "spiky"), "items": []}. In front of the house y is negative. Areas shouldn't overlap.
+- Cameras: {"t": "camera" or "doorbell", "id", "name"} for each one I tell you about. On an outside wall it goes in the floor's items with "out": 1, its back to the wall like furniture but on the outside (on the front wall r 0, back wall r 180, left wall r -90, right wall r 90); inside, as furniture with "ext": 1 on an outside wall; on a post, in the site's items with "post": 1. z0 = its height, see = how many metres it sees, fov = how wide in degrees, aim = degrees turned from straight out, "look": "dome" for a dome.
 - Items for the site: car, bin, drain, bbq, pots, table, chair, steps, battery, outdoorunit, pier, postlight, spotlight, stringlights. The car takes c, roof (colour) and l (length), and faces the street at r 0; give each car an "id" and a "name" ("Blue car"), so it can be shown only while it's home; battery is the home battery or inverter (tapped, it shows the energy readings), and goes against its wall like furniture; pier is a brick gate pier; drain is a slotted drainage channel in the paving, w its length, along its own x. One bin for each real one, with its colour (c) and a "name" ("Green bin"), so the one that's due out can be picked out. Fixed to an outside wall, put pipe, lantern, walllight and charger in the floor's items with "out": 1, and a hanging porch light as pendant (z0 = its height). In the garden, postlight has h (0.9 beside a path, 2.2 for a lamp post), spotlight shines towards its back, and stringlights go from x, y at height z0 to "to": [x, y, z] ("posts": 1 for a post at each end). Give each outside light an "id" and a "name" ("Porch light"), so it can be controlled; lights on one switch share the same id and name.
 
 DECORATIONS, only if I ask for them or send photos of them. They show at Christmas (pumpkins at Halloween) and are put away by themselves; "season": "always", or "when": ["12-01", "01-06"] (month-day), changes that.
