@@ -1062,7 +1062,7 @@
       if (!best) return null; const h = this.under(x, y); return h && h.s < best.s ? null : best.id;
     }
     tap(x, y) { const cam = this.camAt(x, y); if (cam) { this.beside('cam:' + cam); return; } const car = this.carAt(x, y); if (car) { this.beside('car:' + car); return; } if (this.packAt(x, y)) { this.beside('energy'); return; } for (const m of this.lamps()) { const r = this.rooms[m.i], p = this.shines(m); if (p && (hypot(p[0] - x, p[1] - y) < 28 || !r.inn && abs(p[0] - x) < 62 && abs(p[1] - 26 - y) < 20)) { if (this.straight && this.pages[r.id] && this.opt.open?.(this.pages[r.id])) return; this.pick(this.sel === r.id ? null : r.id, this.view === 'all' ? r.F.id : undefined); return; } }
-      const h = this.under(x, y), all = this.view === 'all'; if (!h) { if (this.sel || this.heating) this.pick(null); return; } if (this.straight && this.pages[h.r.id] && (all || h.f.F.id === this.view) && this.opt.open?.(this.pages[h.r.id])) return; if (h.f.F.id === this.view) this.pick(this.sel === h.r.id ? null : h.r.id); else this.pick(all ? h.r.id : null, h.f.F.id); }
+      const h = this.under(x, y), all = this.view === 'all'; if (!h) { if (this.sel) this.pick(null, 'house'); else if (this.heating) this.pick(null); return; } if (this.straight && this.pages[h.r.id] && (all || h.f.F.id === this.view) && this.opt.open?.(this.pages[h.r.id])) return; if (h.f.F.id === this.view) this.pick(this.sel === h.r.id ? null : h.r.id); else this.pick(all ? h.r.id : null, h.f.F.id); }
     hands() {
       const cv = this.cv, P = new Map(); let moved = 0, was = null, t0 = 0; const spot = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
       const pair = () => { const [a, b] = [...P.values()]; return {d: hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], a: atan2(b[1] - a[1], b[0] - a[0])}; };
@@ -1163,18 +1163,18 @@
     reading(room) { let temp = null, busy = false; for (const x of this.things[room] || []) if (!x.missing) { if (temp === null && x.d === 'sensor' && x.k === 'temperature') temp = num(x.s); if (x.d === 'binary_sensor' && BUSY.includes(x.k) && x.s === 'on') busy = true; } return {temp, busy}; },
     alertsHtml() { return `<h3>To check</h3><div class="rows">${this.alerts.map((a, i) => a.room || a.cam ? `<button type="button" data-a="alert" data-v="${i}"><span class="${a.bad ? 'bad' : ''}">${esc(a.text)}</span><b aria-hidden="true">›</b></button>` : `<div><span>${esc(a.text)}</span></div>`).join('')}</div>`; },
     // --- a tablet on the wall ---
-    // t: {turn, after (seconds left alone), dim, from, to ('HH:MM'), bell}, or null. Left alone, it goes back to the whole
-    // house and turns slowly; between those times it's dark until it's touched; and a doorbell's press shows its camera
+    // (or any card that turns by itself.) t: {turn, after (seconds left alone), dim, from, to ('HH:MM'), bell, home (the view it
+    // goes back to), wall (it's a tablet)}, or null. Left alone, it goes back to the whole house and turns slowly, while it's on screen; between those times it's dark until it's touched; and a doorbell's press shows its camera
     setTablet(t) {
-      const was = JSON.stringify(this.tab || null); if (JSON.stringify(t || null) === was) return; this.tab = t || null; this.el.classList.toggle('tablet', !!t); clearInterval(this.tabT); this.rest(false);
+      const was = JSON.stringify(this.tab || null); if (JSON.stringify(t || null) === was) return; this.tab = t || null; this.el.classList.toggle('tablet', !!t && t.wall !== false); clearInterval(this.tabT); this.rest(false);
       if (!t) { if (this.onTouch) for (const e of ['pointerdown', 'keydown', 'wheel']) this.el.removeEventListener(e, this.onTouch, true); this.onTouch = null; return; }
       if (!this.onTouch) { this.onTouch = () => { this.touchAt = performance.now(); this.rest(false); }; for (const e of ['pointerdown', 'keydown', 'wheel']) this.el.addEventListener(e, this.onTouch, {capture: true, passive: true}); }
       this.touchAt = performance.now(); this.tabT = setInterval(() => this.minute(), 1000);
     },
     minute() {
       if (this.gone || !this.tab || !this.house || document.hidden) return; const t = this.tab, alone = performance.now() - this.touchAt > (t.after || 60) * 1000; if (!alone || this.held) return;
-      if (!this.resting) { this.resting = true; this.heating = false; if (this.view !== 'house' || this.sel || this.zoom !== 1 || this.pan[0] || this.pan[1]) this.show('house'); else this.tell(); }
-      const dark = !!t.dim && HouseView.inHours(t.from, t.to) && !(this.alerts[0] && this.alerts[0].bad); this.shade(dark); const turn = !!t.turn && !dark && !this.still; if (turn !== !!this.turning) { this.turning = turn; this.turnAt = 0; this.wake(); }
+      if (!this.resting) { this.resting = true; this.heating = false; const home = this.views().some(([k]) => k === t.home) ? t.home : 'house'; if (this.view !== home || this.sel || this.zoom !== 1 || this.pan[0] || this.pan[1]) this.show(home); else this.tell(); }
+      const dark = !!t.dim && HouseView.inHours(t.from, t.to) && !(this.alerts[0] && this.alerts[0].bad); this.shade(dark); const q = this.el.getBoundingClientRect(), turn = !!t.turn && !dark && !this.still && this.view !== 'all' && q.bottom > 0 && q.top < innerHeight; if (turn !== !!this.turning) { this.turning = turn; this.turnAt = 0; this.wake(); }
     },
     // resting is over: light again, and still
     rest() { this.resting = false; this.turning = false; clearTimeout(this.turnT); this.shade(false); },
@@ -1335,6 +1335,11 @@
   class HouseViewCard extends HTMLElement {
     setConfig(config) { this._config = {...(config || {})}; if (this._root) { this._size(); this._text = null; if (this._hass) this._load(); } }
     static getStubConfig() { return {}; }
+    // the card's own settings in Home Assistant's editor
+    static getConfigForm() {
+      const pick = (o) => ({select: {mode: 'dropdown', options: Object.entries(o).map(([value, label]) => ({value, label}))}}), N = {rotate: ['Turn slowly by itself', 'After it’s been left alone for a minute. Empty: only on a wall tablet, as House View’s settings say'], tablet: ['Wall tablet', 'Dims at night and shows the doorbell’s camera, as House View’s settings say'], view: ['Opens on', 'The whole house, all the floors side by side, or type a floor’s id'], daylight: ['Time of day', 'Empty: as House View’s settings say'], walls: ['Walls, inside', 'To start with, until the walls button is used'], control: ['Can be worked by tapping', 'Off: it only shows what’s on'], buttons: ['Show the buttons', 'For the floors, walls and energy'], height: ['Height', 'E.g. 500px. Not needed in a panel view']};
+      return {schema: [{name: 'rotate', selector: pick({on: 'On', off: 'Off'})}, {name: 'tablet', default: false, selector: {boolean: {}}}, {name: 'view', selector: {select: {...pick({house: 'The whole house', all: 'All floors'}).select, custom_value: true}}}, {name: 'daylight', selector: pick({sun: 'As outside', day: 'Always day', evening: 'Always evening'})}, {name: 'walls', selector: pick({cut: 'Cut away', up: 'Up', down: 'Down'})}, {name: 'control', default: true, selector: {boolean: {}}}, {name: 'buttons', default: true, selector: {boolean: {}}}, {name: 'height', selector: {text: {}}}], computeLabel: (s) => (N[s.name] || [])[0], computeHelper: (s) => (N[s.name] || [])[1]};
+    }
     getCardSize() { return 9; }
     getGridOptions() { return {columns: 'full', rows: 8, min_rows: 5}; }
     set isPanel(v) { this._panel = !!v; if (this._root) this._size(); }
@@ -1373,9 +1378,14 @@
     }
     _sun() { const w = this._data.view || {}; return HouseView.sunFrom({daylight: this._config.daylight || w.daylight, facing: w.facing}, this._hass.states['sun.sun']); }
     _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = this._ids.map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); }
+    // what it does while it's left alone: as Settings › Wall tablet says for a tablet, and turning if `rotate` says so
+    _alone() {
+      const c = this._config, t = this._data.tablet || {turn: true, after: 60, bell: true}, says = (v) => v === true || /^(on|true|yes)$/i.test(v) ? true : v === false || /^(off|false|no)$/i.test(v) ? false : null, r = says(c.rotate);
+      if (says(c.tablet)) return {...t, turn: r ?? t.turn}; const home = c.view || (this._data.view || {}).start || 'house'; return r ? {turn: true, after: t.after || 60, dim: false, bell: false, wall: false, home: home === 'all' ? 'house' : home} : null;
+    }
     // to another page of Home Assistant, as its own links do
     _go(path) { if (!/^\/(?!\/)/.test(path || '')) return false; history.pushState(null, '', path); window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}})); return true; }
-    _climate() { this._view.setTablet(this._config.tablet ? this._data.tablet || {turn: true, after: 60, bell: true} : null); this._view.setGlass(this._data.see_in !== false); this._view.setDecor(this._data.decor); this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
+    _climate() { this._view.setTablet(this._alone()); this._view.setGlass(this._data.see_in !== false); this._view.setDecor(this._data.decor); this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
   }
   if (!customElements.get('house-view-card')) customElements.define('house-view-card', HouseViewCard);
   window.customCards = window.customCards || [];

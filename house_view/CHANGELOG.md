@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.0 — Turn by itself, on any card
+
+- **Feature:** `rotate` on the dashboard card. **On**, the house turns slowly once the
+  card's been left alone for a minute, on any dashboard; **off**, it never does, on a
+  wall tablet too. Left out, only a wall tablet turns, as its settings say.
+- **Feature:** the card's options are in Home Assistant's own card editor, so there's
+  no need for YAML.
+- **Improvement:** with a room open, tapping outside the house goes back to the whole
+  house. Tapping the room again still goes back to its floor.
+- **Improvement:** the house doesn't turn while its card is scrolled out of sight.
+
 ## 0.18.0 — Decorations in their rooms
 
 - **Change:** a Christmas tree, garland or pumpkin indoors belongs to the room it's

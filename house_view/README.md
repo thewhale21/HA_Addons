@@ -65,7 +65,8 @@ change it.
    tab, then pick what switches them: in their room under **Rooms**, or for those
    outside in **Decorations**.
 6. **On a dashboard:** add a **Manual** card with
-   `type: custom:house-view-card`. For a tablet on the wall add `tablet: true`.
+   `type: custom:house-view-card`. Its options are in the card's editor: turn on
+   **Turn slowly by itself**, or **Wall tablet** for one on the wall.
 
 Only the house file is needed; the rest is up to you. It can only change what
 you've chosen, and never a lock. To have it just show things, turn off

@@ -13,7 +13,8 @@ con.
   keys, + and −, and Escape to go back.
 - **Tap the house** to open the floor you tapped. **Tap a room** to go to it:
   a panel has its lights, and its air con or thermostat if it has one. Tap it
-  again to go back.
+  again to go back to its floor, or tap outside the house to go back to the
+  whole house.
 - Walls between you and the rooms are cut low, and change as you turn it. So
   is the garden's fence on the side nearest you.
 - **The walls button** (bottom right, with a floor open) changes that: walls
@@ -277,7 +278,8 @@ resources by itself. Add a **Manual** card:
 type: custom:house-view-card
 ```
 
-It fills the screen in a **panel** view. All optional:
+It fills the screen in a **panel** view. Its options are in the card's editor in
+Home Assistant (the pencil on the card), or in YAML. All optional:
 
 | Option | |
 | --- | --- |
@@ -287,6 +289,7 @@ It fills the screen in a **panel** view. All optional:
 | `control: false` | Only shows the lights and heating |
 | `walls` | `cut`, `up` or `down` to start with, until the walls button is used in that browser |
 | `height` | e.g. `500px`, outside a panel view |
+| `rotate` | `on`: the house turns slowly once the card's been left alone for a minute (the time is in Settings › House and dashboard › Wall tablet). `off`: never, on a wall tablet too. Left out: only a wall tablet turns |
 | `tablet: true` | For a tablet on the wall ([below](#a-tablet-on-the-wall)) |
 
 In an ordinary view, swiping up or down on the card scrolls the dashboard;
