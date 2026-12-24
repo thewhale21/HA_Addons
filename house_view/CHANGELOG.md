@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1 — Drop-down lists in full
+
+- **Fix:** drop-down lists in Settings were cut off at the bottom of their card. They
+  open over the page now, upwards where there isn't room below.
+
 ## 0.16.0 — Settings you can find your way around
 
 - **Improvement:** each room has one row in Settings, with everything in it: its

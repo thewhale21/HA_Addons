@@ -161,7 +161,7 @@
     border-radius: 8px; padding: 6px 30px 6px 10px; box-sizing: border-box; text-overflow: ellipsis; }
   .combo::after { content: ''; position: absolute; right: 12px; top: 50%; margin-top: -3px; pointer-events: none;
     border: 5px solid transparent; border-top-color: var(--text2); border-bottom: 0; }
-  .combo-list { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; margin: 0; padding: 4px 0; list-style: none;
+  .combo-list { position: fixed; z-index: 60; margin: 0; padding: 4px 0; list-style: none;
     max-height: 280px; overflow-y: auto; background: var(--card); border-radius: 8px;
     box-shadow: 0 6px 18px rgba(0,0,0,.25), 0 0 0 1px var(--divider); }
   .combo-list li { padding: 6px 10px; cursor: pointer; overflow-wrap: anywhere; }
@@ -1142,7 +1142,14 @@ function setupCombo(box, key, opts, pick, typed) {   // typed: what else may be 
   const input = box.querySelector('input'), ul = box.querySelector('ul');
   let shown = [], active = -1;
   const showValue = () => { input.value = ''; input.placeholder = opts[0].label; };
-  const close = () => { ul.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
+  // (over the page, not in its card, which would cut it off: under the box, or above it where there's more room)
+  const place = () => {
+    if (ul.hidden) return; const v = window.visualViewport, b = input.getBoundingClientRect(), bar = document.querySelector('nav'), nb = bar && getComputedStyle(bar).position === 'fixed' ? bar.getBoundingClientRect() : null;
+    const top = document.querySelector('header').getBoundingClientRect().bottom + 6, end = Math.min(v ? v.offsetTop + v.height : innerHeight, nb && nb.top > innerHeight / 2 ? nb.top : 1e9) - 8, under = end - b.bottom - 4, over = b.top - 4 - top, want = Math.min(280, ul.scrollHeight + 2), up = under < want && over > under;
+    ul.style.left = b.left + 'px'; ul.style.width = b.width + 'px'; ul.style.maxHeight = Math.max(90, Math.min(280, up ? over : under)) + 'px'; ul.style.top = up ? 'auto' : b.bottom + 4 + 'px'; ul.style.bottom = up ? document.documentElement.clientHeight - b.top + 4 + 'px' : 'auto';
+  };
+  const follow = (on) => { for (const [t, e] of [[window, 'scroll'], [window, 'resize'], [window.visualViewport, 'resize'], [window.visualViewport, 'scroll']]) if (t) t[on ? 'addEventListener' : 'removeEventListener'](e, place, {passive: true}); };
+  const close = () => { follow(false); ul.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); };
   const setActive = (i) => {
     active = i;
     ul.querySelectorAll('li[role="option"]').forEach((li, n) => li.classList.toggle('active', n === i));
@@ -1156,7 +1163,7 @@ function setupCombo(box, key, opts, pick, typed) {   // typed: what else may be 
     const left = shown.length - 150; if (left > 0) shown = shown.slice(0, 150);   // (thousands of sensors: type to find one)
     ul.innerHTML = shown.length ? shown.map((o, n) => `<li role="option" id="co-${key}-${n}" data-n="${n}" aria-selected="false">${esc(o.label)}${o.sub ? `<div class="sub">${esc(o.sub)}</div>` : ''}</li>`).join('') + (left > 0 ? `<li class="empty">${left} more: type to find one</li>` : '')
       : `<li class="empty">${typed ? 'No dashboards match. An address starts with /' : 'No entities match'}</li>`;
-    ul.hidden = false; input.setAttribute('aria-expanded', 'true');
+    ul.hidden = false; input.setAttribute('aria-expanded', 'true'); place(); follow(true);
     setActive(shown.length ? 0 : -1);
   };
   const choose = (o) => {
