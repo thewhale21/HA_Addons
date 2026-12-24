@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.1 — Drop-down lists in full
+
+- **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of
+  their card. They open over the page now, upwards where there isn't room below.
+
 ## 0.8.0 — Meter readings, and a more accurate fit
 
 - **Feature:** no smart meter? Settings › Gas › **Meter readings I take**:
