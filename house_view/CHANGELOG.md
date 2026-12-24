@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.0 — Tap the car, and see in through the windows
+
+- **Feature:** an electric car on the drive has a bar on its roof showing how
+  full its battery is, like the house battery's.
+- **Feature:** tap a car for its charge, whether it's charging and how fast,
+  and anything else you pick: range, mileage, doors, tyres, charge finish time.
+  While it's out, tap it in the energy readings instead.
+- **Feature:** choose them in **Settings › Cars**. Pick the battery, and **Add
+  its other sensors** finds the rest.
+- **Feature:** see into the rooms through every window and glass door, on the
+  whole house. **Settings › See-through windows** turns it off, for a phone or
+  tablet that finds it slow.
+
 ## 0.12.2 — A tree by the back door
 
 - **Fix:** a Christmas tree by French or folding doors can be seen through them

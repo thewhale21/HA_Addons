@@ -46,3 +46,12 @@ def test_put_away_or_up_all_year(tmp_path):
     assert payload(_house(), AppSettings(str(tmp_path)).data)["decor"] == "on"
     with pytest.raises(ValueError):
         s.update({"decor": "sometimes"})
+
+
+def test_see_through_windows(tmp_path):
+    s = AppSettings(str(tmp_path))
+    assert payload(_house(), s.data)["see_in"] is True
+    s.update({"see_in": False})
+    assert payload(_house(), AppSettings(str(tmp_path)).data)["see_in"] is False
+    with pytest.raises(ValueError):
+        s.update({"see_in": "yes"})

@@ -25,13 +25,13 @@ TOKEN_FILE = "card_token"
 
 
 def payload(house: dict, settings: dict) -> dict:
-    """What the page and the card draw: {"house", "rooms", "climate", "cars", "pages", "tap", "things", "links", "energy", "control", "decor", "view"}."""
+    """What the page and the card draw: {"house", "rooms", "climate", "cars", "car_stats", "pages", "tap", "things", "links", "energy", "control", "decor", "see_in", "view"}."""
     facing = settings.get("facing")
     return {"house": house, "rooms": settings.get("rooms") or {}, "climate": settings.get("climate") or {},
             "pages": settings.get("pages") or {}, "tap": settings.get("tap", "panel"),
             "things": settings.get("things") or {}, "energy": settings.get("energy") or {},
             "links": linked(house, settings.get("parts") or {}) if settings.get("parts") else [],
-            "cars": settings.get("cars") or {}, "control": settings.get("control", True), "decor": settings.get("decor", "season"),
+            "cars": settings.get("cars") or {}, "car_stats": settings.get("car_stats") or {}, "control": settings.get("control", True), "decor": settings.get("decor", "season"), "see_in": settings.get("see_in", True),
             "view": {"daylight": settings.get("daylight"), "start": settings.get("start"),
                      "facing": facing if facing is not None else house.get("facing") or 0}}
 

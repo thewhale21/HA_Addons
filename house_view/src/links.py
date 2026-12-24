@@ -10,6 +10,8 @@ import re
 
 THING_DOMAINS = ("sensor", "binary_sensor", "cover", "media_player", "fan", "scene", "lock")
 MAX_THINGS = 40  # in a room
+CAR_DOMAINS = ("sensor", "binary_sensor", "device_tracker", "lock", "calendar")  # only shown: nothing on a car is worked from here
+CAR_STATS = {"level": ("sensor",), "charging": ("binary_sensor", "sensor", "switch", "input_boolean"), "power": ("sensor",)}
 _ENTITY = re.compile(r"([a-z_]+)\.[a-z0-9_]+")
 _ROOM = re.compile(r"[a-z0-9_]{1,40}")
 _PART = re.compile(r"[a-z0-9_*]{1,40}(/[a-z0-9_.\-]{1,20}){1,4}")
@@ -190,6 +192,30 @@ def _inside(x: float, y: float, poly: list) -> bool:
     return hit
 
 
+def valid_car_stats(value) -> dict:
+    """{a car's id in the house file: {"level": its battery's %, "charging", "power", "more": [...]}}. Raises ValueError."""
+    if not isinstance(value, dict) or len(value) > 40:
+        raise ValueError("car_stats must be an object: {car: {level, charging, power, more}}")
+    out = {}
+    for car, stats in value.items():
+        if not _ROOM.fullmatch(str(car)) or not isinstance(stats, dict) or set(stats) - {*CAR_STATS, "more"}:
+            raise ValueError(f"{car}: level, charging, power and more")
+        kept = {}
+        for key, domains in CAR_STATS.items():
+            if stats.get(key):
+                if domain(stats[key]) not in domains:
+                    raise ValueError(f"{stats[key]} can't be a car's {key}")
+                kept[key] = stats[key]
+        more = stats.get("more") or []
+        if not isinstance(more, list) or len(more) > MAX_THINGS or not all(domain(e) in CAR_DOMAINS for e in more):
+            raise ValueError(f"{car}: up to {MAX_THINGS} sensors, trackers or locks")
+        if more:
+            kept["more"] = list(dict.fromkeys(more))
+        if kept:
+            out[car] = kept
+    return out
+
+
 def aircon(house: dict) -> list[str]:
     """The rooms with an air con unit drawn in them, for Settings to say which has no thermostat yet."""
     out = []
@@ -213,6 +239,12 @@ def entities(settings: dict, house: dict, rooms: set) -> set:
     return ({e for r, ids in settings["things"].items() if r in rooms for e in ids}
             | {p["e"] for p in linked(house, settings["parts"])}
             | {settings["energy"][k] for k in ENERGY if k in settings["energy"]})
+
+
+def car_entities(settings: dict, ids: set) -> set:
+    """What's shown for the cars this house has: read, never controlled."""
+    return {e for car, c in settings["car_stats"].items() if car in ids
+            for e in [*(c[k] for k in CAR_STATS if k in c), *c.get("more", [])]}
 
 
 def trimmed(states: dict, ids) -> dict:

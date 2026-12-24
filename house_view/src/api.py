@@ -216,7 +216,7 @@ async def handle_get_rooms(request: web.Request) -> web.Response:
     chosen = app["app_settings"].data
     return web.json_response({"floors": floors(app["store"].house), "places": places(app["store"].house), "rooms": app["app_settings"].data["rooms"],
                               "climate": app["app_settings"].data["climate"], "aircon": aircon(app["store"].house), "control": app["app_settings"].data["control"],
-                              "cars": cars(app["store"].house), "home": app["app_settings"].data["cars"],
+                              "cars": cars(app["store"].house), "home": app["app_settings"].data["cars"], "carStats": app["app_settings"].data["car_stats"],
                               "pages": app["app_settings"].data["pages"], "tap": chosen["tap"],
                               "things": chosen["things"], "energy": chosen["energy"], "linked": chosen["parts"],
                               "parts": [{"key": p["key"], "name": p["name"], "t": p["t"]} for p in parts(app["store"].house)],

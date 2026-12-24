@@ -11,7 +11,7 @@ from typing import Callable, Optional
 
 from src.controls import valid_climate
 from src.lights import valid_rooms
-from src.links import valid_energy, valid_parts, valid_things
+from src.links import valid_car_stats, valid_energy, valid_parts, valid_things
 from src.pages import valid_pages
 
 logger = logging.getLogger(__name__)
@@ -74,16 +74,18 @@ DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always eve
 # rooms: which lights are in which room, by the room's id (so it's kept when the house file changes);
 # facing: what the front of the house looks at, in degrees from north (None: as the house file says);
 # climate: where each thermostat is: a room's id, or "*" for the whole house (src/controls.py);
-# cars: what says each car is home, by the car's id in the house file;
+# cars: what says each car is home, by the car's id in the house file; car_stats: its battery, charging
+# and other readings (src/links.py);
 # pages: the dashboard a room opens, by the room's id (src/pages.py); tap: what tapping a room does,
 # its panel first ("panel") or straight to that dashboard ("page");
 # things: what else is in each room; parts: what moves each door, window, blind...; energy: the readings
 # (src/links.py);
 # control: whether the page and the card can turn things on and off, or only show them;
+# see_in: whether the windows can be seen in through;
 # start: what it opens on ("house", "all" or a floor's id)
-DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "pages": {}, "tap": "panel",
+DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "car_stats": {}, "pages": {}, "tap": "panel",
             "things": {}, "parts": {}, "energy": {}, "control": True,
-            "daylight": "sun", "facing": None, "start": "house", "decor": "season"}
+            "daylight": "sun", "facing": None, "start": "house", "decor": "season", "see_in": True}
 
 
 class AppSettings:
@@ -120,6 +122,8 @@ class AppSettings:
             out["climate"] = valid_climate(body["climate"])
         if "cars" in body:
             out["cars"] = valid_cars(body["cars"])
+        if "car_stats" in body:
+            out["car_stats"] = valid_car_stats(body["car_stats"])
         if "pages" in body:
             out["pages"] = valid_pages(body["pages"])
         if "tap" in body:
@@ -129,6 +133,10 @@ class AppSettings:
         for key, check in (("things", valid_things), ("parts", valid_parts), ("energy", valid_energy)):
             if key in body:
                 out[key] = check(body[key])
+        if "see_in" in body:
+            if not isinstance(body["see_in"], bool):
+                raise ValueError("see_in must be true or false")
+            out["see_in"] = body["see_in"]
         if "control" in body:
             if not isinstance(body["control"], bool):
                 raise ValueError("control must be true or false")

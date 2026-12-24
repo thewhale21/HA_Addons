@@ -56,7 +56,8 @@ change it.
    one in the picture.
 6. **Settings › Energy:** your solar, battery, grid and charger sensors.
 7. **Settings › Cars:** pick what says each car is home, and it's on the drive
-   only when it is.
+   only when it is. For an electric car, pick its battery and other
+   sensors too, and tap it for its charge, range and mileage.
 8. **Settings › Room dashboards:** if you like, pick a dashboard for a room to
    open, for its other sensors.
 9. **Settings › Daylight:** say which way the front of the house faces.

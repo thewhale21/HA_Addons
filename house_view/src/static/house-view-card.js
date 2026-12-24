@@ -297,7 +297,7 @@
     }
     // (a Christmas tree by its room's window can be seen through it from outside)
     const by = (it, o) => ['window', 'french', 'folding'].includes(o.k) && o.wall.ext && hypot(it.x - o.at[0], it.y - o.at[1]) < 2 && inside(it.x, it.y, o.wall.sides[0].r.poly), seen = (F.items || []).filter((it) => it.t === 'xmastree' && !it.away && !it.out && open.some((o) => by(it, o)));
-    for (const o of open) { o.clear = seen.some((it) => by(it, o)); fitting(M, o, F, B, wins); }
+    for (const o of open) { o.clear = F.glass && o.wall.ext || seen.some((it) => by(it, o)); fitting(M, o, F, B, wins); }
     // the floor in each room, and the slab under it all
     M.wall = [0, 0, 0];
     // (with an opening where stairs come up)
@@ -313,10 +313,12 @@
     for (const it of F.items || []) if (it.out) { M.room = -1; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
     for (const it of seen) { M.wall = [0, 0, 0]; M.room = F.rooms.find((r) => inside(it.x, it.y, r.poly)).i; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
     M.shell = M.v.length / 16;   // (what comes after is hidden while the floor is covered)
-    for (const b of F.blocks || []) { M.room = b.room ? (F.rooms.find((r) => r.id === b.room) || {i: -1}).i : -1; M.wall = [1, 0, 0]; M.box(b.rect[0], b.rect[1], 0, b.rect[2], b.rect[3], b.h || h, b.color || '#f4f1ea', MAT[b.mat] || 0); M.wall = [0, 0, 0]; }
+    for (const b of F.blocks || []) { M.room = b.room ? (F.rooms.find((r) => r.id === b.room) || {i: -1}).i : -1; M.wall = [1, 0, 0]; const c = b.color || '#f4f1ea', m = MAT[b.mat] || 0, H = b.h || h, [x0, y0, x1, y1] = b.rect, zt = (x, y) => min(H, top(x, y));
+      if (!F.attic) M.box(x0, y0, 0, x1, y1, H, c, m); else { const n = 4, Y = Array.from({length: n + 1}, (_, i) => lerp(y0, y1, i / n)), wall = (p, q, N) => M.face([[...p, 0], [...q, 0], [...q, zt(...q)], [...p, zt(...p)]], c, m, null, N); wall([x0, y0], [x1, y0], [0, -1, 0]); wall([x0, y1], [x1, y1], [0, 1, 0]); for (let i = 0; i < n; i++) { const [a, d] = [Y[i], Y[i + 1]]; wall([x0, a], [x0, d], [-1, 0, 0]); wall([x1, a], [x1, d], [1, 0, 0]); M.face([[x0, a, zt(x0, a)], [x1, a, zt(x1, a)], [x1, d, zt(x1, d)], [x0, d, zt(x0, d)]], c, m, null, [0, 0, 1]); } }   // (under a sloping roof, cut to it)
+      M.wall = [0, 0, 0]; }
     for (const it of F.items || []) { if (it.out || seen.includes(it)) continue; M.wall = [0, 0, 0]; const rm = F.rooms.find((r) => inside(it.x, it.y, r.poly)); M.room = rm ? rm.i : -1; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
     for (const r of F.rooms) for (const [x, y, z] of r.lamps) { M.room = r.i; M.ball(x, y, z, .11, '#fff2c8', MAT.lamp, 1, 10); }
-    return {wins, list, open, h, clear: seen.length > 0};
+    return {wins, list, open, h, clear: !!F.glass || seen.length > 0};
   }
 
   // Doors, windows and their frames, in the wall they're in
@@ -344,7 +346,7 @@
       else if (o.k === 'french') { lining(); for (const s of [-1, 1]) leaf(s * (W / 2 - .035), -s, W / 2 - .037, live !== undefined ? live * (o.open || 75) : o.open ?? 0, o.color || white, 1, o.swing === '-' ? -1 : 1); }
       else if (o.k === 'folding' && (live !== undefined ? live < .5 : o.open === 0)) { lining(); const n = o.leaves || 3, e = (W - .07) / n; for (let i = 0; i < n; i++) { const a = -W / 2 + .035 + i * e, z = o.z1 - .04; M.room = room; const B = (x0, x1, z0, z1, d = .02) => M.box(x0, -d, z0, x1, d, z1, white); B(a + .005, a + .09, .01, z); B(a + e - .09, a + e - .005, .01, z); B(a + .09, a + e - .09, z - .1, z); B(a + .09, a + e - .09, .01, .5); for (const k of [-1, 1]) M.face([[a + .09, k * .004, .5], [a + e - .09, k * .004, .5], [a + e - .09, k * .004, z - .1], [a + .09, k * .004, z - .1]], '#9fc4dc', o.clear ? MAT.clear : MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], [0, k, 0]); B(a + e / 2 - .01, a + e / 2 + .01, .5, z - .1, .012); for (let j = 1; j < 4; j++) B(a + .09, a + e - .09, .5 + j * (z - .6) / 4 - .01, .5 + j * (z - .6) / 4 + .01, .012); } }
       else if (o.k === 'folding') { lining(); const m = W / 4; for (const s of [-1, 1]) for (let i = 0; i < 2; i++) M.at(s * (W / 2 - .05), 0, 0, 0, () => { M.room = room; M.box(s > 0 ? -.42 : 0, i * .09 - .07, .01, s > 0 ? 0 : .42, i * .09 - .03, o.z1 - .04, white); }); }
-      else if (o.k === 'front') { const d = min(.92, W * .58), sl = (W - d) / 2; lining(); if (o.top) { const z = o.z1; frame(-W / 2 + .03, W / 2 - .03, z - o.top, z - .03); o.z1 = z - o.top; } if (sl > .15) { frame(-W / 2 + .03, -d / 2, 0, o.z1 - .03, 1, 4); frame(d / 2, W / 2 - .03, 0, o.z1 - .03, 1, 4); } M.room = -1; leaf(-d / 2, 1, d, 70 * (live || 0), paint, 0); if (o.wreath && !o.bare) M.at(-d / 2, y, 0, 70 * (live || 0), () => M.at(d / 2, -flip * .03, o.z1 * .7, flip > 0 ? 0 : 180, () => PIECES.wreath(M, {c: o.wreath}))); for (let i = 0; i < (ajar ? 0 : o.lights || 0); i++) { const x = (i - (o.lights - 1) / 2) * .26; M.room = room; for (const s of [-1, 1]) M.face([[x - .055, y + s * .03, 1.0], [x + .055, y + s * .03, 1.0], [x + .055, y + s * .03, 1.85], [x - .055, y + s * .03, 1.85]], '#9fc4dc', MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], [0, s, 0]); } }
+      else if (o.k === 'front') { const d = min(.92, W * .58), sl = (W - d) / 2; lining(); if (o.top) { const z = o.z1; frame(-W / 2 + .03, W / 2 - .03, z - o.top, z - .03); o.z1 = z - o.top; } if (sl > .15) { frame(-W / 2 + .03, -d / 2, 0, o.z1 - .03, 1, 4); frame(d / 2, W / 2 - .03, 0, o.z1 - .03, 1, 4); } M.room = -1; leaf(-d / 2, 1, d, 70 * (live || 0), paint, 0); if (o.wreath && !o.bare) M.at(-d / 2, y, 0, 70 * (live || 0), () => M.at(d / 2, -flip * .03, o.z1 * .7, flip > 0 ? 0 : 180, () => PIECES.wreath(M, {c: o.wreath}))); for (let i = 0; i < (ajar ? 0 : o.lights || 0); i++) { const x = (i - (o.lights - 1) / 2) * .26; M.room = room; for (const s of [-1, 1]) M.face([[x - .055, y + s * .03, 1.0], [x + .055, y + s * .03, 1.0], [x + .055, y + s * .03, 1.85], [x - .055, y + s * .03, 1.85]], '#9fc4dc', o.clear ? MAT.clear : MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], [0, s, 0]); } }
       else if (o.k === 'garage') { M.room = -1; const up = (live || 0) * .88 * o.z1; for (let i = 0; i < 9; i++) if (i * o.z1 / 9 + up < o.z1 - .02) M.box(-W / 2, y - .03, i * o.z1 / 9 + .012 + up, W / 2, y + .03, min(o.z1, (i + 1) * o.z1 / 9 + up), i % 2 ? '#f1f0ec' : '#e9e8e3'); F0(-W / 2, -W / 2 + .06, 0, o.z1, .06); F0(W / 2 - .06, W / 2, 0, o.z1, .06); }
       else if (o.k === 'arch' || o.k === 'gap') { if (!w.ext) lining(); }
       if (o.shut > .02) { M.room = room; const yb = w.ext ? flip * (w.t / 2 + .015) : 0, zt = o.z1 + .04, zl = lerp(zt, o.k === 'window' ? o.z0 - .02 : .05, o.shut); M.box(-W / 2 - .04, yb - .012, zl, W / 2 + .04, yb + .012, zt, o.blind || '#ded8ca'); M.box(-W / 2 - .04, yb - .018, zl - .02, W / 2 + .04, yb + .018, zl + .01, '#c9c2b3'); }
@@ -496,6 +498,12 @@
         M.face([[-p[3], p[0], p[4]], [p[3], p[0], p[4]], [q[3], q[0], q[4]], [-q[3], q[0], q[4]]], pane ? glass : roof, pane ? MAT.screen : 0, null, up);
         for (const s of [-1, 1]) { const P = [[s * p[1], p[0], p[2]], [s * q[1], q[0], q[2]], [s * q[3], q[0], q[4]], [s * p[3], p[0], p[4]]], n = unit([s, 0, .35]); M.face(P, roof === c ? shadeOf(c, -.05) : roof, 0, null, n); const m = [0, 1, 2].map((k) => P.reduce((t, v) => t + v[k], 0) / 4), k = i === 3 ? .45 : .86; if (i < 3) M.face(P.map((v) => v.map((x, j) => m[j] + (x - m[j]) * k + n[j] * .006)), glass, MAT.screen, null, n); }
       }
+      // an electric car's charge, soc: a bar of light along its roof, full at the front (as on a battery)
+      if (o.soc >= 0) {
+        const T = [[1.0, 1.415], [.35, 1.45], [-.24, 1.37]].map(([y, z]) => [y * L, z]), Y0 = T[0][0], Y1 = T[2][0], hz = (y) => y > T[1][0] ? lerp(T[1][1], T[0][1], (y - T[1][0]) / (T[0][0] - T[1][0])) : lerp(T[2][1], T[1][1], (y - T[2][0]) / (T[1][0] - T[2][0]));
+        const strip = (a, b, w, up, col, m) => { const Y = [a, ...(a > T[1][0] && b < T[1][0] ? [T[1][0]] : []), b]; for (let i = 0; i + 1 < Y.length; i++) { const [p, q] = [Y[i], Y[i + 1]], P = [[-w, p, hz(p) + up], [w, p, hz(p) + up], [w, q, hz(q) + up], [-w, q, hz(q) + up]]; M.face(P, col, m, null, [0, 0, 1]); for (const s of [-1, 1]) M.face([[s * w, p, hz(p)], [s * w, q, hz(q)], [s * w, q, hz(q) + up], [s * w, p, hz(p) + up]], col, m, null, [s, 0, 0]); } };
+        const at = lerp(Y0, Y1, clamp(o.soc / 100)), tip = o.charging ? min(.12, Y0 - at) : 0, c = o.soc < 10 ? '#ff4433' : o.soc < 20 ? '#ffab2e' : '#35e07a'; strip(Y0 + .04, Y1 - .04, .095, .022, '#3b4149', 0); if (at < Y0) { strip(Y0, at + tip, .06, .034, c, MAT.lit); if (tip) strip(at + tip, at, .06, .034, '#d6ffe6', MAT.lit); }
+      }
       if (o.roof) M.face([[-.6 * K, .98 * L, 1.424], [.6 * K, .98 * L, 1.424], [.6 * K, 1.2 * L, 1.39], [-.6 * K, 1.2 * L, 1.39]], shadeOf(roof, .06), 0, null, [0, .1, 1]);
       for (const s of [-1, 1]) {
         for (const y of [-1.28 * L, 1.27 * L]) { const n = 20, x = s * (.892 * K), R = (r, q, z = .32) => Array.from({length: n}, (_, i) => [q, y + cos(i / n * 2 * PI) * r, z + sin(i / n * 2 * PI) * r]), N = [s, 0, 0]; M.face(R(.385, x, .335).map((v) => [v[0], v[1], max(.17, v[2])]), dark, 0, null, N); M.face(R(.32, x + s * .02), '#17181b', 0, null, N); M.face(R(.22, x + s * .026), '#8d9298', 0, null, N); for (let i = 0; i < 5; i++) { const a = i * 1.257 + .3, d = [cos(a), sin(a)], e = [-d[1] * .045, d[0] * .045]; M.face([[x + s * .032, y + d[0] * .06 + e[0], .32 + d[1] * .06 + e[1]], [x + s * .032, y + d[0] * .2 + e[0] * 1.6, .32 + d[1] * .2 + e[1] * 1.6], [x + s * .032, y + d[0] * .2 - e[0] * 1.6, .32 + d[1] * .2 - e[1] * 1.6], [x + s * .032, y + d[0] * .06 - e[0], .32 + d[1] * .06 - e[1]]], '#33363b', 0, null, N); } const A = R(.32, x + s * .02), C = R(.32, x - s * .2); for (let i = 0; i < n; i++) M.face([A[i], A[(i + 1) % n], C[(i + 1) % n], C[i]], '#17181b', 0, null, [0, cos(i / n * 2 * PI), sin(i / n * 2 * PI)]); }
@@ -567,7 +575,7 @@
       // (laid on the slope under it: x, y its middle; w along the ridge, l up the slope)
       const on = B.roofs.find((q) => q.id === r.on && q.rect) || B.roofs.find((q) => q.rect && q.over === r.over); if (!on) return; const z = (x, y) => roofZ(on, x, y) + (on.t === 'flat' ? .11 : 0);
       const e = .02, gx = (z(r.x + e, r.y) - z(r.x - e, r.y)) / (2 * e), gy = (z(r.x, r.y + e) - z(r.x, r.y - e)) / (2 * e), n = unit([-gx, -gy, 1]), a = abs(gx) > abs(gy) ? [0, 1, 0] : [1, 0, 0], b = unit(cross(n, a)), O = [r.x, r.y, z(r.x, r.y)], Q = (u, v, h) => O.map((q, i) => q + a[i] * u + b[i] * v + n[i] * h), cnt = r.n || 1, gap = .03, W = r.w, L = r.l;
-      for (let i = 0; i < cnt; i++) { const c0 = (i - (cnt - 1) / 2) * (W + gap), P = (h, k = 0) => [Q(c0 - W / 2 + k, -L / 2 + k, h), Q(c0 + W / 2 - k, -L / 2 + k, h), Q(c0 + W / 2 - k, L / 2 - k, h), Q(c0 - W / 2 + k, L / 2 - k, h)], lo = P(.08), hi = P(r.t === 'solar' ? .17 : .16); M.room = -1; for (let j = 0; j < 4; j++) M.face([lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j]], r.t === 'solar' ? '#14161c' : '#4b4a48'); M.face(hi, r.t === 'solar' ? '#101a30' : '#4b4a48', r.t === 'solar' ? MAT.solar : 0, r.t === 'solar' ? [[0, 0], [W, 0], [W, L], [0, L]] : null, n); if (r.t === 'rooflight') { M.room = r.room ?? -1; M.face(P(.17, .07), '#a9c6da', MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], n); M.room = -1; } }
+      for (let i = 0; i < cnt; i++) { const c0 = (i - (cnt - 1) / 2) * (W + gap), P = (h, k = 0) => [Q(c0 - W / 2 + k, -L / 2 + k, h), Q(c0 + W / 2 - k, -L / 2 + k, h), Q(c0 + W / 2 - k, L / 2 - k, h), Q(c0 - W / 2 + k, L / 2 - k, h)], lo = P(.08), hi = P(r.t === 'solar' ? .17 : .16); M.room = -1; for (let j = 0; j < 4; j++) M.face([lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j]], r.t === 'solar' ? '#14161c' : '#4b4a48'); if (r.glass && r.t === 'rooflight') { const n0 = P(.17, .07), e = hi; for (let j = 0; j < 4; j++) M.face([e[j], e[(j + 1) % 4], n0[(j + 1) % 4], n0[j]], '#4b4a48', 0, null, n); } else M.face(hi, r.t === 'solar' ? '#101a30' : '#4b4a48', r.t === 'solar' ? MAT.solar : 0, r.t === 'solar' ? [[0, 0], [W, 0], [W, L], [0, L]] : null, n); if (r.t === 'rooflight') { M.room = r.room ?? -1; M.face(P(.17, .07), '#a9c6da', r.glass ? MAT.clear : MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], n); M.room = -1; } }
     }
   }
   // An open porch behind a round arch in the front wall: brick piers, the arch, and the wall above
@@ -695,6 +703,8 @@
     // ---------- the house ----------
     setHouse(house) { if (this.failed) this.say(''); this.failed = false; this.el.classList.remove('broken'); try { this.putHouse(house); } catch (e) { this.broke(e); } }
     /* Decorations: 'season' up at their time of year (the usual), 'on' always, 'off' never */
+    // Windows you can see in through (and so all of each floor drawn, behind them), or that only reflect
+    setGlass(on) { on = !!on; if (on === !!this.glass) return; this.glass = on; if (this.house) this.setHouse(JSON.parse(this.raw)); }
     setDecor(mode) { this.decor = mode || 'season'; const s = `${this.decor}/${today()}`; if (s === this.dressed || !this.house) return; const was = JSON.stringify(this.ups); this.dress(JSON.parse(this.raw)); if (JSON.stringify(this.ups) !== was) this.setHouse(JSON.parse(this.raw)); }
     dress(H) {
       const mode = this.opt.decor || this.decor || 'season', day = today(); this.dressed = `${this.decor || 'season'}/${day}`; this.ups = []; const see = (o, s, k) => { o[k] = !isUp(o, s, mode, day); this.ups.push(o[k]); };
@@ -709,6 +719,7 @@
       this.raw = JSON.stringify(house); this.house = JSON.parse(this.raw); const H = this.house; this.rooms = []; this.floors = [];
       // (a wall light put on the outside of a wall as if it were an indoor one: it goes with the wall)
       for (const B of [H, ...(H.outbuildings || [])]) for (const F of B.floors || []) for (const it of F.items || []) if (it.t === 'walllight' && !it.out && !F.rooms.some((r) => inside(it.x, it.y, r.poly))) { it.out = 1; delete it.ext; delete it.cut; }
+      if (this.glass) for (const B of [H, ...(H.outbuildings || [])]) for (const F of B.floors || []) F.glass = true;
       this.dress(H); this.charge(); const take = (B, out) => { for (const F of B.floors || []) { this.floors.push({F, B, out, i: this.floors.length}); for (const r of F.rooms) { r.i = this.rooms.length < MAXR ? this.rooms.length : -1; r.mid = middle(r.poly); r.area = abs(area2(r.poly)) / 2; r.lamps = (r.lamps || [r.mid]).map((p) => [p[0], p[1], p[2] ?? min((F.height || 2.5) - .32, F.attic ? 1.75 : 9)]); r.F = F; if (r.i >= 0) this.rooms.push(r); } } };
       take(H, false); for (const o of H.outbuildings || []) { o.brick = o.brick || H.brick; take(o, true); }
       // (an outside light with an id is much like a room: it has lights, a glow and a panel)
@@ -732,7 +743,7 @@
         for (const w of H.site.fences || []) if (w.t === 'gate') G.push(this.thing(w));
       }
       for (const f of this.floors) {
-        G.push(this.floorOf(f)); const B = f.B, R = (B.roofs || []).filter((r) => r.over === f.F.id); if (R.length) { const q = new Mesh(); for (const r of R) buildRoof(q, B, {...r, room: r.room ? rid(r.room) : -1}); G.push(this.group('roof', q, {f})); }
+        G.push(this.floorOf(f)); const B = f.B, R = (B.roofs || []).filter((r) => r.over === f.F.id); if (R.length) { const q = new Mesh(); for (const r of R) buildRoof(q, B, {...r, glass: f.F.glass, room: r.room ? rid(r.room) : -1}); G.push(this.group('roof', q, {f})); }
       }
     }
     // a part of the picture, handed to the graphics chip
@@ -913,7 +924,7 @@
     tell() {
       const r = this.sel && this.rooms && this.rooms.find((q) => q.id === this.sel), heat = !r && this.heating; this.info.classList.toggle('show', !!r || !!heat); this.el.classList.toggle('told', !!r || !!heat); this.hbtn.setAttribute('aria-pressed', heat === 'heat'); this.ebtn.setAttribute('aria-pressed', heat === 'energy'); this.abtn.setAttribute('aria-pressed', heat === 'alerts'); if (!r && !heat) { this.infoWas = ''; return; } if (this.holding) return;
       let html;
-      if (heat) html = this.heating === 'energy' ? this.energyHtml() : this.heating === 'alerts' ? this.alertsHtml() : `<h3>Heating</h3>${this.climateHtml(this.climate['*'] || [], (this.climate['*'] || []).length === 1)}`;
+      if (heat) html = this.heating === 'energy' ? this.energyHtml() : this.heating === 'alerts' ? this.alertsHtml() : String(this.heating).startsWith('car:') ? this.carHtml(this.heating.slice(4)) : `<h3>Heating</h3>${this.climateHtml(this.climate['*'] || [], (this.climate['*'] || []).length === 1)}`;
       else {
         const L = ((this.lights[r.id] || {}).lights || []).map((l) => this.seen(l)), on = L.filter((l) => l.on).length, C = this.climate[r.id] || [], sw = (a, v, name, id) => `<button type="button" class="sw" role="switch" aria-checked="${v}" aria-label="${esc(name)}" data-a="${a}" data-v="${v ? 0 : 1}"${id ? ` data-id="${esc(id)}"` : ''}></button>`, usable = L.filter((l) => !l.missing).length;
         html = `<h3>${esc(r.name || r.id)}</h3><div class="all"><small>${L.length ? (on ? `${on} of ${L.length} ${L.length === 1 ? 'light' : 'lights'} on` : 'Lights off') : (this.things[r.id] || []).length || C.length ? '' : 'No lights chosen for this room'}</small>${this.can && usable > 1 ? sw('all', on > 0, 'All the lights in ' + (r.name || r.id)) : ''}</div>${L.length ? `<ul>${L.map((l) => { const can = this.can && !l.missing; return `<li class="${l.on ? 'on' : ''}${can ? ' can' : ''}" style="--c:${css(l.rgb)}"><i></i><span>${esc(l.name)}</span><small data-pct="${esc(l.id)}">${l.on ? (l.pct ? l.pct + '%' : 'On') : l.missing ? 'Not available' : 'Off'}</small>${can ? sw('light', !!l.on, l.name, l.id) : ''}</li>${can && l.on && l.dim ? `<li class="dim"><input type="range" min="1" max="100" value="${l.pct || 100}" data-dim="${esc(l.id)}" aria-label="${esc(l.name)}: brightness"></li>` : ''}${can && l.on ? this.colourHtml(l) : ''}`; }).join('')}</ul>` : ''}${this.climateHtml(C)}${this.thingsHtml(r)}${this.pages[r.id] && this.opt.open ? '<button type="button" class="more" data-a="page"><span>More on this room</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>' : ''}`;
@@ -945,7 +956,7 @@
     }
     // how full the battery is, on the ones drawn: true if that's changed what they show
     charge() {
-      const E = this.energy, H = this.house, soc = E && E.level !== null ? round(clamp(E.level, 0, 100)) : undefined, on = soc !== undefined && E.battery < -30, put = (it) => { if (it.t !== 'battery' || it.soc === soc && !!it.charging === on) return false; it.soc = soc; it.charging = on; return true; };
+      const E = this.energy, H = this.house, soc = E && E.level !== null ? round(clamp(E.level, 0, 100)) : undefined, on = soc !== undefined && E.battery < -30, put = (it) => { let s = soc, c = on; if (it.t === 'car') { const e = (this.ev || {})[it.id]; s = e && e.level !== null ? round(clamp(e.level, 0, 100)) : undefined; c = s !== undefined && e.charging === true; } else if (it.t !== 'battery') return false; if (it.soc === s && !!it.charging === c) return false; it.soc = s; it.charging = c; return true; };
       return {site: ((H.site || {}).items || []).filter(put), floors: this.floors.filter((f) => (f.F.items || []).filter(put).length)};
     }
     // the batteries (and inverters) drawn, where they are now: tapped, one opens the energy readings
@@ -961,7 +972,16 @@
         const [l, r, t, b] = [min(...P.map((p) => p[0])), max(...P.map((p) => p[0])), min(...P.map((p) => p[1])), max(...P.map((p) => p[1]))], px = max(4, 20 - (r - l) / 2), py = max(4, 20 - (b - t) / 2); return x > l - px && x < r + px && y > t - py && y < b + py;
       });
     }
-    tap(x, y) { if (this.packAt(x, y)) { this.beside('energy'); return; } for (const m of this.lamps()) { const r = this.rooms[m.i], p = this.shines(m); if (p && (hypot(p[0] - x, p[1] - y) < 28 || abs(p[0] - x) < 62 && abs(p[1] - 26 - y) < 20)) { if (this.straight && this.pages[r.id] && this.opt.open?.(this.pages[r.id])) return; this.pick(this.sel === r.id ? null : r.id, this.view === 'all' ? r.F.id : undefined); return; } }
+    // the car tapped, if there's anything to show for it: its own box, met by the line from the eye before the house is
+    carAt(x, y) {
+      const ev = this.ev || {}; if (this.opt.plain || !Object.keys(ev).length || this.view === 'all') return null; const d = this.ray(x, y); let best = null;
+      for (const g of this.groups) {
+        const it = g.it; if (!it || it.t !== 'car' || !ev[it.id] || !g.seen || g.show.v < .8) continue; const a = (it.r || 0) * PI / 180, c = cos(a), s = sin(a), turn = (v) => [v[0] * c + v[1] * s, -v[0] * s + v[1] * c, v[2]], o = turn([this.eye[0] - it.x - g.off[0], this.eye[1] - it.y - g.off[1], this.eye[2] - g.off[2]]), q = turn(d), k = [(it.w || 1.78) / 2 + .05, (it.l || 4.2) / 2 + .05]; let lo = 0, hi = 1e9;
+        [[-k[0], k[0]], [-k[1], k[1]], [0, 1.5]].forEach(([p, r], i) => { const u = (p - o[i]) / (q[i] || 1e-9), v = (r - o[i]) / (q[i] || 1e-9); lo = max(lo, min(u, v)); hi = min(hi, max(u, v)); }); if (lo < hi && (!best || lo < best.s)) best = {id: it.id, s: lo};
+      }
+      if (!best) return null; const h = this.under(x, y); return h && h.s < best.s ? null : best.id;
+    }
+    tap(x, y) { const car = this.carAt(x, y); if (car) { this.beside('car:' + car); return; } if (this.packAt(x, y)) { this.beside('energy'); return; } for (const m of this.lamps()) { const r = this.rooms[m.i], p = this.shines(m); if (p && (hypot(p[0] - x, p[1] - y) < 28 || abs(p[0] - x) < 62 && abs(p[1] - 26 - y) < 20)) { if (this.straight && this.pages[r.id] && this.opt.open?.(this.pages[r.id])) return; this.pick(this.sel === r.id ? null : r.id, this.view === 'all' ? r.F.id : undefined); return; } }
       const h = this.under(x, y), all = this.view === 'all'; if (!h) { if (this.sel || this.heating) this.pick(null); return; } if (this.straight && this.pages[h.r.id] && (all || h.f.F.id === this.view) && this.opt.open?.(this.pages[h.r.id])) return; if (h.f.F.id === this.view) this.pick(this.sel === h.r.id ? null : h.r.id); else this.pick(all ? h.r.id : null, h.f.F.id); }
     hands() {
       const cv = this.cv, P = new Map(); let moved = 0, was = null, t0 = 0; const spot = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -970,7 +990,7 @@
       const zoom = (k) => { this.zoom = clamp(this.zoom * k, .45, 6); };
       cv.addEventListener('pointerdown', (e) => { if (!this.house) return; cv.setPointerCapture?.(e.pointerId); P.set(e.pointerId, spot(e)); this.held = true; this.spin = [0, 0]; if (P.size === 1) { moved = 0; t0 = e.timeStamp; } else moved = 99; was = P.size === 2 ? pair() : null; this.lastMove = e.timeStamp; this.wake(); });
       cv.addEventListener('pointermove', (e) => {
-        const p = P.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse' && this.energy && !this.raf) cv.style.cursor = this.packAt(...spot(e)) ? 'pointer' : ''; return; } const q = spot(e), dx = q[0] - p[0], dy = q[1] - p[1]; P.set(e.pointerId, q); moved += hypot(dx, dy); if (P.size === 1) { if (moved < 6) return; if (e.shiftKey || e.buttons & 6) slide(dx, dy); else { const k = PI / max(320, min(this.W, 900)) * 1.15; this.to.yaw -= dx * k; this.to.pitch = clamp(this.to.pitch + dy * k * .8, .08, 1.5); const dt = max(8, e.timeStamp - this.lastMove) / 1000; this.spin = [lerp(this.spin[0], -dx * k / dt, .4), lerp(this.spin[1], dy * k * .8 / dt, .4)]; } this.lastMove = e.timeStamp; }
+        const p = P.get(e.pointerId); if (!p) { if (e.pointerType === 'mouse' && !this.raf) cv.style.cursor = this.carAt(...spot(e)) || this.packAt(...spot(e)) ? 'pointer' : ''; return; } const q = spot(e), dx = q[0] - p[0], dy = q[1] - p[1]; P.set(e.pointerId, q); moved += hypot(dx, dy); if (P.size === 1) { if (moved < 6) return; if (e.shiftKey || e.buttons & 6) slide(dx, dy); else { const k = PI / max(320, min(this.W, 900)) * 1.15; this.to.yaw -= dx * k; this.to.pitch = clamp(this.to.pitch + dy * k * .8, .08, 1.5); const dt = max(8, e.timeStamp - this.lastMove) / 1000; this.spin = [lerp(this.spin[0], -dx * k / dt, .4), lerp(this.spin[1], dy * k * .8 / dt, .4)]; } this.lastMove = e.timeStamp; }
         else if (P.size === 2 && was) { const n = pair(); zoom(n.d / max(20, was.d)); slide(n.m[0] - was.m[0], n.m[1] - was.m[1]); let a = n.a - was.a; a = atan2(sin(a), cos(a)); this.to.yaw += a; was = n; }
         this.aim(); this.wake();
       });
@@ -1002,14 +1022,21 @@
     if (t === 'bin' && d === 'sensor') { if (/^(today|tomorrow|tonight|yes|due)$/.test(s)) return 1; if (/^-?\d+$/.test(s)) return +s >= 0 && +s <= 1 ? 1 : 0; const w = Date.parse(s); if (!isFinite(w)) return 0; const day = 864e5, z = new Date(), m = new Date(z.getFullYear(), z.getMonth(), z.getDate()).getTime(), n = new Date(w), q = round((new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime() - m) / day); return q === 0 || q === 1 ? 1 : 0; }
     const open = d === 'cover' ? (pos !== null ? pos / 100 : s === 'open' || s === 'opening' ? 1 : 0) : d === 'media_player' ? (['off', 'standby', 'idle'].includes(s) ? 0 : 1) : s === 'on' ? 1 : 0; return t === 'blind' ? 1 - open : open;
   };
+  // an electric car's readings: its battery's %, whether it's charging and how fast (W)
+  HouseView.readCars = (set, S) => Object.fromEntries(Object.entries(set || {}).map(([id, c]) => {
+    const st = (e) => gone(S[e]) ? null : S[e], L = st(c.level), C = st(c.charging), P = st(c.power), p = P && num(P.state), power = p === null || !P ? null : p * ({kW: 1000, MW: 1e6, W: 1}[(P.attributes || {}).unit_of_measurement] ?? 1), said = C ? String(C.state).toLowerCase().replace(/_/g, ' ') : null;
+    const charging = said !== null ? said === 'on' || said === 'true' || /\bcharging\b|in progress/.test(said) && !/not|dis|stop|finish|complete|wait/.test(said) : power !== null ? abs(power) > 50 : null;
+    return [id, {has: c, level: L ? num(L.state) : null, charging, power, said, more: c.more || []}];
+  }));
   // What the page and the card hand over: data as the add-on sends it, and the states
   HouseView.readAll = (data, states) => { const out = {}, S = states || {}, put = (r, e) => { const l = out[r] = out[r] || []; if (!l.some((q) => q.id === e)) l.push(HouseView.thing(e, S[e])); }; for (const [r, ids] of Object.entries(data.things || {})) for (const e of ids) put(r, e);
     for (const l of data.links || []) for (const r of l.rooms || []) put(r, l.e);
-    return {things: out, links: (data.links || []).map((l) => ({...l, v: HouseView.partNow(l.t, l.e, S[l.e]), x: HouseView.thing(l.e, S[l.e])})), energy: HouseView.readEnergy(data.energy, S)}; };
+    const ev = HouseView.readCars(data.car_stats, S); for (const [id, c] of Object.entries(ev)) for (const e of c.more) put('car:' + id, e);
+    return {things: out, ev, links: (data.links || []).map((l) => ({...l, v: HouseView.partNow(l.t, l.e, S[l.e]), x: HouseView.thing(l.e, S[l.e])})), energy: HouseView.readEnergy(data.energy, S)}; };
 
   Object.assign(HouseView.prototype, {
     setAll(all) {
-      this.things = all.things || {}; this.links = all.links || []; this.energy = all.energy; this.link(false);
+      this.things = all.things || {}; this.links = all.links || []; this.energy = all.energy; this.ev = all.ev || {}; if (String(this.heating).startsWith('car:') && !this.ev[this.heating.slice(4)]) this.heating = false; this.link(false);
       if (this.house && this.groups.length) { const C = this.charge(); for (const it of C.site) { const g = this.groups.find((q) => q.it === it); if (g) this.again(g, this.thing(it)); } for (const f of C.floors) { const g = this.groups.find((q) => q.kind === 'floor' && q.f === f); if (g) this.again(g, this.floorOf(f)); } if (C.site.length || C.floors.length) { this.shKey = ''; this.wake(); } } this.watchOver();
       const E = this.energy, b = this.ebtn; b.hidden = !E || this.packs().length > 0; if (!E && this.heating === 'energy') this.heating = false;
       if (E) { const [k, v] = E.solar > 20 ? ['Solar', this.watt(E.solar)] : E.level !== null ? ['Battery', round(E.level) + '%'] : E.grid !== null ? ['Grid', this.watt(abs(E.grid))] : ['Energy', ''], html = `<svg viewBox="0 0 24 24" aria-hidden="true" class="${E.solar > 20 ? 'warm' : ''}"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><span>${k}${v ? ' ' + v : ''}</span>`; if (b._was !== html) { b._was = html; b.innerHTML = html; b.setAttribute('aria-label', `Energy: ${k} ${v}`); } }
@@ -1050,13 +1077,20 @@
     alertsHtml() { return `<h3>To check</h3><div class="rows">${this.alerts.map((a, i) => a.room ? `<button type="button" data-a="alert" data-v="${i}"><span class="${a.bad ? 'bad' : ''}">${esc(a.text)}</span><b aria-hidden="true">›</b></button>` : `<div><span>${esc(a.text)}</span></div>`).join('')}</div>`; },
     energyHtml() {
       const E = this.energy, row = (n, v, sub) => `<div><span>${n}${sub ? `<small>${sub}</small>` : ''}</span><b>${v}</b></div>`, has = E.has, way = (v, a, b) => v === null ? 'Not available' : abs(v) < 20 ? 'Idle' : v > 0 ? a : b;
-      return `<h3>Energy</h3><div class="rows">${has.solar ? row('Solar', this.watt(E.solar)) : ''}${has.battery || has.battery_level ? row('Battery', [E.level === null ? '' : round(E.level) + '%', has.battery ? this.watt(E.battery === null ? null : abs(E.battery)) : ''].filter(Boolean).join(' · ') || '–', has.battery ? way(E.battery, 'Discharging', 'Charging') : '') : ''}${has.grid ? row('Grid', this.watt(E.grid === null ? null : abs(E.grid)), way(E.grid, 'Importing', 'Exporting')) : ''}${has.home ? row('House', this.watt(E.home)) : ''}${has.car ? row('Car charger', this.watt(E.car === null ? null : abs(E.car)), E.car === null ? 'Not available' : E.car > 20 ? 'Charging' : E.car < -20 ? 'Discharging' : 'Not charging') : ''}</div>`;
+      return `<h3>Energy</h3><div class="rows">${has.solar ? row('Solar', this.watt(E.solar)) : ''}${has.battery || has.battery_level ? row('Battery', [E.level === null ? '' : round(E.level) + '%', has.battery ? this.watt(E.battery === null ? null : abs(E.battery)) : ''].filter(Boolean).join(' · ') || '–', has.battery ? way(E.battery, 'Discharging', 'Charging') : '') : ''}${has.grid ? row('Grid', this.watt(E.grid === null ? null : abs(E.grid)), way(E.grid, 'Importing', 'Exporting')) : ''}${has.home ? row('House', this.watt(E.home)) : ''}${has.car ? row('Car charger', this.watt(E.car === null ? null : abs(E.car)), E.car === null ? 'Not available' : E.car > 20 ? 'Charging' : E.car < -20 ? 'Discharging' : 'Not charging') : ''}${Object.entries(this.ev || {}).map(([id, c]) => `<button type="button" data-a="car" data-v="${esc(id)}"><span>${esc(this.carName(id))}</span><b>${[c.level === null ? '' : round(c.level) + '%', c.charging ? 'charging' : ''].filter(Boolean).join(' · ')} ›</b></button>`).join('')}</div>`;
+    },
+    carName(id) { const it = (((this.house || {}).site || {}).items || []).find((q) => q.id === id); return it && it.name || id; },
+    carHtml(id) {
+      const c = this.ev[id]; if (!c) return ''; const row = (n, v) => `<div><span>${n}</span><b>${esc(v)}</b></div>`, away = (this.here || {})[id] === false, col = c.level < 10 ? '#e5443a' : c.level < 20 ? '#e08a14' : '#22a75a', word = c.charging ? 'Charging' : c.said && c.said !== 'off' && c.said !== 'false' ? c.said.replace(/^./, (q) => q.toUpperCase()) : 'Not charging';
+      // (its sensors' names without what they all start with: the car's own)
+      const all = this.things['car:' + id] || [], W = all.map((x) => x.name.split(' ')); let same = 0; if (W.length > 1) while (W.every((w) => w.length > same + 1 && w[same] === W[0][same])) same++; for (const x of all) if (same && !x.cut) { x.name = x.name.split(' ').slice(same).join(' ').replace(/^./, (q) => q.toUpperCase()); x.cut = true; }
+      return `<h3>${esc(this.carName(id))}</h3><small>${away ? 'Away' : 'At home'}</small><div class="rows">${c.has.level ? row('Battery', c.level === null ? 'Not available' : round(c.level) + '%') : ''}${c.level !== null ? `<div style="min-height:0;height:10px;margin:2px 0 8px;border-radius:5px;overflow:hidden;background:rgba(120,135,150,.25)"><span style="display:block;height:100%;width:${clamp(c.level, 0, 100)}%;background:${col}"></span></div>` : ''}${c.has.charging || c.has.power ? row(c.charging === null ? 'Charging' : word, c.charging === null ? 'Not available' : c.power !== null && (c.charging || abs(c.power) > 50) ? this.watt(abs(c.power)) : c.charging ? '' : '–') : ''}</div>${this.thingsHtml({id: 'car:' + id})}`;
     },
     word(x) {
       if (x.missing) return 'Not available'; const on = x.s === 'on';
-      if (x.d === 'sensor') { const v = num(x.s), t = v !== null && /^-?[\d.]+$/.test(x.s) ? String(round(v * 10) / 10) : x.s; return x.u === '°C' || x.u === '°F' ? t + '°' : x.u ? t + (x.u === '%' ? '' : ' ') + x.u : t; }
-      if (x.d === 'binary_sensor') return OPENS.includes(x.k) ? (on ? 'Open' : 'Closed') : BUSY.includes(x.k) ? (on ? 'Detected' : 'Clear') : x.k === 'battery' ? (on ? 'Low' : 'OK') : BAD[x.k] ? (on ? BAD[x.k] : 'OK') : on ? 'On' : 'Off';
-      const W = {open: 'Open', closed: 'Closed', opening: 'Opening', closing: 'Closing', locked: 'Locked', unlocked: 'Unlocked', on: 'On', off: 'Off', playing: 'Playing', paused: 'Paused', idle: 'Idle', standby: 'Off'}; return W[x.s] || String(x.s ?? '').replace(/_/g, ' ');
+      if (x.d === 'sensor') { if (x.k === 'timestamp') { const w = new Date(x.s); if (isFinite(w)) return w.toLocaleString([], {weekday: 'short', hour: '2-digit', minute: '2-digit'}); } const v = num(x.s), n = v !== null && /^-?[\d.]+$/.test(x.s) ? round(v * 10) / 10 : null, t = n === null ? x.s : x.u && abs(n) >= 1000 ? n.toLocaleString() : String(n); return x.u === '°C' || x.u === '°F' ? t + '°' : x.u ? t + (x.u === '%' ? '' : ' ') + x.u : t; }
+      if (x.d === 'binary_sensor') return OPENS.includes(x.k) ? (on ? 'Open' : 'Closed') : BUSY.includes(x.k) ? (on ? 'Detected' : 'Clear') : x.k === 'battery' ? (on ? 'Low' : 'OK') : x.k === 'plug' ? (on ? 'Plugged in' : 'Unplugged') : x.k === 'battery_charging' ? (on ? 'Charging' : 'Not charging') : x.k === 'lock' ? (on ? 'Unlocked' : 'Locked') : BAD[x.k] ? (on ? BAD[x.k] : 'OK') : on ? 'On' : 'Off';
+      const W = {home: 'Home', not_home: 'Away', open: 'Open', closed: 'Closed', opening: 'Opening', closing: 'Closing', locked: 'Locked', unlocked: 'Unlocked', on: 'On', off: 'Off', playing: 'Playing', paused: 'Paused', idle: 'Idle', standby: 'Off'}; return W[x.s] || String(x.s ?? '').replace(/_/g, ' ');
     },
     thingsHtml(r) {
       const L = (this.things[r.id] || []).map((x) => this.seen(x)), b = (id, a, v, t, on) => `<button type="button" data-a="${a}" data-v="${v}" data-id="${esc(id)}"${on === undefined ? '' : ` aria-pressed="${on}"`}>${t}</button>`, facts = [], more = [], scenes = [];
@@ -1083,6 +1117,7 @@
     slid({rng, id}, v) { if (rng === 'pos') { this.expect(id, {pos: v}); this.ask('cover', 'set_cover_position', {entity_id: id, position: v}); } else { this.expect(id, {vol: v}); this.ask('media_player', 'volume_set', {entity_id: id, volume_level: v / 100}); } },
     // the buttons above; true if it was one of them
     pressMore({a, id, v}) {
+      if (a === 'car') { this.heating = 'car:' + v; this.tell(); return true; }
       if (a === 'alert') { const q = this.alerts[+v], r = q && this.rooms.find((x) => x.id === q.room); if (r) this.pick(r.id, r.F.id || this.view); return true; }
       if (!this.can) return false; const x = Object.values(this.things).flat().find((q) => q.id === id);
       if (a === 'kelvin') this.ask('light', 'turn_on', {entity_id: id, color_temp_kelvin: +v}); else if (a === 'rgb') this.ask('light', 'turn_on', {entity_id: id, rgb_color: v.split(',').map(Number)});
@@ -1172,7 +1207,7 @@
       try {
         // (checked with the server each time, so it's only downloaded again when it's changed)
         const r = await fetch(url, {credentials: 'same-origin', cache: 'no-cache'}); if (!r.ok) throw Error(`The house couldn’t be read (${r.status}): is the House View add-on running?`);
-        const text = await r.text(); if (text === this._text) return; const d = JSON.parse(text), same = this._data && JSON.stringify(this._data.house) === JSON.stringify(d.house); this._text = text; this._data = d; this._ids = [...new Set([...Object.values(d.rooms || {}).flat(), ...Object.keys(d.climate || {}), ...Object.values(d.cars || {}), ...Object.values(d.things || {}).flat(), ...(d.links || []).map((l) => l.e), ...Object.values(d.energy || {}).filter((e) => typeof e === 'string')]), 'sun.sun']; this._seen = null;
+        const text = await r.text(); if (text === this._text) return; const d = JSON.parse(text), same = this._data && JSON.stringify(this._data.house) === JSON.stringify(d.house); this._text = text; this._data = d; this._ids = [...new Set([...Object.values(d.rooms || {}).flat(), ...Object.keys(d.climate || {}), ...Object.values(d.cars || {}), ...Object.values(d.things || {}).flat(), ...Object.values(d.car_stats || {}).flatMap((c) => [c.level, c.charging, c.power, ...(c.more || [])]).filter(Boolean), ...(d.links || []).map((l) => l.e), ...Object.values(d.energy || {}).filter((e) => typeof e === 'string')]), 'sun.sun']; this._seen = null;
         if (!this.isConnected) return; if (!this._view || !same) this._open(); this._live();
       } catch (e) { if (!this._data) this._say(e.message); }
     }
@@ -1184,7 +1219,7 @@
     _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = this._ids.map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); }
     // to another page of Home Assistant, as its own links do
     _go(path) { if (!/^\/(?!\/)/.test(path || '')) return false; history.pushState(null, '', path); window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}})); return true; }
-    _climate() { this._view.setDecor(this._data.decor); this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
+    _climate() { this._view.setGlass(this._data.see_in !== false); this._view.setDecor(this._data.decor); this._view.setAll(HouseView.readAll(this._data, this._hass.states)); this._view.setPages(this._data.pages, this._data.tap === 'page'); this._view.setHere(HouseView.whatsHome(this._data.cars, this._hass.states)); this._view.setClimate(HouseView.placeClimate(this._data.climate, this._hass.states), this._config.control !== false && this._data.control !== false && !!this._hass.callService); }
   }
   if (!customElements.get('house-view-card')) customElements.define('house-view-card', HouseViewCard);
   window.customCards = window.customCards || [];

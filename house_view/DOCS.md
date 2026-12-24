@@ -28,6 +28,9 @@ con.
 - **Tap the battery** (or inverter) for solar, battery, grid, house and car
   charger readings. E on a keyboard does the same. With no battery in the house
   file there's an **Energy** button at the bottom left instead.
+- **Tap a car** with sensors chosen for its charge, charging speed, range,
+  mileage and whatever else you've picked. The bar on its roof is its battery,
+  as below. While it's out, it's in the energy readings: tap it there.
 - **The bar on the battery** is how full it is: green, amber under 20%, red
   under 10%, with a pale tip while it's charging. It's there once the battery's
   charge is chosen in Settings › Energy.
@@ -165,6 +168,11 @@ card.
   as it changes. With nothing picked it's always there; if Home Assistant
   doesn't know just now, it stays as it was. The cars are those in the house
   file with an `id`.
+  For what it shows when it's tapped, pick its battery (%), what says it's
+  charging, its charging speed and any other sensors, trackers or locks (only
+  shown). **Add its other sensors** finds those whose entity ids start the same
+  way as its battery's. A car needs an `id` in the house file; one added on the
+  **Edit** tab has one.
 - **Control from the house:** on, lights and heating can be changed by tapping
   the house; off, it only shows them.
 - **Outside lights** are under Outside in Rooms and lights: each lantern,
@@ -174,6 +182,8 @@ card.
 - **Daylight:** as outside (from Home Assistant's sun), always day or always
   evening. Which way the front of the house faces puts the sun on the right
   side. **Opens on** is what the page and the card show first.
+- **See-through windows:** look into the rooms from outside, on the whole house.
+  Off, the windows only reflect, and there's less to draw.
 - **House file:** load yours, edit it, download the one in use, or go back to
   the sample. The lights chosen are kept, by each room's id.
 - **Dashboard card:** whether it's ready, and its private file (below).
@@ -189,8 +199,9 @@ year or put them away, and each can have its own time on the **Edit** tab.
 Those with lights are under **Decorations** in Settings › Rooms and lights:
 pick the light, smart plug or helper that works each one. It's lit while that's
 on, and is tapped to switch it, on its own floor (or the ground floor for lights
-on the house). One with nothing chosen is lit after dark. A tree near a window
-or glass doors of its room can be seen from outside, and lights its room a little.
+on the house). One with nothing chosen is lit after dark. With see-through
+windows off, a tree near a window or glass doors of its room can still be seen
+from outside. Its lights light its room a little.
 
 ## The dashboard card
 

@@ -93,6 +93,9 @@ async def run() -> None:
         have = {c["id"] for c in cars(store.house)}
         return {e for car, e in settings.data["cars"].items() if car in have}
 
+    def car_stats() -> set:
+        return links.car_entities(settings.data, {c["id"] for c in cars(store.house)})
+
     def others() -> set:
         """Everything else shown: in the rooms, moving the parts, and the energy readings."""
         return links.entities(settings.data, store.house, {r["id"] for f in places(store.house) for r in f["rooms"]})
@@ -109,7 +112,7 @@ async def run() -> None:
         state.climate = controls.trimmed(link.states, sorted(thermostats()))
         state.cars = {e: {"state": link.states[e].get("state")} for e in sorted(car_sensors()) if e in link.states}
         lit = lights.lit(rooms, link.states)
-        state.things = links.trimmed(link.states, sorted(others()))
+        state.things = links.trimmed(link.states, sorted(others() | car_stats()))
         state.lit = [names[r] for r in names if r in lit]
         state.lit_outside, state.lit_decor = ([n for r, n in others_lit.get(k, {}).items() if r in lit] for k in ("*outside", "*decor"))
         sun = (link.states.get("sun.sun") or {}).get("attributes") or {}
@@ -117,7 +120,7 @@ async def run() -> None:
 
     def changed(_changes: Optional[dict] = None) -> None:
         """The house or a setting changed: follow its lights and thermostats, and tell the page and the card."""
-        link.watch({e for ids in in_use().values() for e in ids} | thermostats() | car_sensors() | others())
+        link.watch({e for ids in in_use().values() for e in ids} | thermostats() | car_sensors() | others() | car_stats())
         show_lights()
         state.house_version += 1
         wake.set()

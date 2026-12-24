@@ -459,6 +459,9 @@
         <h2>Cars</h2>
         <div class="note" style="margin:0 0 4px">A car is on the drive only while what you pick here says it's home: a device tracker or person that's <b>home</b>, or a binary sensor or helper that's <b>on</b>. With nothing picked it's always there. <details class="more"><summary>More</summary><div>If Home Assistant doesn't know just now, the car stays as it was. A charging cable goes with its car, and can have a sensor of its own, e.g. the charger's for a car being plugged in. The cars are the ones in your house file with an <code>id</code> and a <code>name</code>.</div></details></div>
         <div id="cr-list"></div>
+        <div class="rl-floor" id="cs-head">What it shows when it's tapped</div>
+        <div class="note" style="margin:4px 0">For an electric car: pick its battery and it has a bar on its roof showing how full it is. Tap the car on the house for its charge, charging speed, range, mileage and anything else you add. While it's out, it's in the energy readings instead.</div>
+        <div id="cs-list"></div>
       </div>
       <div class="card">
         <h2>Control from the house<span class="spacer"></span><label class="switch"><input type="checkbox" id="ctl-on" aria-label="Control from the house"><span></span></label></h2>
@@ -468,6 +471,10 @@
         <h2>Decorations</h2>
         <div class="row" style="margin-top:0"><div class="seg" id="dc-mode" role="group" aria-label="Decorations"><button data-v="season">In season</button><button data-v="on">Always up</button><button data-v="off">Put away</button></div></div>
         <div class="note" id="dc-note">Trees, garlands, wreaths and lights on the house go up on 1 December and come down after 6 January; pumpkins are out from 18 October to 2 November. Add them on the <b>Edit</b> tab. Say what switches each one's lights in <b>Rooms and lights</b>; one with nothing chosen is lit after dark.</div>
+      </div>
+      <div class="card">
+        <h2>See-through windows<span class="spacer"></span><label class="switch"><input type="checkbox" id="si-on" aria-label="See-through windows"><span></span></label></h2>
+        <div class="note" style="margin:0">Look into the rooms from outside, on the whole house. Turn it off if the house turns slowly on an old phone or tablet: the windows then only reflect, apart from any with a Christmas tree in them.</div>
       </div>
       <div class="card">
         <h2>Daylight</h2>
@@ -836,7 +843,7 @@ function lightHouse() {
   hv.view.setLights(HouseView.roomLights(hv.data.rooms, s.lights));
   hv.view.setAll(HouseView.readAll(hv.data, s.things));
   hv.view.setPages(hv.data.pages, hv.data.tap === 'page');
-  hv.view.setDecor(hv.data.decor);
+  hv.view.setGlass(hv.data.see_in !== false); hv.view.setDecor(hv.data.decor);
   hv.view.setHere(HouseView.whatsHome(hv.data.cars, s.cars));
   hv.view.setClimate(HouseView.placeClimate(hv.data.climate, s.climate), hv.data.control !== false);
   hv.view.setSun(HouseView.sunFrom(hv.data.view, {attributes: s.sun || {}}));
@@ -872,8 +879,8 @@ const FACING = [['', 'As the house file says'], [0, 'North'], [45, 'North-east']
 async function refreshRooms(force) {
   let d, s; try { [d, s] = await Promise.all([api('rooms'), api('settings')]); } catch (e) { return; }
   if (force || !rl.ents.length || Date.now() - rl.at > 60000) { try { rl.ents = (await api('sensors/entities')).entities; rl.at = Date.now(); } catch (e) { rl.ents = []; } }
-  rl.settings = s; for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === (hv.data ? hv.data.decor : 'season')); $('ctl-on').checked = d.control !== false;
-  const same = JSON.stringify([rl.places, rl.rooms, rl.n]) === JSON.stringify([d.places, d.rooms, rl.ents.length]); rl.places = d.places; rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; rl.aircon = d.aircon || []; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {}); drawPages(d.pages || {}, d.tap); drawThings(d.things || {}); drawParts(d); drawEnergy(d.energy || {});
+  rl.settings = s; for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === (hv.data ? hv.data.decor : 'season')); $('ctl-on').checked = d.control !== false; $('si-on').checked = s.see_in !== false;
+  const same = JSON.stringify([rl.places, rl.rooms, rl.n]) === JSON.stringify([d.places, d.rooms, rl.ents.length]); rl.places = d.places; rl.floors = d.floors; rl.rooms = d.rooms; rl.n = rl.ents.length; rl.aircon = d.aircon || []; drawClimate(d.climate || {}); drawCars(d.cars || [], d.home || {}); drawCarStats(d.cars || [], d.carStats || {}); drawPages(d.pages || {}, d.tap); drawThings(d.things || {}); drawParts(d); drawEnergy(d.energy || {});
   if (!same && !(document.activeElement && document.activeElement.closest('#rl-list'))) drawRooms(); else drawChips();
   $('dl-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.daylight));
   if (document.activeElement !== $('dl-facing')) { $('dl-facing').innerHTML = FACING.map(([v, n]) => `<option value="${v}">${n}</option>`).join(''); $('dl-facing').value = s.facing == null ? '' : String(s.facing); }
@@ -986,6 +993,29 @@ function drawCars(cars, home) {
 }
 async function saveCars(home, before) { if (!await post('settings', {cars: home})) { refreshRooms(); return; } if (document.activeElement) document.activeElement.blur(); await refreshRooms(); if (before) undoToast('Saved', () => saveCars(before)); }
 $('cr-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rmcar]'); if (b) { const home = {...rl.home}; delete home[b.dataset.rmcar]; saveCars(home, rl.home); } });
+// what each car shows: its battery, whether and how fast it's charging, and the rest
+const CAR_STATS = [['level', 'Battery (%)', (e) => e.entity_id.startsWith('sensor.') && e.unit === '%'], ['charging', 'Is it charging', (e) => /^(binary_sensor|sensor|switch|input_boolean)\./.test(e.entity_id) && !e.unit], ['power', 'Charging speed', (e) => e.entity_id.startsWith('sensor.') && ['W', 'kW', 'MW'].includes(e.unit)]];
+const CAR_MORE = (e) => /^(sensor|binary_sensor|device_tracker|lock|calendar)\./.test(e.entity_id);
+// the other sensors of the same car: those whose ids start as one of these does, and are worth seeing
+function carMates(stats) {
+  const used = new Set([stats.level, stats.charging, stats.power, ...(stats.more || [])]), all = rl.ents.filter((e) => CAR_MORE(e) && !used.has(e.entity_id));
+  let best = [];
+  for (const from of [stats.level, stats.charging, stats.power].filter(Boolean)) { const words = from.split('.')[1].split('_'); for (let n = words.length - 1; n > 0; n--) { const start = words.slice(0, n).join('_') + '_', found = all.filter((e) => e.entity_id.split('.')[1].startsWith(start)); if (found.length < 3) continue; const good = found.filter((e) => /range|autonomy|mile|odometer|charg|plug|time|temp|lock|door|window|tyre|tire|energy|location|service/i.test(e.entity_id + ' ' + e.name) || ['distance', 'temperature', 'duration', 'timestamp'].includes(e.device_class)).slice(0, 14).map((e) => e.entity_id); if (good.length > best.length) best = good; break; } }
+  return best;
+}
+function drawCarStats(cars, stats) {
+  const box = $('cs-list'); if (box.contains(document.activeElement)) return; rl.carStats = stats; const L = cars.filter((c) => c.t === 'car'); $('cs-head').hidden = !L.length; $('cs-head').nextElementSibling.hidden = !L.length;
+  const chip = (e, k) => `<span class="rl-chip" title="${esc(e)}"><span>${esc(entName(e))}</span><button type="button" data-rmstat="${k}" data-e="${esc(e)}" aria-label="Remove ${esc(entName(e))}">×</button></span>`, row = (c, k, n, chips) => `<div class="rl" data-stat="${esc(c.id)}|${k}"><b style="font-weight:500">${n}</b><div class="rl-r"><div class="rl-chips">${chips}</div><div class="combo"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cs-${esc(c.id)}-${k}" aria-label="${esc(c.name)}: ${n}" autocomplete="off" spellcheck="false"><ul class="combo-list" id="cs-${esc(c.id)}-${k}" role="listbox" hidden></ul></div></div></div>`;
+  const html = L.map((c) => { const s = stats[c.id] || {}, n = Object.keys(s).length, open = (rl.carOpen || (rl.carOpen = new Set(L.filter((q) => stats[q.id]).map((q) => q.id)))).has(c.id), mates = carMates(s).length; return `<details class="howto" data-cardet="${esc(c.id)}"${open ? ' open' : ''}><summary>${esc(c.name)}${n ? '' : ' <span class="note" style="margin:0 0 0 8px">Nothing chosen</span>'}</summary><div style="padding:0 12px 12px">${CAR_STATS.map(([k, t]) => row(c, k, t, s[k] ? chip(s[k], k) : '')).join('')}${row(c, 'more', 'Range, mileage and the rest', (s.more || []).map((e) => chip(e, 'more')).join(''))}${mates ? `<button type="button" class="btn small" data-mates="${esc(c.id)}">Add its other sensors (${mates})</button>` : ''}</div></details>`; }).join('');
+  const sig = html + rl.n; if (box._was === sig) return; box._was = sig; box.innerHTML = html;
+  box.querySelectorAll('[data-stat]').forEach((el) => { const [id, k] = el.dataset.stat.split('|'), s = rl.carStats[id] || {}, of = CAR_STATS.find((q) => q[0] === k), ents = rl.ents.filter((e) => of ? of[2](e) : CAR_MORE(e) && !(s.more || []).includes(e.entity_id)); setupCombo(el.querySelector('.combo'), `cs-${id}-${k}`, [{value: '', label: of ? (s[k] ? 'Change it…' : 'Pick a sensor…') : 'Add a sensor…', sub: ''}, ...ents.map((e) => ({value: e.entity_id, label: e.name, sub: `${e.entity_id} · ${e.state}${e.unit ? ' ' + e.unit : ''}`}))], (v) => setCarStat(id, {...s, [k]: of ? v : [...(s.more || []), v]})); });
+}
+function setCarStat(id, s, msg) { const all = {...rl.carStats, [id]: s}; if (!Object.values(s).some((v) => v && v.length)) delete all[id]; rl.carOpen.add(id); saveSet('car_stats', all, rl.carStats, msg); }
+$('cs-list').addEventListener('click', (e) => {
+  const x = e.target.closest('[data-rmstat]'), m = e.target.closest('[data-mates]'); if (m) { const s = rl.carStats[m.dataset.mates], add = carMates(s); setCarStat(m.dataset.mates, {...s, more: [...(s.more || []), ...add]}, `Added ${add.length}: remove any you don't want`); return; }
+  if (x) { const id = x.closest('[data-stat]').dataset.stat.split('|')[0], s = {...rl.carStats[id]}, k = x.dataset.rmstat; if (k === 'more') { s.more = s.more.filter((q) => q !== x.dataset.e); if (!s.more.length) delete s.more; } else delete s[k]; setCarStat(id, s); }
+});
+$('cs-list').addEventListener('toggle', (e) => { const id = e.target.dataset.cardet; if (id && rl.carOpen) rl.carOpen[e.target.open ? 'add' : 'delete'](id); }, true);
 async function saveClimate(climate, before) { if (!await post('settings', {climate})) { refreshRooms(); return; } drawClimate(climate); if (before) undoToast('Saved', () => saveClimate(before)); }
 $('cl-list').addEventListener('change', (e) => { const unit = e.target.dataset.unit; if (unit) { const v = e.target.value, before = rl.climate, climate = Object.fromEntries(Object.entries(before).filter(([, r]) => r !== unit)); e.target.blur(); if (v) climate[v] = unit; saveClimate(climate, before); return; } const id = e.target.dataset.climate; if (!id) return; const v = e.target.value, before = rl.climate, climate = {...before}; e.target.blur(); if (v) climate[id] = v; else delete climate[id]; saveClimate(climate, before); });
 $('ctl-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {control: v})) toast(v ? 'The house can be controlled by tapping it' : 'The house only shows them now'); else e.target.checked = !v; });
@@ -1007,6 +1037,7 @@ $('rl-suggest').addEventListener('click', async () => {
 });
 $('dl-mode').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {daylight: v})) refreshRooms(); });
 $('dl-facing').addEventListener('change', async (e) => { const v = e.target.value; e.target.blur(); if (await post('settings', {facing: v === '' ? null : Number(v)})) toast('Saved'); });
+$('si-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {see_in: v})) toast(v ? 'You can see in through the windows' : 'The windows only reflect now'); else e.target.checked = !v; });
 $('dc-mode').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {decor: v})) { for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === v); toast({season: 'Up at their time of year', on: 'Up all year', off: 'Put away'}[v]); } });
 $('dl-start').addEventListener('change', async (e) => { const v = e.target.value; e.target.blur(); if (await post('settings', {start: v})) toast('Saved'); });
 $('hf-load').addEventListener('click', () => $('hf-file').click());
@@ -1347,6 +1378,7 @@ function setupRows() {
     {t: 'Room dashboards', id: 'pages', icon: 'dash', sum: () => { const have = new Set(rl.floors.flatMap((f) => f.rooms.map((r) => r.id))), n = Object.keys(rl.pages || {}).filter((r) => have.has(r)).length; return n ? `${n} room${n === 1 ? '' : 's'}${rl.tap === 'page' ? ' · opened by a tap' : ''}` : 'Open a dashboard from a room'; }},
     {t: 'Cars', id: 'cars', icon: 'home', sum: () => { const S = (state || {}).cars || {}, L = (rl.cars || []).filter((c) => c.t === 'car'), here = L.filter((c) => { const e = (rl.home || {})[c.id], s = e && S[e] && S[e].state; return !e || s === 'home' || s === 'on'; }); return !L.length ? 'None in your house file' : !L.some((c) => (rl.home || {})[c.id]) ? 'Always on the drive: pick what says they\'re home' : here.length ? 'Here: ' + esc(here.map((c) => c.name).join(', ')) : 'All out'; }},
     {t: 'Control from the house', id: 'control', icon: 'bulb', sum: () => chk('ctl-on') ? 'On: tap a room to control what\'s in it' : 'Off: it only shows them'},
+    {t: 'See-through windows', id: 'seein', icon: 'home', sum: () => chk('si-on') ? 'On: look into the rooms from outside' : 'Off: the windows only reflect'},
     {t: 'Decorations', id: 'decorations', icon: 'season', sum: () => segOn('dc-mode')},
     {t: 'Daylight', id: 'daylight', icon: 'sun', sum: () => segOn('dl-mode') + ($('dl-facing').value ? ` · faces ${esc($('dl-facing').selectedOptions[0].textContent.toLowerCase())}` : '')},
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},

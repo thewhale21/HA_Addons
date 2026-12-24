@@ -34,3 +34,21 @@ def test_what_says_they_are_home(tmp_path):
             s.update({"cars": bad})
     again = AppSettings(str(tmp_path)).data
     assert again["cars"] == good and payload({}, again)["cars"] == good
+
+
+def test_a_cars_stats():
+    from src.links import car_entities, valid_car_stats
+    stats = {"car": {"level": "sensor.ev_battery", "charging": "binary_sensor.ev_charging", "power": "sensor.ev_power", "more": ["sensor.ev_range", "sensor.ev_range", "lock.ev"]}, "van": {"more": []}}
+    good = valid_car_stats(stats)
+    assert good == {"car": {**stats["car"], "more": ["sensor.ev_range", "lock.ev"]}}
+    assert car_entities({"car_stats": good}, {"car"}) == {"sensor.ev_battery", "binary_sensor.ev_charging", "sensor.ev_power", "sensor.ev_range", "lock.ev"}
+    assert car_entities({"car_stats": good}, {"van"}) == set()
+    for bad in ([], {"car": []}, {"The car": {}}, {"car": {"level": "light.x"}}, {"car": {"speed": "sensor.x"}}, {"car": {"more": "sensor.x"}}, {"car": {"more": ["switch.x"]}}):
+        with pytest.raises(ValueError):
+            valid_car_stats(bad)
+
+
+def test_a_cars_stats_are_kept_and_sent(tmp_path):
+    s = AppSettings(str(tmp_path))
+    s.update({"car_stats": {"car": {"level": "sensor.ev_battery"}}})
+    assert payload(HOUSE, AppSettings(str(tmp_path)).data)["car_stats"] == {"car": {"level": "sensor.ev_battery"}}
