@@ -254,6 +254,20 @@ def cars(house: dict) -> list[dict]:
             for it in (house.get("site") or {}).get("items") or [] if it.get("id") and it.get("t") not in LIGHTS + DECORATIONS + CAMERAS]
 
 
+def decorated(house: dict) -> dict:
+    """{a decoration's id: [the rooms it's in]}, for those indoors: their lights are with the room's."""
+    from src.links import _inside
+    out: dict = {}
+    for b in [house, *(house.get("outbuildings") or [])]:
+        for f in b["floors"]:
+            for it in f.get("items") or []:
+                if it.get("t") in DECORATIONS and "id" in it and not it.get("out"):
+                    for r in f["rooms"]:
+                        if _inside(it["x"], it["y"], r["poly"]) and r["id"] not in out.setdefault(it["id"], []):
+                            out[it["id"]].append(r["id"])
+    return {k: v for k, v in out.items() if v}
+
+
 class HouseStore:
     """The house in use: yours (house.json in the add-on's data) or, until there is one, the sample."""
 

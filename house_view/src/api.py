@@ -211,7 +211,7 @@ async def handle_sample_house(request: web.Request) -> web.Response:
 
 async def handle_get_rooms(request: web.Request) -> web.Response:
     """The house's floors and rooms, and the lights chosen for each."""
-    from src.house import cameras, cars, floors, places
+    from src.house import cameras, cars, decorated, floors, places
     from src.links import PART_DOMAINS, aircon, parts
     app = request.app
     chosen = app["app_settings"].data
@@ -223,7 +223,7 @@ async def handle_get_rooms(request: web.Request) -> web.Response:
                               "things": chosen["things"], "energy": chosen["energy"], "linked": chosen["parts"],
                               "parts": [{"key": p["key"], "name": p["name"], "t": p["t"], "rooms": p["rooms"]} for p in parts(app["store"].house)
                                         if not p.get("spare") or p["key"] in chosen["parts"]],
-                              "partDomains": PART_DOMAINS})
+                              "decorIn": decorated(app["store"].house), "partDomains": PART_DOMAINS})
 
 
 async def handle_suggest_rooms(request: web.Request) -> web.Response:

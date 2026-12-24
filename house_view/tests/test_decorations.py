@@ -5,7 +5,7 @@ import pytest
 
 from src.app_settings import AppSettings
 from src.card_data import payload
-from src.house import SAMPLE, cars, check, floors, places
+from src.house import SAMPLE, cars, check, decorated, floors, places
 
 
 def _house(*garden, inside=()):
@@ -55,3 +55,10 @@ def test_see_through_windows(tmp_path):
     assert payload(_house(), AppSettings(str(tmp_path)).data)["see_in"] is False
     with pytest.raises(ValueError):
         s.update({"see_in": "yes"})
+
+
+def test_one_indoors_is_in_its_room():
+    house = _house(LIGHTS, inside=[TREE, {"t": "garland", "id": "tree", "x": 2.1, "y": 2.1}, {**TREE, "id": "outside", "x": -30}])
+    rooms = {r["id"]: r["poly"] for r in house["floors"][0]["rooms"]}
+    found = decorated(house)
+    assert set(found) == {"tree"} and len(found["tree"]) == 1 and found["tree"][0] in rooms

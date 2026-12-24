@@ -62,7 +62,8 @@ change it.
    battery, grid and charger sensors.
 5. **Settings › Look:** say which way the front of the house faces, so the sun's on
    the right side. Add your tree, garland, wreath and outdoor lights on the **Edit**
-   tab, then pick what switches them in **Decorations**.
+   tab, then pick what switches them: in their room under **Rooms**, or for those
+   outside in **Decorations**.
 6. **On a dashboard:** add a **Manual** card with
    `type: custom:house-view-card`. For a tablet on the wall add `tablet: true`.
 

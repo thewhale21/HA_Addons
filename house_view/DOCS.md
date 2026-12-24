@@ -259,8 +259,10 @@ Trees, garlands, wreaths, a snowman and lights on the house are up from
 date where you're looking. **Settings › Look › Decorations** can keep them up all
 year or put them away, and each can have its own time on the **Edit** tab.
 
-Those with lights are listed there too:
-pick the light, smart plug or helper that works each one. It's lit while that's
+One indoors belongs to its room: what switches its lights is in the room's row in
+**Settings › Rooms**, and its switch is in the room's panel with the other lights.
+Those outside are in **Settings › Look › Decorations**. Pick the light, smart plug or
+helper that works each one. It's lit while that's
 on, and is tapped to switch it, on its own floor (or the ground floor for lights
 on the house). One with nothing chosen is lit after dark. With see-through
 windows off, a tree near a window or glass doors of its room can still be seen

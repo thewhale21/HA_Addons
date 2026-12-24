@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 — Decorations in their rooms
+
+- **Change:** a Christmas tree, garland or pumpkin indoors belongs to the room it's
+  in. Its lights are in that room's row in Settings and in the room's panel with the
+  other lights, and it has no name of its own on the floor. Tapping the tree itself
+  still works just the tree. What you've already chosen stays.
+
 ## 0.17.0 — A tablet on the wall
 
 - **Feature:** wall tablet mode, for a card with `tablet: true`. Left alone, it goes

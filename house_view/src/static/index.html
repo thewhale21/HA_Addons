@@ -435,7 +435,7 @@
         <div class="note" style="margin:0 0 4px">What works each light drawn on an outside wall or in the garden. It shines on the house while it's on.</div>
         <details class="howto" id="rl-how"><summary>How to connect your lights</summary><dl>
           <dt>A light in a room</dt><dd>Under <b>Rooms</b>, open the room and pick its lights. All the lamps in a room go here together, wherever they're drawn.</dd>
-          <dt>A light outside, or a decoration</dt><dd>Add it on the <b>Edit</b> tab and press <b>Save</b>. It's then here (or in <b>Look › Decorations</b>): pick what works it.</dd>
+          <dt>A light outside, or a decoration</dt><dd>Add it on the <b>Edit</b> tab and press <b>Save</b>. It's then here (or for a decoration in its room, or in <b>Look › Decorations</b>): pick what works it.</dd>
           <dt>Several on one switch</dt><dd>On the <b>Edit</b> tab, <b>Copy</b> a light, or tap another and set <b>Switched</b> to go with the first. They're in this list once, and tapping one on the house works them all.</dd>
           <dt>Two switches, each with its own lights</dt><dd>Make two groups. Set one light of the second group to <b>On its own</b>, name it, then set the others in it to go with that one. Pick a switch for each group here.</dd>
           <dt>Two switches for the same lights</dt><dd>Keep them as one group. If Home Assistant has one light for them, pick that. If it has two, add both: the group is lit while either's on.</dd>
@@ -503,9 +503,10 @@
         <h2>Decorations</h2>
         <div class="row" style="margin-top:0"><div class="seg" id="dc-mode" role="group" aria-label="Decorations"><button data-v="season">In season</button><button data-v="on">Always up</button><button data-v="off">Put away</button></div></div>
         <div class="note" id="dc-note">Trees, garlands, wreaths and lights on the house go up on 1 December and come down after 6 January; pumpkins are out from 18 October to 2 November. Add them on the <b>Edit</b> tab. </div>
-        <div class="rl-floor" id="dk-head">What switches their lights</div>
+        <div class="rl-floor" id="dk-head">What switches the lights outside</div>
         <div class="note" id="dk-note" style="margin:0">With nothing chosen, they're lit after dark.</div>
         <div id="dk-list"></div>
+        <div class="note" id="dk-in" hidden>For a tree or garland indoors, open its room under <b>Rooms</b>.</div>
       </div>
     </div>
     <div class="section-title">This page</div>
@@ -911,13 +912,13 @@ function renderState(s) {
 }
 
 // ---------- Settings: the rooms and what's in them, outside, the whole house ----------
-const rl = {floors: [], places: [], rooms: {}, climate: {}, things: {}, linked: {}, parts: [], partDomains: {}, pages: {}, aircon: [], ents: [], at: 0, rev: 0};
+const rl = {floors: [], places: [], rooms: {}, climate: {}, things: {}, linked: {}, parts: [], partDomains: {}, pages: {}, aircon: [], decorIn: {}, ents: [], at: 0, rev: 0};
 const FACING = [['', 'As the house file says'], [0, 'North'], [45, 'North-east'], [90, 'East'], [135, 'South-east'], [180, 'South'], [225, 'South-west'], [270, 'West'], [315, 'North-west']];
 async function refreshRooms(force) {
   let d, s; try { [d, s] = await Promise.all([api('rooms'), api('settings')]); } catch (e) { return; }
   if (force || !rl.ents.length || Date.now() - rl.at > 60000) { try { rl.ents = (await api('sensors/entities')).entities; rl.at = Date.now(); } catch (e) { rl.ents = []; } }
   rl.settings = s; for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === (hv.data ? hv.data.decor : 'season')); $('ctl-on').checked = d.control !== false; $('si-on').checked = s.see_in !== false;
-  rl.n = rl.ents.length; Object.assign(rl, {places: d.places, floors: d.floors, rooms: d.rooms, climate: d.climate || {}, things: d.things || {}, linked: d.linked || {}, parts: d.parts || [], partDomains: d.partDomains || {}, pages: d.pages || {}, aircon: d.aircon || []});
+  rl.n = rl.ents.length; Object.assign(rl, {places: d.places, floors: d.floors, rooms: d.rooms, climate: d.climate || {}, things: d.things || {}, linked: d.linked || {}, parts: d.parts || [], partDomains: d.partDomains || {}, pages: d.pages || {}, aircon: d.aircon || [], decorIn: d.decorIn || {}});
   await readBoards(); const now = JSON.stringify([rl.n, rl.rooms, rl.climate, rl.things, rl.linked, rl.pages, (rl.boards || []).length]); if (rl.now !== now) { rl.now = now; rl.rev = (rl.rev || 0) + 1; }
   drawCars(d.cars || [], d.home || {}); drawCarStats(d.cars || [], d.carStats || {}); drawCams(d.cameras || [], d.cams || {}); drawEnergy(d.energy || {}); drawTap(d.tap); drawTablet(s.tablet); drawRooms(); drawOutside(); drawStart(); if (rl.goTo) { const to = rl.goTo; rl.goTo = null; if (activeTab === 'settings') goRow(...to); }
   $('dl-mode').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.daylight));
@@ -972,6 +973,8 @@ function pageField(r) {
   const p = rl.pages[r.id]; return field('page/' + r.id, 'Its dashboard', {help: 'Opens from the room’s panel', hint: p ? 'Change it…' : 'Pick a dashboard, or paste its address…', chips: p ? [[p, boardName(p)]] : [], typed: asPath,
     opts: () => (rl.boards || []).filter((b) => b.path !== p).map((b) => ({value: b.path, label: boardName(b.path), sub: b.path})), add: (v) => saveSet('pages', {...rl.pages, [r.id]: v}, rl.pages), drop: () => saveSet('pages', without(rl.pages, r.id), rl.pages)});
 }
+// the decorations with lights in a room, and those outside
+const decorsIn = (id) => ((rl.places.find((f) => f.id === '*decor') || {}).rooms || []).filter((r) => id ? (rl.decorIn[r.id] || []).includes(id) : !rl.decorIn[r.id]);
 const roomParts = (id) => rl.parts.filter((p) => (p.rooms || []).includes(id));
 // each room in a row of its own, with everything that's in it
 function drawRooms() {
@@ -983,7 +986,7 @@ function drawRooms() {
   const open = rl.partsOpen = rl.partsOpen || new Set();
   for (const r of rl.floors.flatMap((f) => f.rooms)) {
     const d = box.querySelector(`[data-rm="${CSS.escape(r.id)}"]`), P = roomParts(r.id), n = P.filter((p) => rl.linked[p.key]).length, unit = rl.aircon.includes(r.id) && !Object.values(rl.climate).includes(r.id);
-    putFields(d.querySelector('.rb'), lightsField(r, 'Lights', 'The room glows while one’s on') + climateField(r.id, 'Heating and air con', unit ? 'Air con is drawn here: pick what works it' : 'Just this room’s') + thingsField(r)
+    putFields(d.querySelector('.rb'), lightsField(r, 'Lights', 'The room glows while one’s on') + decorsIn(r.id).map((q) => lightsField(q, q.name, 'What switches it; lit after dark with nothing chosen', 'A plug, switch or light…')).join('') + climateField(r.id, 'Heating and air con', unit ? 'Air con is drawn here: pick what works it' : 'Just this room’s') + thingsField(r)
       + (P.length ? `<details class="howto rm-parts" data-parts="${esc(r.id)}"${open.has(r.id) ? ' open' : ''}><summary><span>Doors, windows, blinds and TV</span><span class="note">${n} of ${P.length} connected</span></summary><div><div class="note" style="margin:0 0 4px">They open, shut or light up in the picture as they do in the room.</div>${P.map((p) => partField(p, r.id)).join('')}</div></details>` : '') + pageField(r), d.open);
   }
   paintRooms();
@@ -994,7 +997,7 @@ function paintRooms() {
   const S = (state || {}).lights || {}, box = $('rm-list'), T = (state || {}).things || {}, many = (n, one, more) => n ? `${n} ${n === 1 ? one : more || one + 's'}` : '';
   document.querySelectorAll('#tab-settings [data-f^="lights/"] .rl-chip').forEach((c) => { const s = S[c.dataset.e], on = !!s && s.state === 'on', rgb = on && s.attributes.rgb_color; c.classList.toggle('on', on); if (rgb) c.style.setProperty('--c', `rgb(${rgb.map(Number).join(',')})`); else c.style.removeProperty('--c'); });
   for (const r of rl.floors.flatMap((f) => f.rooms)) {
-    const d = box.querySelector(`[data-rm="${CSS.escape(r.id)}"]`); if (!d) continue; const L = rl.rooms[r.id] || [], lit = L.filter((e) => S[e] && S[e].state === 'on').length, P = roomParts(r.id), linked = P.filter((p) => rl.linked[p.key]).length, heat = Object.values(rl.climate).filter((v) => v === r.id).length;
+    const d = box.querySelector(`[data-rm="${CSS.escape(r.id)}"]`); if (!d) continue; const L = [...new Set([r, ...decorsIn(r.id)].flatMap((q) => rl.rooms[q.id] || []))], lit = L.filter((e) => S[e] && S[e].state === 'on').length, P = roomParts(r.id), linked = P.filter((p) => rl.linked[p.key]).length, heat = Object.values(rl.climate).filter((v) => v === r.id).length;
     const temp = (rl.things[r.id] || []).map((e) => T[e]).find((q) => q && q.attributes.device_class === 'temperature' && isFinite(parseFloat(q.state)));
     const has = [L.length ? many(L.length, 'light') + (lit ? `, ${lit} on` : '') : '', heat ? 'heating' : '', many((rl.things[r.id] || []).length, 'sensor or device', 'sensors and devices'), linked ? `${linked} of ${P.length} doors, windows and blinds` : '', rl.pages[r.id] ? 'a dashboard' : ''].filter(Boolean), html = has.length ? esc(has.join(' · ')) : 'Nothing connected yet';
     const rs = d.querySelector('.rs'); if (rs.innerHTML !== html) rs.innerHTML = html; d.classList.toggle('lit', lit > 0); d.classList.toggle('none', !has.length); const rc = d.querySelector('.rc'), t = temp ? `${Math.round(parseFloat(temp.state) * 10) / 10}°` : ''; if (rc.textContent !== t) rc.textContent = t;
@@ -1004,7 +1007,7 @@ function paintRooms() {
 function drawOutside() {
   const of = (id) => (rl.places.find((f) => f.id === id) || {rooms: []}).rooms, none = (what) => `<div class="note">None drawn yet. <button type="button" class="btn small" data-edit>Add ${what} on the Edit tab</button></div>`, B = rl.parts.filter((p) => !(p.rooms || []).length);
   putFields($('ol-list'), of('*outside').map((r) => lightsField(r, r.name, '', 'What works it…')).join('') || none('a light'));
-  $('dk-head').hidden = $('dk-note').hidden = !of('*decor').length; putFields($('dk-list'), of('*decor').map((r) => lightsField(r, r.name, '', 'A plug, switch or light…')).join('') || none('a tree or lights'));
+  const D = decorsIn(null); $('dk-head').hidden = $('dk-note').hidden = !D.length; $('dk-in').hidden = !Object.keys(rl.decorIn).length; putFields($('dk-list'), D.map((r) => lightsField(r, r.name, '', 'A plug, switch or light…')).join('') || (of('*decor').length ? '' : none('a tree or lights')));
   putFields($('bn-list'), B.map((p) => partField(p, '*')).join('') || none('one'));
   putFields($('wh-list'), climateField('*', 'Thermostat', ''));
 }
@@ -1440,7 +1443,7 @@ function fixButton(fix) {
 }
 // Open a row of a list (e.g. Settings › Appearance): its tab, the folds it's in, scrolled to and flashed
 // (a kind of thing in a room is in that room's row)
-function rowFor(id, room) { const first = (rl.floors[0] || {rooms: []}).rooms[0]; return !['rooms', 'climate', 'things', 'parts', 'pages'].includes(id) ? id : room ? 'room-' + room : id === 'climate' ? 'heating' : id === 'parts' ? 'bins' : id === 'rooms' || !first ? 'rooms' : 'room-' + first.id; }
+function rowFor(id, room) { if (id === 'decorations' && room) return 'room-' + room; const first = (rl.floors[0] || {rooms: []}).rooms[0]; return !['rooms', 'climate', 'things', 'parts', 'pages'].includes(id) ? id : room ? 'room-' + room : id === 'climate' ? 'heating' : id === 'parts' ? 'bins' : id === 'rooms' || !first ? 'rooms' : 'room-' + first.id; }
 function goRow(tab, id, room, again) {
   const kindOf = id; id = rowFor(id, room); if (tab === 'settings' && id === 'rooms') { showTab(tab); showSet('rooms'); return; }
   const el = document.querySelector(`details.row-item[data-row="${CSS.escape(id)}"]`);
@@ -1502,7 +1505,7 @@ function setupRows() {
     {t: 'Time of day and sun', id: 'daylight', icon: 'sun', sum: () => segOn('dl-mode') + ($('dl-facing').value ? ` · faces ${esc($('dl-facing').selectedOptions[0].textContent.toLowerCase())}` : '')},
     {t: 'Opens on', id: 'start', icon: 'play', sum: () => $('dl-start').selectedOptions[0] ? esc($('dl-start').selectedOptions[0].textContent) : ''},
     {t: 'See-through windows', id: 'seein', icon: 'eye', sum: () => chk('si-on') ? 'On: look into the rooms from outside' : 'Off: the windows only reflect'},
-    {t: 'Decorations', id: 'decorations', icon: 'season', sum: () => segOn('dc-mode') + (of('*decor').length ? ` · lights: ${chosen(of('*decor'))}` : '')},
+    {t: 'Decorations', id: 'decorations', icon: 'season', sum: () => segOn('dc-mode') + (decorsIn(null).length ? ` · outside: ${chosen(decorsIn(null))}` : '')},
   ]);
   set('look', 'This page', [
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
