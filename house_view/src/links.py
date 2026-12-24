@@ -139,7 +139,17 @@ def _num(v) -> str:
     return f"{round(float(v), 2):g}"
 
 
+_last: dict = {"house": None, "parts": []}  # the parts of the house last asked about: asked for at each change of a sensor
+
+
 def parts(house: dict) -> list[dict]:
+    """_find_parts, worked out once for each house (a changed house is another object: src/house.py)."""
+    if _last["house"] is not house:
+        _last["parts"], _last["house"] = _find_parts(house), house
+    return _last["parts"]
+
+
+def _find_parts(house: dict) -> list[dict]:
     """What can move or light up: [{"key", "name", "t", "floor", "i", "rooms"}]. t: open (a door or
     window), blind, gate, tv, bin; floor and i: where it is in the house file (floor None: the garden).
     The key says where it is, so it lasts while the house file is changed elsewhere."""

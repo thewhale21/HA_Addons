@@ -139,9 +139,19 @@ def test_only_what_hangs_at_a_window_is_listed():
     floor["items"] = [{"t": "curtains", "x": 3, "y": .2, "r": 180, "w": 1.4}]
 
     def blinds():
-        return [(p["name"], p.get("spare", False)) for p in parts(house) if p["key"].endswith("/blind")]
+        return [(p["name"], p.get("spare", False)) for p in parts({**house}) if p["key"].endswith("/blind")]
     assert [s for _, s in blinds()] == [True, False]  # (the first has curtains: only if it's connected already)
     floor["openings"][0]["cover"] = "both"
     assert [s for _, s in blinds()] == [False, False]
     floor["openings"][0]["cover"], floor["openings"][1]["cover"] = "curtains", "none"
     assert blinds() == [] and any("curtains" in p["key"] for p in parts(house))
+
+
+def test_a_changed_house_has_its_own_parts():
+    """They're kept for the house last asked about, so not for the one before it."""
+    from src.links import parts
+    room = {"id": "a", "name": "A", "poly": [[0, 0], [4, 0], [4, 4], [0, 4]]}
+    house = {"floors": [{"id": "g", "rooms": [room], "openings": [{"k": "door", "at": [2, 0], "w": 0.9}]}]}
+    more = {"floors": [{**house["floors"][0], "openings": [*house["floors"][0]["openings"], {"k": "window", "at": [0, 2], "w": 1}]}]}
+    n = len(parts(house))
+    assert parts(house) is parts(house) and len(parts(more)) > n and len(parts(house)) == n

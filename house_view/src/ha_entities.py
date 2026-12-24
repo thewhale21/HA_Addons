@@ -10,7 +10,6 @@ device_class: energy, state_class: total_increasing, unit kWh).
 Kept free of I/O so it can be tested on its own; HaLink posts them."""
 from __future__ import annotations
 
-from typing import Optional
 
 PREFIX = "house_view"  # entity IDs: sensor.house_view_...
 
@@ -71,17 +70,3 @@ class SensorPublisher:
     @staticmethod
     def unavailable() -> list[tuple[str, str, dict]]:
         return [(entity_id, "unavailable", dict(attrs)) for entity_id, attrs in SENSORS.values()]
-
-
-def entity_info(states: dict, entity_id: Optional[str]) -> Optional[dict]:
-    """An entity's state and name for the web page."""
-    if not entity_id:
-        return None
-    st = states.get(entity_id)
-    attrs = (st or {}).get("attributes") or {}
-    return {
-        "entity_id": entity_id,
-        "name": attrs.get("friendly_name") or entity_id,
-        "state": (st or {}).get("state"),
-        "unit": attrs.get("unit_of_measurement"),
-    }

@@ -13,7 +13,7 @@
     --bg: #fafafa; --card: #ffffff; --text: #212121; --text2: #727272;
     --divider: rgba(0,0,0,0.12); --primary: #03a9f4; --on-primary: #fff;
     --hover: rgba(0,0,0,0.04); --code: #f3f3f3;
-    --ok: #43a047; --warn: #f57c00; --err: #db4437; --info: #039be5; --violet: #8e24aa;
+    --ok: #43a047; --warn: #f57c00; --err: #db4437; --info: #039be5;
     --radius: 12px;
     /* Text in the accent colours, dark enough to read on a light card (4.5:1); dark mode: the colours as they are */
     --link: color-mix(in srgb, var(--primary) 70%, #000); --ok-t: color-mix(in srgb, var(--ok) 70%, #000);
@@ -25,7 +25,7 @@
     :root:not([data-theme="light"]) {
       --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #a5a5a5;
       --divider: rgba(225,225,225,0.14); --hover: rgba(255,255,255,0.06); --code: #222428;
-      --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5; --violet: #ba68c8;
+      --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5;
       --link: var(--primary); --ok-t: var(--ok); --warn-t: var(--warn); --err-t: var(--err); --info-t: var(--info);
       color-scheme: dark;
     }
@@ -33,7 +33,7 @@
   :root[data-theme="dark"] {
     --bg: #34363a; --card: #2a2c30; --text: #e1e1e1; --text2: #a5a5a5;
     --divider: rgba(225,225,225,0.14); --hover: rgba(255,255,255,0.06); --code: #222428;
-    --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5; --violet: #ba68c8;
+    --ok: #66bb6a; --warn: #ffa726; --err: #ef5350; --info: #42a5f5;
     --link: var(--primary); --ok-t: var(--ok); --warn-t: var(--warn); --err-t: var(--err); --info-t: var(--info);
     color-scheme: dark;
   }
@@ -198,7 +198,6 @@
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--divider); vertical-align: top; }
   th { font-weight: 500; color: var(--text2); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
   td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .table-wrap { overflow-x: auto; }
   pre { margin: 0 0 8px; padding: 10px; background: var(--code); border-radius: 8px; overflow-x: auto; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
   .empty { color: var(--text2); padding: 12px 0; }
   .error-banner { background: var(--err); color: #fff; padding: 8px 16px; text-align: center; font-size: 13px; display: none; }
@@ -216,7 +215,6 @@
   .section-title { margin: 14px 2px -6px; }
   /* Cards that sit side by side without stretching to each other's height */
   .masonry { columns: 2 440px; column-gap: 16px; }
-  .masonry.three { columns: 3 320px; }
   .masonry > .card { break-inside: avoid; margin: 0 0 16px; display: block; width: 100%; }
   .masonry > .card:last-child { margin-bottom: 0; }
   /* The banner */
@@ -244,7 +242,7 @@
   .bnr .sm { font-size: 12.5px; opacity: .9; line-height: 1.45; }
   .bnr .side { flex: 1 1 300px; padding-left: 26px; border-left: 1px solid rgba(255,255,255,.25); min-width: 0; }
   @media (max-width: 720px) { .bnr .side { padding-left: 0; border-left: 0; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.25); flex-basis: 100%; } }
-  .bnr .label, .bnr .sub, .bnr .note, .bnr .muted, .bnr .range-labels { color: rgba(255,255,255,.85); }
+  .bnr .label, .bnr .sub, .bnr .note, .bnr .muted { color: rgba(255,255,255,.85); }
   :root:not(.basic) .bnr .big, :root:not(.basic) .bnr #o-status { color: #fff; }
   :root:not(.basic) .bnr .chip { background: rgba(255,255,255,.94); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
   .bnr .chip:not(.ok):not(.warn):not(.err):not(.info) { color: #455a64; }
@@ -267,14 +265,13 @@
   .bnr .stat .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .bnr .hold { gap: 8px; }
   .bnr .ctl .btn { min-width: 116px; }
-  .bnr-result:empty, .bnr-result[hidden] { display: none; }
   /* Debug: long log lines wrap */
   .logs { white-space: pre-wrap; overflow-wrap: anywhere; }
   /* The basic theme (Settings › Appearance): the banners as plain cards */
   .basic .bnr, .basic .bnr.warn, .basic .bnr.err, .basic .bnr.good, .basic .bnr.idle { background: var(--card); color: var(--text);
     box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 0 0 1px var(--divider); }
   .basic .bnr::before { display: none; }
-  .basic .bnr .label, .basic .bnr .sub, .basic .bnr .note, .basic .bnr .muted, .basic .bnr .range-labels, .basic .bnr .kv dt { color: var(--text2); }
+  .basic .bnr .label, .basic .bnr .sub, .basic .bnr .note, .basic .bnr .muted, .basic .bnr .kv dt { color: var(--text2); }
   .basic .bnr .kv dd { color: var(--text); }
   .basic .bnr .sm, .basic .bnr .k { opacity: 1; color: var(--text2); }
   .basic .bnr .ring { background: var(--hover); box-shadow: none; color: var(--link); }
@@ -296,15 +293,6 @@
      summary, opened in place for the rest (its card's contents) */
   .rows { padding: 0; overflow: hidden; }
   .rows > h2 { padding: 16px 16px 8px; margin: 0; }
-  .rows > .rows-intro { margin: 0 16px 12px; }
-  .rows-fold > summary { list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto 18px; gap: 12px; align-items: center;
-    padding: 12px 16px; cursor: pointer; border-top: 1px solid var(--divider); color: var(--text2); font-size: 13px; }
-  .rows-fold > summary::-webkit-details-marker { display: none; }
-  .rows-fold > summary:hover { background: var(--hover); }
-  .rows-fold > summary .rf-n { font-size: 12px; background: var(--hover); border-radius: 999px; padding: 1px 8px; }
-  .rows-fold > summary > .rv { transition: transform .15s; }
-  .rows-fold[open] > summary > .rv { transform: rotate(90deg); }
-  .rows-fold > .rows-intro { margin: 12px 16px; }
   .btn.fix { margin: 4px 0 0 6px; padding: 2px 10px; font-size: 12px; font-weight: 500; color: var(--link); text-decoration: none;
     display: inline-block; border: 1px solid var(--divider); border-radius: 8px; background: var(--card); white-space: nowrap; cursor: pointer; }
   .row-item { border-top: 1px solid var(--divider); }
@@ -1381,20 +1369,10 @@ const chk = (id) => !!($(id) && $(id).checked);
 const segOn = (id) => { const b = $(id) && $(id).querySelector('button[aria-pressed="true"], button.on, button.active'); return b ? esc(b.textContent.trim()) : ''; };
 const val = (id) => $(id) ? $(id).value : '';
 const txt = (id) => $(id) ? oneLine($(id).innerHTML) : '';
-// The first few number fields in a box, as "Label 10 s · ..."
-function fieldsLine(id, n = 3) {
-  const box = $(id); if (!box) return '';
-  return [...box.querySelectorAll('.row')].filter((r) => r.querySelector('input')).slice(0, n).map((r) => {
-    const g = r.querySelector('.grow'), lab = g ? g.firstChild.textContent.trim() : '';
-    const inp = r.querySelector('input'), unit = r.querySelector('.unit');
-    return esc(`${lab} ${inp.value}${unit ? (/^%$/.test(unit.textContent) ? '' : ' ') + unit.textContent : ''}`);
-  }).join(' · ');
-}
 const onOff = (on, yes = 'On', no = 'Off') => on ? `<span class="chip ok">${yes}</span>` : `<span class="chip">${no}</span>`;
-const firstNote = (card) => { const n = card.querySelector(':scope > .note, .note'); return n ? esc(n.textContent.replace(/\bMore\b[\s\S]*$/, '').trim()) : ''; };
 // Make `title` a list of rows from cards in `section` (found by their h2), where its group was
 // (a section title of that name, or the first card's place); rows: [{t: h2 text, id, icon, sum: (card) => html}]
-function rowList(section, title, rows, intro) {
+function rowList(section, title, rows) {
   const sec = typeof section === 'string' ? $(section) : section;
   const found = rows.map((r) => ({...r, card: [...sec.querySelectorAll('.card')].find((c) => {
     const h = c.querySelector(':scope > h2'); return h && h.textContent.trim().startsWith(r.t); })})).filter((r) => r.card);
@@ -1406,21 +1384,20 @@ function rowList(section, title, rows, intro) {
   const top = (el) => { while (el.parentElement !== sec) el = el.parentElement; return el; };
   sec.insertBefore(list, head || top(found[0].card));
   if (head) head.remove();
-  if (intro) { intro.classList.add('rows-intro'); list.appendChild(intro); }
   const parents = new Set(found.map((r) => r.card.parentElement));
   for (const r of found) {
     const d = document.createElement('details');
-    d.className = 'row-item' + (r.card.classList.contains('pkcard') ? ' pkcard' : ''); d.dataset.row = r.id;
+    d.className = 'row-item'; d.dataset.row = r.id;
     const h2 = r.card.querySelector(':scope > h2');
     d.innerHTML = `<summary><svg class="ri" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="${ROW_ICON[r.icon] || ROW_ICON.info}"/></svg>`
       + `<div><div class="rt">${r.title ? esc(r.title) : h2 ? h2.innerHTML.replace(/<span class="spacer"><\/span>[\s\S]*$/, '') : esc(r.t)}</div><div class="rs"></div></div><span class="rc"></span>`
       + '<svg class="rv" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 6l6 6-6 6-1.4-1.4L12.2 12 7.6 7.4z"/></svg></summary><div class="rb"></div>';
     // (the controls in its heading, e.g. its switch: kept to hand in the row)
     const rb = d.querySelector('.rb');
-    if (h2) [...h2.children].filter((c) => !c.classList.contains('spacer') && !c.classList.contains('supn') && c.tagName !== 'B')
-      .forEach((c) => (r.ctlInside ? rb : d.querySelector('.rc')).appendChild(c));
+    if (h2) [...h2.children].filter((c) => !c.classList.contains('spacer') && c.tagName !== 'B')
+      .forEach((c) => d.querySelector('.rc').appendChild(c));
     if (r.card.id) { d.id = r.card.id; r.card.removeAttribute('id'); }
-    if (r.card.hidden && !r.card.classList.contains('pkcard')) d.hidden = true;
+    if (r.card.hidden) d.hidden = true;
     [...r.card.childNodes].forEach((n) => rb.appendChild(n));
     r.card.remove();
     d.open = rowsOpen.has(r.id);
@@ -1434,21 +1411,6 @@ function rowList(section, title, rows, intro) {
   // (the boxes the cards were in, now empty, go)
   parents.forEach((p) => { if (p !== sec && p.isConnected && !p.children.length) p.remove(); });
   return list;
-}
-// A list's rows folded away under one line (Settings › Advanced): opened by a click, by search
-// (it opens the details a result is in) or by a fix button; remembered in this browser
-function foldRows(list, key, sum) {
-  if (!list) return;
-  const h2 = list.querySelector(':scope > h2');
-  const fold = document.createElement('details');
-  fold.className = 'rows-fold';
-  const n = list.querySelectorAll('.row-item').length;
-  fold.innerHTML = `<summary><span class="rf-s">${esc(sum)}</span><span class="rf-n">${n}</span>`
-    + '<svg class="rv" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 6l6 6-6 6-1.4-1.4L12.2 12 7.6 7.4z"/></svg></summary>';
-  [...list.childNodes].filter((x) => x !== h2).forEach((x) => fold.appendChild(x));
-  list.appendChild(fold);
-  try { fold.open = localStorage.getItem(key) === '1'; } catch (e) {}
-  fold.addEventListener('toggle', () => { try { localStorage.setItem(key, fold.open ? '1' : '0'); } catch (e) {} });
 }
 // A problem's fix, as a button next to it: {label, go: "<tab>:<row>"} opens that setting,
 // {label, post: "<api path>"} does it here, {label, href} opens that page in Home Assistant

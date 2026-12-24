@@ -25,7 +25,7 @@ import os
 import time
 from typing import Awaitable, Callable, Optional
 
-from src.ha_entities import ALL_SENSORS, SensorPublisher, entity_info
+from src.ha_entities import ALL_SENSORS, SensorPublisher
 
 logger = logging.getLogger(__name__)
 
@@ -38,44 +38,13 @@ PICKER_DOMAINS = ("weather", "camera", "event", "light", "switch", "input_boolea
                   "sensor", "cover", "media_player", "fan", "scene", "lock", "calendar")
 ALWAYS_WATCHED = ("sun.sun",)  # (the daylight on the house)
 
-# The entity pickers on the Settings tab: key -> domain(s) allowed
-# (none here: the rooms' lights are settings of their own, src/lights.py, followed with watch())
-ENTITY_KEYS: dict = {}
-
-
-def default_settings() -> dict:
-    return {key: "" for key in ENTITY_KEYS}
-
-
-def validate_settings(raw: dict, current: Optional[dict] = None) -> dict:
-    """Merge `raw` into `current` and check it (raises ValueError). Empty entity = not used."""
-    if not isinstance(raw, dict):
-        raise ValueError("Send a JSON object")
-    out = dict(current or default_settings())
-    for key, domains in ENTITY_KEYS.items():
-        if key in raw:
-            value = raw[key]
-            if value is not None and not isinstance(value, str):
-                raise ValueError(f"{key} must be an entity ID or empty")
-            value = (value or "").strip()
-            if value and value.split(".", 1)[0] not in domains:
-                raise ValueError(f"{key} must be a {' or '.join(domains)} entity")
-            out[key] = value
-    unknown = [k for k in raw if k not in out]
-    if unknown:
-        raise ValueError("Unknown setting: " + ", ".join(unknown))
-    return out
-
 
 class HaLink:
     def __init__(self, data_dir: Optional[str], shared_state, token: Optional[str] = None,
                  on_entity_changed: Optional[Callable[[str, Optional[dict]], Awaitable[None]]] = None) -> None:
-        self._path = os.path.join(data_dir, "sensors.json") if data_dir else None
         self._shared = shared_state
         self.on_entity_changed = on_entity_changed  # (entity_id, state or None): set by __main__
         self._token = token if token is not None else os.environ.get("SUPERVISOR_TOKEN", "")
-        self.settings = default_settings()
-        self.configured = False  # settings saved at least once
         self.states: dict[str, dict] = {}  # entity_id -> {"state", "attributes"}, for the watched ones
         self._extra: set = set()  # watch()
         self.connected = False
@@ -85,57 +54,12 @@ class HaLink:
         self._call = None  # websocket request function while connected
         self._changed = asyncio.Event()  # the watched entities changed: subscribe again
         self._states_cache: tuple[float, list] = (0.0, [])
-        self._load()
 
-    # --- settings ------------------------------------------------------------
-
-    def _load(self) -> None:
-        if not self._path:
-            return
-        for path in (self._path, self._path + ".bak"):
-            try:
-                with open(path, encoding="utf-8") as f:
-                    self.settings = validate_settings(
-                        {k: v for k, v in json.load(f).items() if k in ENTITY_KEYS}, default_settings())
-                self.configured = True
-                return
-            except FileNotFoundError:
-                continue
-            except Exception:
-                logger.warning("Sensor settings %s are unreadable", path)
-
-    def _save(self) -> None:
-        if not self._path:
-            return
-        try:
-            tmp = self._path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(self.settings, f, indent=1)
-                f.flush()
-                os.fsync(f.fileno())
-            if os.path.exists(self._path):
-                os.replace(self._path, self._path + ".bak")
-            os.replace(tmp, self._path)
-        except Exception:
-            logger.warning("Could not save sensor settings", exc_info=True)
-
-    async def update_settings(self, raw: dict) -> dict:
-        new = validate_settings(raw, self.settings)
-        changed = new != self.settings
-        self.settings = new
-        self.configured = True
-        self._save()
-        if changed:
-            logger.info("Sensors: %s", ", ".join(f"{k} {v or '-'}" for k, v in new.items()))
-            self._changed.set()  # follow the new ones
-            for entity_id in self.watched:
-                await self._notify(entity_id)
-        return new
+    # --- what's followed --------------------------------------------------------
 
     @property
     def watched(self) -> list[str]:
-        return sorted({v for k, v in self.settings.items() if k in ENTITY_KEYS and v} | self._extra
-                      | set(ALWAYS_WATCHED if self.available else ()))
+        return sorted(self._extra | set(ALWAYS_WATCHED if self.available else ()))
 
     def watch(self, ids) -> None:
         """Follow these entities too (the rooms' lights), instead of the ones given before."""
@@ -395,12 +319,9 @@ class HaLink:
 
     def snapshot(self) -> dict:
         return {
-            "settings": self.settings,
-            "configured": self.configured,
             "available": self.available,
             "connected": self.connected,
             "error": self.error,
-            "entities": {key: entity_info(self.states, value) for key, value in self.settings.items()},
             "own_sensors": list(ALL_SENSORS),
         }
 

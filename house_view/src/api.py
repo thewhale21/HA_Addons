@@ -7,6 +7,7 @@ endpoint: a handler below and a line in create_api_app().
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import time
@@ -18,8 +19,6 @@ logger = logging.getLogger(__name__)
 
 EVENTS_CHECK_INTERVAL = 0.3  # how often the event stream looks for changes
 EVENTS_KEEPALIVE = 10.0  # ...and sends the state at least this often anyway
-# Fields that change all the time: a change in only these isn't pushed at once
-LIVE_FIELDS: set = set()
 
 
 def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_settings=None,
@@ -58,7 +57,6 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.router.add_post("/api/card/token", handle_card_token)
     # Your Home Assistant entities (Settings tab)
     app.router.add_get("/api/sensors", handle_get_sensors)
-    app.router.add_post("/api/sensors", handle_set_sensors)
     app.router.add_get("/api/sensors/entities", handle_sensor_entities)
     # Settings made on the web page (src/app_settings.py)
     app.router.add_get("/api/settings", handle_get_settings)
@@ -82,12 +80,17 @@ def _bad_request(err) -> web.Response:
     return web.json_response({"status": "error", "message": str(err)}, status=400)
 
 
+def _file(request: web.Request, body: bytes, content_type: str) -> web.Response:
+    """Kept by the browser but checked every time ("no-cache"): unchanged, it's a short "not modified"
+    instead of the whole file again; after an update, the new one, never the old."""
+    headers = {"Cache-Control": "no-cache", "ETag": f'"{hashlib.sha1(body).hexdigest()[:20]}"'}
+    if headers["ETag"] in request.headers.get("If-None-Match", ""):
+        return web.Response(status=304, headers=headers)
+    return web.Response(body=body, content_type=content_type, charset="utf-8", headers=headers)
+
+
 async def handle_index(request: web.Request) -> web.Response:
-    index = request.app["static_dir"] / "index.html"
-    # Never cached: after an update the browser (or HA's ingress) must not
-    # keep showing the old page
-    return web.Response(body=index.read_bytes(), content_type="text/html", charset="utf-8",
-                        headers={"Cache-Control": "no-store, max-age=0"})
+    return _file(request, (request.app["static_dir"] / "index.html").read_bytes(), "text/html")
 
 
 async def handle_get_state(request: web.Request) -> web.Response:
@@ -103,16 +106,15 @@ async def handle_events(request: web.Request) -> web.StreamResponse:
         "Content-Type": "text/event-stream", "Cache-Control": "no-cache", "X-Accel-Buffering": "no",
     })
     await resp.prepare(request)
-    last_sig, last_sent = None, 0.0
+    last, last_sent = None, 0.0
     app["event_clients"]["gui"] += 1
     try:
         while not stop.is_set():
             data = app["shared_state"].to_dict()
-            sig = {k: v for k, v in data.items() if k not in LIVE_FIELDS}
             now = time.monotonic()
-            if sig != last_sig or now - last_sent >= EVENTS_KEEPALIVE:
+            if data != last or now - last_sent >= EVENTS_KEEPALIVE:
                 await resp.write(f"data: {_dumps(data)}\n\n".encode())
-                last_sig, last_sent = sig, now
+                last, last_sent = data, now
             try:
                 await asyncio.wait_for(stop.wait(), EVENTS_CHECK_INTERVAL)
             except asyncio.TimeoutError:
@@ -147,14 +149,12 @@ async def handle_card_js(request: web.Request) -> web.Response:
     """The drawing and the dashboard card (static/house-view-card.js), for this page."""
     from src.card_install import card_js
     health = request.app["health"]
-    return web.Response(text=card_js(health.version if health is not None else "dev"), content_type="application/javascript",
-                        charset="utf-8", headers={"Cache-Control": "no-store, max-age=0"})
+    return _file(request, card_js(health.version if health is not None else "dev").encode(), "application/javascript")
 
 
 async def handle_editor_js(request: web.Request) -> web.Response:
     """The Edit tab's own script, read when it's first opened."""
-    return web.Response(text=(request.app["static_dir"] / "editor.js").read_text(encoding="utf-8"), content_type="application/javascript",
-                        charset="utf-8", headers={"Cache-Control": "no-store, max-age=0"})
+    return _file(request, (request.app["static_dir"] / "editor.js").read_bytes(), "application/javascript")
 
 
 def _house(app: web.Application) -> dict:
@@ -321,17 +321,6 @@ async def handle_get_sensors(request: web.Request) -> web.Response:
     if link is None:
         return _unavailable()
     return web.json_response(link.snapshot(), dumps=_dumps)
-
-
-async def handle_set_sensors(request: web.Request) -> web.Response:
-    link = request.app["ha_link"]
-    if link is None:
-        return _unavailable()
-    try:
-        await link.update_settings(await request.json())
-    except (ValueError, TypeError, json.JSONDecodeError) as err:
-        return _bad_request(err)
-    return web.json_response({"status": "ok", **link.snapshot()}, dumps=_dumps)
 
 
 async def handle_sensor_entities(request: web.Request) -> web.Response:

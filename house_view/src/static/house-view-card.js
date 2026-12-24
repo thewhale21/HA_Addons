@@ -141,15 +141,25 @@
   const FS_SH = `#version 300 es
     precision mediump float; flat in float vM; in float vOver; void main() { if (vOver > 0. || vM > 8.5 && vM < 10.5 || vM > 23.5) discard; }`;
   // ---------- the builder ----------
-  const hex = (h) => { const s = String(h || '#cccccc'); return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255); };
+  const HEX = new Map(), hex = (h) => { let c = HEX.get(h); if (!c) { const s = String(h || '#cccccc'); c = [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255); if (HEX.size > 4000) HEX.clear(); HEX.set(h, c); } return c; };
   const mixOf = (a, b, t) => { const p = hex(a), q = hex(b); return '#' + p.map((v, i) => clamp(v + (q[i] - v) * t)).map((v) => round(v * 255).toString(16).padStart(2, '0')).join(''); };
   const shadeOf = (h, k) => { const c = hex(h).map((v) => clamp(k > 0 ? v + (1 - v) * k : v * (1 + k))); return '#' + c.map((v) => round(v * 255).toString(16).padStart(2, '0')).join(''); };
   // Triangles for one part of the house (a floor, a roof...): 16 numbers a corner
   class Mesh {
-    constructor() { this.v = []; this.room = -1; this.wall = [0, 0, 0]; this.m = null; }
-    // (what's drawn next is turned by r and moved to x, y, z)
-    at(x, y, z, r, fn) { const was = this.m, a = r * PI / 180, c = cos(a), s = sin(a), p = was; this.m = (q) => { const t = [q[0] * c - q[1] * s + x, q[0] * s + q[1] * c + y, q[2] + z]; return p ? p(t) : t; }; const pn = this.mn; this.mn = (n) => { const t = [n[0] * c - n[1] * s, n[0] * s + n[1] * c, n[2]]; return pn ? pn(t) : t; }; fn(); this.m = was; this.mn = pn; }
-    put(p, n, col, uv, mat) { const q = this.m ? this.m(p) : p, w = this.wall; this.v.push(q[0], q[1], q[2], n[0], n[1], n[2], col[0], col[1], col[2], uv[0], uv[1], mat, this.room, w[0], w[1], w[2]); }
+    // (the room it's written in is used again by the next one, once the graphics chip has it: `done`)
+    constructor() { this.buf = Mesh.spare || new Float32Array(131072); Mesh.spare = null; this.len = 0; this.room = -1; this.wall = [0, 0, 0]; this.m = null; this.mn = null; }
+    done() { if (!Mesh.spare || Mesh.spare.length < this.buf.length) Mesh.spare = this.buf; this.buf = null; }
+    get v() { return this.buf.subarray(0, this.len); }
+    // (what's drawn next is turned by r and moved to x, y, z; T is all the turns and moves it's inside, as one)
+    at(x, y, z, r, fn) {
+      const {m, mn, T} = this, a = r * PI / 180, p = T || [1, 0, 0, 0, 0], c = cos(a), s = sin(a), C = p[0] * c - p[1] * s, S = p[1] * c + p[0] * s, X = p[0] * x - p[1] * y + p[2], Y = p[1] * x + p[0] * y + p[3], Z = z + p[4];
+      this.T = [C, S, X, Y, Z]; this.m = (q) => [q[0] * C - q[1] * S + X, q[0] * S + q[1] * C + Y, q[2] + Z]; this.mn = (n) => [n[0] * C - n[1] * S, n[0] * S + n[1] * C, n[2]]; fn(); this.T = T; this.m = m; this.mn = mn;
+    }
+    put(p, n, col, uv, mat) {
+      let i = this.len, b = this.buf; if (i + 16 > b.length) { this.buf = new Float32Array(b.length * 2); this.buf.set(b); b = this.buf; } const T = this.T, w = this.wall; this.len = i + 16;
+      if (T) { b[i++] = p[0] * T[0] - p[1] * T[1] + T[2]; b[i++] = p[0] * T[1] + p[1] * T[0] + T[3]; b[i++] = p[2] + T[4]; } else { b[i++] = p[0]; b[i++] = p[1]; b[i++] = p[2]; }
+      b[i++] = n[0]; b[i++] = n[1]; b[i++] = n[2]; b[i++] = col[0]; b[i++] = col[1]; b[i++] = col[2]; b[i++] = uv[0]; b[i++] = uv[1]; b[i++] = mat; b[i++] = this.room; b[i++] = w[0]; b[i++] = w[1]; b[i] = w[2];
+    }
     // A flat shape with corners P in order round it (3 or more, no dents); uv: along it, in metres
     face(P, color, mat = 0, uv = null, n = null) {
       n = n || unit(cross([0, 1, 2].map((i) => P[1][i] - P[0][i]), [0, 1, 2].map((i) => P[2][i] - P[0][i])));
@@ -314,7 +324,7 @@
     // (what's fixed to the outside of the walls: part of the shell, and cut away with its wall)
     for (const it of F.items || []) if (it.out) { M.room = -1; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
     for (const it of seen) { M.wall = [0, 0, 0]; M.room = F.rooms.find((r) => inside(it.x, it.y, r.poly)).i; M.at(it.x, it.y, it.z || 0, it.r || 0, () => furniture(M, it, F)); }
-    M.shell = M.v.length / 16;   // (what comes after is hidden while the floor is covered)
+    M.shell = M.len / 16;   // (what comes after is hidden while the floor is covered)
     for (const b of F.blocks || []) { M.room = b.room ? (F.rooms.find((r) => r.id === b.room) || {i: -1}).i : -1; M.wall = [1, 0, 0]; const c = b.color || '#f4f1ea', m = MAT[b.mat] || 0, H = b.h || h, [x0, y0, x1, y1] = b.rect, zt = (x, y) => min(H, top(x, y));
       if (!F.attic) M.box(x0, y0, 0, x1, y1, H, c, m); else { const n = 4, Y = Array.from({length: n + 1}, (_, i) => lerp(y0, y1, i / n)), wall = (p, q, N) => M.face([[...p, 0], [...q, 0], [...q, zt(...q)], [...p, zt(...p)]], c, m, null, N); wall([x0, y0], [x1, y0], [0, -1, 0]); wall([x0, y1], [x1, y1], [0, 1, 0]); for (let i = 0; i < n; i++) { const [a, d] = [Y[i], Y[i + 1]]; wall([x0, a], [x0, d], [-1, 0, 0]); wall([x1, a], [x1, d], [1, 0, 0]); M.face([[x0, a, zt(x0, a)], [x1, a, zt(x1, a)], [x1, d, zt(x1, d)], [x0, d, zt(x0, d)]], c, m, null, [0, 0, 1]); } }   // (under a sloping roof, cut to it)
       M.wall = [0, 0, 0]; }
@@ -838,10 +848,10 @@
     }
     // a part of the picture, handed to the graphics chip
     group(kind, M, x) {
-      const gl = this.gl, v = new Float32Array(M.v), b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < v.length; i += STRIDE) for (let k = 0; k < 3; k++) { b[k] = min(b[k], v[i + k]); b[k + 3] = max(b[k + 3], v[i + k]); }
+      const gl = this.gl, v = M.v, b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < v.length; i += STRIDE) for (let k = 0; k < 3; k++) { const q = v[i + k]; if (q < b[k]) b[k] = q; if (q > b[k + 3]) b[k + 3] = q; }
       if (kind === 'floor') b[2] = max(b[2], -.2);   // (not the depth of a stairwell)
       const vao = gl.createVertexArray(), buf = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW); let at = 0; [3, 3, 3, 2, 2, 3].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, at * 4); at += n; }); gl.bindVertexArray(null);
-      return {kind, vao, buf, n: v.length / STRIDE, box: b, z: 0, show: {v: 1, t: 1}, open: {v: 0, t: 0}, off: [0, 0, 0], ...x};
+      M.done(); return {kind, vao, buf, n: v.length / STRIDE, box: b, z: 0, show: {v: 1, t: 1}, open: {v: 0, t: 0}, off: [0, 0, 0], ...x};
     }
     thing(it) { const q = new Mesh(), a = (it.r || 0) * PI / 180; if (it.line) buildFence(q, this.house.site, it); else q.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(q, it)); return this.group('thing', q, {z: -.07, it, go: it.t === 'car' ? [sin(a), -cos(a)] : [0, 0]}); }
     floorOf(f) {
@@ -853,13 +863,13 @@
     again(old, now) { const gl = this.gl; now.show = old.show; now.open = old.open; now.off = old.off; now.seen = old.seen; now.alpha = old.alpha; this.groups[this.groups.indexOf(old)] = now; gl.deleteBuffer(old.buf); gl.deleteVertexArray(old.vao); if (old.ao) gl.deleteTexture(old.ao); }
     // The soft shade on a floor: a small picture of where walls and furniture stand, blurred
     dark2(F, out, M) {
-      const K = 14, P = F.rooms.flatMap((r) => r.poly), x0 = min(...P.map((p) => p[0])) - .3, y0 = min(...P.map((p) => p[1])) - .3, w = max(...P.map((p) => p[0])) + .3 - x0, h = max(...P.map((p) => p[1])) + .3 - y0, W = round(w * K), H = round(h * K); let a = new Float32Array(W * H);
+      const K = 14, P = F.rooms.flatMap((r) => r.poly), x0 = min(...P.map((p) => p[0])) - .3, y0 = min(...P.map((p) => p[1])) - .3, V = M.v, w = max(...P.map((p) => p[0])) + .3 - x0, h = max(...P.map((p) => p[1])) + .3 - y0, W = round(w * K), H = round(h * K); let a = new Float32Array(W * H);
       const dab = (x, y, v) => { const i = floor((x - x0) * K), j = floor((y - y0) * K); if (i >= 0 && j >= 0 && i < W && j < H) a[j * W + i] = max(a[j * W + i], v); };
       for (const q of out.list) { if (q.open) continue; for (let s = 0; s <= q.L; s += .04) { const x = q.a[0] + q.u[0] * s, y = q.a[1] + q.u[1] * s; if (out.open.some((o) => o.z0 < .1 && hypot(o.p[0] - x, o.p[1] - y) < o.w / 2)) continue; for (let t = -q.t / 2; t <= q.t / 2; t += .04) dab(x - q.u[1] * t, y + q.u[0] * t, 1); } }
-      for (let i = M.shell * STRIDE; i < M.v.length; i += STRIDE * 3) { const p = [0, 1, 2].map((k) => [M.v[i + k * STRIDE], M.v[i + k * STRIDE + 1], M.v[i + k * STRIDE + 2]]), lo = min(p[0][2], p[1][2], p[2][2]), hi = max(p[0][2], p[1][2], p[2][2]); if (lo > .8 || hi < .06 || M.v[i + 11] === MAT.lamp) continue; const v = lo > .45 ? .55 : .9, [A, B, C] = p, d = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (abs(d) < 1e-5) continue;
+      for (let i = M.shell * STRIDE; i < V.length; i += STRIDE * 3) { const j = i + STRIDE, k = j + STRIDE, lo = min(V[i + 2], V[j + 2], V[k + 2]), hi = max(V[i + 2], V[j + 2], V[k + 2]); if (lo > .8 || hi < .06 || V[i + 11] === MAT.lamp) continue; const p = [[V[i], V[i + 1]], [V[j], V[j + 1]], [V[k], V[k + 1]]], v = lo > .45 ? .55 : .9, [A, B, C] = p, d = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (abs(d) < 1e-5) continue;
         for (let x = min(A[0], B[0], C[0]); x <= max(A[0], B[0], C[0]) + .02; x += .05) for (let y = min(A[1], B[1], C[1]); y <= max(A[1], B[1], C[1]) + .02; y += .05) { const s = ((B[1] - C[1]) * (x - C[0]) + (C[0] - B[0]) * (y - C[1])) / d, t = ((C[1] - A[1]) * (x - C[0]) + (A[0] - C[0]) * (y - C[1])) / d; if (s > -.02 && t > -.02 && s + t < 1.02) dab(x, y, v); } }
-      const blur = (r, sx, sy) => { const b = new Float32Array(W * H); for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { let t = 0; for (let k = -r; k <= r; k++) t += a[clamp(j + k * sy, 0, H - 1) * W + clamp(i + k * sx, 0, W - 1)]; b[j * W + i] = t / (2 * r + 1); } a = b; };
-      for (const r of [3, 2, 2]) { blur(r, 1, 0); blur(r, 0, 1); } const d = new Uint8Array(W * H); for (let i = 0; i < d.length; i++) d[i] = 255 * (1 - .62 * smooth(clamp(a[i] * 1.15))); return {ao: this.picture(d, W, H), aoBox: [x0, y0, w, h]};
+      const blur = (r, sx) => { const b = new Float32Array(W * H); const n = sx ? W : H, step = sx ? 1 : W, rows = sx ? H : W, next = sx ? W : 1; for (let q = 0; q < rows; q++) { const o = q * next, at = (i) => a[o + (i < 0 ? 0 : i >= n ? n - 1 : i) * step]; let t = 0; for (let k = -r; k <= r; k++) t += at(k); for (let i = 0; i < n; i++) { b[o + i * step] = t / (2 * r + 1); t += at(i + r + 1) - at(i - r); } } a = b; };   // (a running total along each line)
+      for (const r of [3, 2, 2]) { blur(r, 1); blur(r, 0); } const d = new Uint8Array(W * H); for (let i = 0; i < d.length; i++) d[i] = 255 * (1 - .62 * smooth(clamp(a[i] * 1.15))); return {ao: this.picture(d, W, H), aoBox: [x0, y0, w, h]};
     }
 
     // ---------- lights, and the time of day ----------
@@ -1299,7 +1309,7 @@
     },
   });
   // How big a piece is as drawn, at r 0 round its own place: [x0, y0, x1, y1, top], or null (for the add-on's editor)
-  HouseView.foot = (it) => { if (!PIECES[it.t]) return null; if (it.t === 'fairylights') return [-.3, -.3, .3, .3, 1]; const M = new Mesh(); furniture(M, {...it, r: 0, x: 0, y: 0, ...(Array.isArray(it.to) ? {to: [it.to[0] - it.x, it.to[1] - it.y, it.to[2]]} : {}), light: -1}, {height: 2.45}); const b = [1e9, 1e9, -1e9, -1e9, 0]; for (let i = 0; i < M.v.length; i += STRIDE) { const x = M.v[i], y = M.v[i + 1]; b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); b[4] = max(b[4], M.v[i + 2]); } return b[2] < b[0] ? null : b; };
+  HouseView.foot = (it) => { if (!PIECES[it.t]) return null; if (it.t === 'fairylights') return [-.3, -.3, .3, .3, 1]; const M = new Mesh(); furniture(M, {...it, r: 0, x: 0, y: 0, ...(Array.isArray(it.to) ? {to: [it.to[0] - it.x, it.to[1] - it.y, it.to[2]]} : {}), light: -1}, {height: 2.45}); const b = [1e9, 1e9, -1e9, -1e9, 0]; const V = M.v; for (let i = 0; i < V.length; i += STRIDE) { const x = V[i], y = V[i + 1]; b[0] = min(b[0], x); b[1] = min(b[1], y); b[2] = max(b[2], x); b[3] = max(b[3], y); b[4] = max(b[4], V[i + 2]); } M.done(); return b[2] < b[0] ? null : b; };
   HouseView.floors = Object.fromEntries(Object.entries(FLOORS).map(([k, v]) => [k, v[0]]));
   /* Whether a house can be drawn, before it's kept: all of it is made, but not shown.
    * {error: what went wrong or null, unknown: [what's in it that this version leaves out]} */

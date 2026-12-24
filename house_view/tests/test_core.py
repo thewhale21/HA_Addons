@@ -8,7 +8,7 @@ import pytest
 from src.app_settings import AppSettings
 from src.config import Config
 from src.debug_tools import DebugTools, LogBuffer, redacted_config
-from src.ha_entities import SENSORS, SensorPublisher, entity_info
+from src.ha_entities import SENSORS, SensorPublisher
 from src.ha_link import HaLink, entity_list
 from src.log_filters import DemoteWebPageRequests
 from src.shared_state import SharedState
@@ -95,7 +95,6 @@ def test_own_sensors_are_posted_when_they_change():
     assert [a["house_url"] for _, _, a in pub.due(state, 30)] == ["/local/x.json"]
     assert len(pub.due(state, 10_000)) == len(SENSORS)  # posted again now and then
     assert all(v == "unavailable" for _, v, _ in SensorPublisher.unavailable())
-    assert entity_info({}, "") is None
 
 
 def test_debug_tools_hide_secrets_and_set_the_log_level(tmp_path):

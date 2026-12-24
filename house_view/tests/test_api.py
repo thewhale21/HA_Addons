@@ -35,6 +35,17 @@ async def test_page_and_state(client):
 
 
 @pytest.mark.asyncio
+async def test_big_files_are_sent_again_only_when_they_change(client):
+    for path in ("/", "/card.js", "/editor.js"):
+        resp = await client.get(path)
+        tag = resp.headers["ETag"]
+        assert resp.status == 200 and resp.headers["Cache-Control"] == "no-cache" and len(await resp.read()) > 10_000
+        again = await client.get(path, headers={"If-None-Match": tag})
+        assert again.status == 304 and not await again.read()
+        assert (await client.get(path, headers={"If-None-Match": '"old"'})).status == 200
+
+
+@pytest.mark.asyncio
 async def test_health(client):
     data = await (await client.get("/api/health")).json()
     assert data["version"] == "1.2.3" and data["home_assistant"]["available"] is False

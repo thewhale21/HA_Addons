@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.2 — A tidy-up
+
+- **Improvement:** the house opens in about a third less time, and is drawn again in
+  about half (when a blind moves, or on the Edit tab). It looks the same.
+- **Improvement:** the page's files are only sent to your browser again when they've
+  changed, so it opens faster, most of all away from home.
+- **Improvement:** less work for the add-on each time a sensor changes.
+- **Change:** code that nothing used any more is gone. Nothing you can see or set has changed.
+
 ## 0.20.1 — A tree is part of its room
 
 - **Change:** tapping a Christmas tree, garland or pumpkin indoors opens its room's panel,
