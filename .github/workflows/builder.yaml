@@ -80,6 +80,7 @@ jobs:
     if: needs.init.outputs.changed == 'true'
     name: Build ${{ matrix.arch }} ${{ matrix.addon }} add-on
     strategy:
+      fail-fast: false  # one that fails doesn't stop the others
       matrix:
         addon: ${{ fromJson(needs.init.outputs.changed_addons) }}
         arch: ["aarch64", "amd64"]
@@ -125,6 +126,11 @@ jobs:
       - name: Set up QEMU (lets the amd64 runner build aarch64 images)
         if: steps.check.outputs.build_arch == 'true' && matrix.arch != 'amd64'
         uses: docker/setup-qemu-action@v3
+
+      # The builder fetches its signing tool's files once each, so GitHub being busy for a moment
+      # ("exit code 22") failed the build: curl reads this file, and tries again for up to 5 minutes
+      - name: Let downloads try again
+        run: printf '%s\n' 'retry = 7' 'retry-all-errors' 'connect-timeout = 20' 'retry-max-time = 300' >> "$HOME/.curlrc"
 
       - name: Build ${{ matrix.addon }} add-on
         if: steps.check.outputs.build_arch == 'true'
