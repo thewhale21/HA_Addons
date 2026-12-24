@@ -69,10 +69,11 @@ doesn't touch the limits. A pause also ends, with the limits put back, if the
 charger's V2X mode is turned off (left to you); turning the setting off or
 clearing a limit entity while paused presses Stop, then puts the limits back.
 
-**Use the top rate when the home battery is full or empty** (Settings ›
+**Use the top rate when the home battery is nearly full or empty** (Settings ›
 Battery rates, off by default): the same two power limits are raised to the
-**Top rate** (12.5 kW). The charging one while the home battery is at **full**
-(100%), as it needs none of the power itself; the discharging one while it's at
+**Top rate** (12.5 kW). The charging one while the home battery is at
+**Nearly full** (95%, the same setting the battery rate sensors use) or above,
+as it needs little of the power itself; the discharging one while it's at
 **empty** (0%), as the car then has the house to itself. Set empty to your
 reserve if the battery never goes below one. Each goes back to what it was when
 the home battery is 2% away from that, the car's unplugged, the mode isn't V2X
@@ -80,7 +81,7 @@ or Solar Surplus any more, or the add-on stops. They're limits: the inverter
 still decides how much flows. It only ever raises: a limit already at the top
 rate or above, or at 0, is left alone. If something else changes a limit while
 it's raised, that's kept, and it isn't raised again until the next time the
-battery's full (or empty). Works with Pause with the power limits (a pause is
+battery's nearly full (or empty). Works with Pause with the power limits (a pause is
 still 0 kW). Watch only doesn't touch the limits. The battery rate sensors
 aren't changed by it.
 
@@ -282,8 +283,8 @@ along the bottom.
 | Between button presses | 60 s | At least this long before pressing the same button again |
 | Pause with the power limits | off | Stop by setting the charger's power limits to 0, resume by putting them back to what they were (see above) |
 | Pause check | 60 s | Paused but still charging or discharging this long: Stop is pressed instead |
-| Use the top rate when the home battery is full or empty | off | Raise the charger's power limits to the top rate (see above) |
-| Home battery full at / empty at | 100% / 0% | When it's raised: charging at or above the first, discharging at or below the second |
+| Use the top rate when the home battery is nearly full or empty | off | Raise the charger's power limits to the top rate (see above) |
+| Home battery empty at | 0% | Discharging is raised at or below this. Charging is raised at **Nearly full** (Battery rates, 95%) or above |
 | Watch only | off (on for a new install) | Decide and log, but don't press anything |
 | Notify service | none | e.g. `notify.mobile_app_your_phone`, suggested from Home Assistant's notify services as you type; **Test** sends one |
 | What to send | Everything | **Everything** (each start and stop too), **Warnings and errors** (the dropout alert, charger alarms and warnings or errors in the add-on's log), **Errors only** (charger alarms and errors in the log) or **None**. Log problems a few seconds apart come in one notification, the same one at most once an hour, with anything like a password or token hidden |

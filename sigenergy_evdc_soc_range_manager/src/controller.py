@@ -71,8 +71,8 @@ TUNING_DEFAULTS = {
     "house_retry_s": 1800,  # ...and then not started for the house above the high limit for this long
     "pause_with_limits": False,  # "stop" by setting the charger's power limits to 0, "start" by putting them back
     "pause_check_s": 60,  # ...and if it still moves power this long after, press Stop instead
-    "raise_limits": False,  # raise the charger's power limits to the top rate (src/rates.py) while...
-    "raise_full_pct": 100.0,  # ...the home battery is this full (the charging one)
+    "raise_limits": False,  # raise the charger's power limits to the top rate (src/rates.py) while the
+    # home battery is nearly full (rate_full_soc_pct there: the charging one)...
     "raise_empty_pct": 0.0,  # ...or down to this (the discharging one)
 }
 

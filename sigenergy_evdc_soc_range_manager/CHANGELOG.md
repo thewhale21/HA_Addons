@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.74.1 — One setting for nearly full
+
+- **Change:** the car's charging power limit is raised to the top rate at **Nearly
+  full** (95%), the setting that was already there, instead of a separate "Home
+  battery full at" (100%), which is gone. For only when it's completely full, set
+  Nearly full to 100%: the battery rate sensors use it too.
+
 ## 0.74.0 — Top rate when the home battery is full or empty
 
 - **Feature:** Settings › Battery rates › **Use the top rate when the home battery

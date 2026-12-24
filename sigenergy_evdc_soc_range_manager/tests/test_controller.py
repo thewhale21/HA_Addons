@@ -1231,15 +1231,15 @@ def _raiser(tmp_path, **changes):
 
 def test_the_charging_limit_is_raised_while_the_home_battery_is_full(tmp_path):
     p, m, ent, st = _raiser(tmp_path)
-    _run(m.step(_home(99), ent, st, now=1000.0))
+    _run(m.step(_home(94.9), ent, st, now=1000.0))
     assert p.values == []
-    _run(m.step(_home(100), ent, st, now=1010.0))
+    _run(m.step(_home(95), ent, st, now=1010.0))  # (Nearly full)
     assert p.values == [(CL, 12.5)] and m.snapshot()["raised"] == {"charge": {"before": 8.0, "to": 12.5}}
-    _run(m.step(_home(100), ent, st, now=1012.0))  # (Home Assistant still shows 8: not taken as a change)
-    _run(m.step(_home(99, cl="12.5"), ent, st, now=1100.0))  # near enough
+    _run(m.step(_home(95), ent, st, now=1012.0))  # (Home Assistant still shows 8: not taken as a change)
+    _run(m.step(_home(93, cl="12.5"), ent, st, now=1100.0))  # near enough
     assert len(p.values) == 1
     assert Manager(str(tmp_path)).raised["charge"]["before"] == 8.0  # kept over a restart
-    _run(m.step(_home(97.9, cl="12.5"), ent, st, now=1200.0))
+    _run(m.step(_home(92.9, cl="12.5"), ent, st, now=1200.0))
     assert p.values[1:] == [(CL, 8.0)] and m.raised == {}
 
 

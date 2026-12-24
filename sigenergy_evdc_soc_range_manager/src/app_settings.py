@@ -28,7 +28,6 @@ NUMBERS = {
     "charge_stop_s": (0, 900),
     "house_retry_s": (0, 14400),
     "pause_check_s": (10, 900),
-    "raise_full_pct": (50, 100),
     "raise_empty_pct": (0, 50),
     "rate_kw": (0, 100),
     "rate_full_kw": (0, 100),

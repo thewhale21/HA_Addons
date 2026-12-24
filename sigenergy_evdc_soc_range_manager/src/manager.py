@@ -633,8 +633,8 @@ class Manager:
     # --- the top rate while the home battery is full or empty (Settings › Battery rates) ---
 
     def _raise_wanted(self, side: str, settings: dict) -> bool:
-        """Should this side's power limit be raised? Charging: the home battery is full, so it needs
-        none of the power itself. Discharging: it's empty, so the car has the house to itself."""
+        """Should this side's power limit be raised? Charging: the home battery is nearly full, so it
+        needs little of the power itself. Discharging: it's empty, so the car has the house to itself."""
         i, soc = self.inputs, self.readings.get("home_soc")
         if not settings.get("raise_limits") or not i.plugged_in:
             return False
@@ -644,7 +644,7 @@ class Manager:
             return side in self.raised  # (no reading for now: as it was)
         back = RAISE_BACK_PCT if side in self.raised or side in self._raise_left else 0.0
         if side == "charge":
-            return soc >= float(settings.get("raise_full_pct", 100)) - back
+            return soc >= float(settings.get("rate_full_soc_pct", 95)) - back
         return soc <= float(settings.get("raise_empty_pct", 0)) + back
 
     async def _raise_limits(self, entities: dict, settings: dict, now: float) -> None:

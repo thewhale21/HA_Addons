@@ -874,8 +874,8 @@
         <div class="note" style="margin:0">For the battery rate sensors (e.g. for Predbat): the plant's rate with the car plugged in, and how it splits between the home battery and the car, in proportion to their sizes.</div>
         <div id="s-rates"></div>
         <div class="row">
-          <div class="grow">Use the top rate when the home battery is full or empty<div class="note" style="margin:0">Raises the charger's charging power limit to the <b>Top rate</b> above while the home battery is full, and its discharging power limit while it's empty, then puts each back to what it was. In V2X and Solar Surplus modes, with the car plugged in.</div></div>
-          <label class="switch"><input type="checkbox" id="s-raise" aria-label="Use the top rate when the home battery is full or empty"><span></span></label>
+          <div class="grow">Use the top rate when the home battery is nearly full or empty<div class="note" style="margin:0">Raises the charger's charging power limit to the <b>Top rate</b> above while the home battery is at <b>Nearly full</b> or above, and its discharging power limit while it's empty, then puts each back to what it was (once it's 2% away). In V2X and Solar Surplus modes, with the car plugged in.</div></div>
+          <label class="switch"><input type="checkbox" id="s-raise" aria-label="Use the top rate when the home battery is nearly full or empty"><span></span></label>
         </div>
         <div id="s-raise-rows"></div>
       </div>
@@ -1368,7 +1368,7 @@ function renderState(s) {
   } else if (i.active) flow = esc(i.running_state || 'Running');
   $('o-energy').innerHTML = kv([
     ['Now', flow + (s.paused ? `<div class="sub">Paused ${s.paused_at ? dur((Date.now() - new Date(s.paused_at)) / 1000) + ' ago' : ''}: its power limits are at 0</div>` : !i.active && off != null && i.running_state ? `<div class="sub">Charger ${esc(i.running_state.toLowerCase())}, stopped ${dur(off)} ago</div>` : '')
-      + ['charge', 'discharge'].filter((k) => (s.raised || {})[k] && !s.paused).map((k) => `<div class="sub">May ${k} at up to ${num(s.raised[k].to, 1)} kW: the home battery is ${k === 'charge' ? 'full' : 'empty'}</div>`).join('')],
+      + ['charge', 'discharge'].filter((k) => (s.raised || {})[k] && !s.paused).map((k) => `<div class="sub">May ${k} at up to ${num(s.raised[k].to, 1)} kW: the home battery is ${k === 'charge' ? 'nearly full' : 'empty'}</div>`).join('')],
     ...(inUse ? [[`Time to full`, etaText(e.to_full_min, i.high, 'Full now', 'Not charging')], ['Time to empty', etaText(e.to_empty_min, i.low, 'Empty now', 'Not discharging')]] : []),
     ['Car battery', cap ? `${num(cap, 1)} kWh` + (st.health_pct ? ` <span class="muted">· ${num(st.health_pct, 0)}% health</span>` : '') : '<span class="muted">Not set</span>'],
   ]);
@@ -2658,12 +2658,11 @@ const TUNING = [
 const RATES = [
   ['rate_kw', 'Rate', 'kW', 'The plant\'s rate with the car in V2X or Solar Surplus mode.'],
   ['rate_full_kw', 'Top rate', 'kW', 'When the home battery is nearly full, and in Fast Charging. Also what the car\'s power limits are raised to, below.'],
-  ['rate_full_soc_pct', 'Nearly full', '%', 'Home battery SoC for the top rate.'],
+  ['rate_full_soc_pct', 'Nearly full', '%', 'Home battery SoC for the top rate, and for the car charging at it, below.'],
   ['house_rate_kw', 'Home battery top rate', 'kW', ''],
   ['car_rate_kw', 'Car top rate', 'kW', ''],
 ];
 const RAISES = [
-  ['raise_full_pct', 'Home battery full at', '%', 'At this or above, the car may charge at the top rate. Back to normal 2% below it.'],
   ['raise_empty_pct', 'Home battery empty at', '%', 'At this or below, the car may discharge at the top rate. Back to normal 2% above it. If yours stops at a reserve (say 5%), set that.'],
 ];
 const STATS_SETTINGS = [
@@ -2765,7 +2764,7 @@ $('s-flip').addEventListener('change', (ev) => saveSetting({flip_inverter_power:
 $('s-pause').addEventListener('change', (ev) => saveSetting({pause_with_limits: ev.target.checked},
   ev.target.checked ? 'Pauses with the power limits instead of pressing Stop' : 'Presses Stop again'));
 $('s-raise').addEventListener('change', (ev) => saveSetting({raise_limits: ev.target.checked},
-  ev.target.checked ? 'The car may use the top rate while the home battery is full or empty' : 'The power limits are left alone'));
+  ev.target.checked ? 'The car may use the top rate while the home battery is nearly full or empty' : 'The power limits are left alone'));
 $('s-notify').addEventListener('change', (ev) => saveSetting({notify_service: ev.target.value.trim()}));
 $('s-notify-level').addEventListener('click', (ev) => {
   const l = ev.target.dataset.l; if (!l || l === (appSettings.notify_level || 'info')) return;
@@ -3205,7 +3204,7 @@ function setupRows() {
     {t: 'Watch only and notifications', id: 'watch', icon: 'bell', sum: () => (chk('s-observe') ? '<span class="chip warn">Watch only</span>' : 'Watch only off · ')
       + esc((val('s-notify') && ((appSettings || {}).notify_level || 'info') !== 'none' ? `Notifies ${val('s-notify')} (${{info: 'everything', warning: 'warnings and errors', error: 'errors only'}[(appSettings || {}).notify_level || 'info']})` : 'No notifications') + (Number(val('s-dropout')) ? ` · alert after ${val("s-dropout")} dropouts a day` : ''))},
     {t: 'Timing and levels', id: 'timing', icon: 'clock', sum: () => (chk('s-pause') ? 'Pauses with the power limits · ' : '') + fieldsLine('s-tuning', 3)},
-    {t: 'Battery rates', id: 'rates', icon: 'battery', sum: () => (chk('s-raise') ? 'Top rate when full or empty · ' : '') + fieldsLine('s-rates', 3)},
+    {t: 'Battery rates', id: 'rates', icon: 'battery', sum: () => (chk('s-raise') ? 'Top rate when nearly full or empty · ' : '') + fieldsLine('s-rates', 3)},
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
   ]);
   // (the two about statistics are named apart: its sensors, and its settings)
