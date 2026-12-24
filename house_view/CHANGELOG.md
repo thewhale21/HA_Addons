@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0 — Lights on one switch
+
+- **Feature:** outside lights and decorations can share a switch. On the
+  **Edit** tab, choose what a light is **Switched** with: they have one name,
+  are chosen once in **Settings › Rooms and lights**, and tapping any of them
+  works them all.
+- **Improvement:** **Copy** on an outside light adds another on the same
+  switch, further along the wall.
+
 ## 0.10.2 — From the plan to Settings
 
 - **Fix:** wall lights put on the outside of a wall on the **Edit** tab stayed

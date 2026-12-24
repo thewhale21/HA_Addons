@@ -164,10 +164,12 @@ def check(data) -> dict:
     _building(data, seen, rooms)
     for o in _list(data, "outbuildings", ""):
         _building(o, seen, rooms)
+    lights: set = set()  # (those on one switch share an id)
     for it in _outside(data):
         if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in rooms:
-            raise ValueError(f"Light id {it['id']!r}: each needs its own, in a-z, 0-9 and _")
-        rooms.add(it["id"])
+            raise ValueError(f"Light id {it['id']!r}: not a room's, in a-z, 0-9 and _")
+        lights.add(it["id"])
+    rooms |= lights
     if len(rooms) > MAX_ROOMS or len(seen) > MAX_FLOORS:
         raise ValueError(f"Up to {MAX_ROOMS} rooms (with outside lights) and {MAX_FLOORS} floors")
     site = data.get("site")
@@ -180,9 +182,10 @@ def check(data) -> dict:
             _need(it, ("x", "y"), f"site item {it.get('t')}")
             _strung(it)
             if "id" in it:
-                if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in ids:
+                if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in (ids if it.get("t") in LIGHTS + DECORATIONS else ids | lights):
                     raise ValueError(f"Car id {it['id']!r}: each needs its own, in a-z, 0-9 and _")
-                ids.add(it["id"])
+                if it.get("t") not in LIGHTS + DECORATIONS:
+                    ids.add(it["id"])
     return data
 
 
@@ -217,9 +220,15 @@ def _outside(house: dict) -> list[dict]:
 
 
 def places(house: dict) -> list[dict]:
-    """Where lights can be: floors(), and outside lights and decorations as floors of their own ("*outside", "*decor")."""
+    """Where lights can be: floors(), and outside lights and decorations as floors of their own ("*outside", "*decor").
+    Those on one switch (the same id) are there once, where the first is."""
+    kind, names = {}, {}
+    for it in _outside(house):
+        kind.setdefault(it["id"], it["t"])
+        names[it["id"]] = names.get(it["id"]) or it.get("name")
+
     def group(gid: str, name: str, kinds: tuple) -> list[dict]:
-        found = [{"id": it["id"], "name": str(it.get("name") or it["id"])} for it in _outside(house) if it["t"] in kinds]
+        found = [{"id": i, "name": str(names[i] or i)} for i, t in kind.items() if t in kinds]
         return [{"id": gid, "name": name, "rooms": found}] if found else []
     return floors(house) + group("*outside", "Outside", LIGHTS) + group("*decor", "Decorations", DECORATIONS)
 

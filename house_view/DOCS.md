@@ -56,6 +56,10 @@ top left. Nothing's kept until you press **Save**.
 - **Wall lights:** **Add…**, then tap the side of the wall it's on, inside or
   out. One outside is named, to be
   chosen in Settings, and can be a lantern (**Style**).
+- **Lights on one switch:** for a light outside or a decoration, **Switched**
+  says which others it goes with. They share a name and are one light in
+  Settings; tap any of them for its panel. **Copy** adds another on the same
+  switch.
 - **Furniture:** **Add…**, then tap where it goes. **Against the wall** turns
   its back to the nearest one.
 - **Roof and floors:** with nothing chosen, the panel has the floor's name and
@@ -285,7 +289,8 @@ goes back to the file before it.
   In the garden: postlight (`h`), spotlight (shines towards its back), and
   stringlights from `x`, `y` at height `z0` to `to` `[x, y, z]` (`n` bulbs,
   `sag`, `posts`: 1 for one at each end, 2 for the far end only).
-  With an `id` and a `name` it's in Settings › Rooms and lights.
+  With an `id` and a `name` it's in Settings › Rooms and lights. Lights on one
+  switch have the same `id`.
 - **Decorations:** xmastree (`w`, `h`, `baubles`: colours), garland (from `x`,
   `y` at `z0` to `to` `[x, y, z]`, in `n` loops that `sag`), pumpkin and
   snowman, in a floor's `items` or the garden's. fairylights, in the garden's:
