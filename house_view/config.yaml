@@ -1,6 +1,6 @@
 name: "House View"
 description: "A 3D doll's house of your home: see and control what's in each room"
-version: "0.10.0"
+version: "0.10.1"
 slug: "house_view"
 url: "https://github.com/thewhale21/HA_Addons/tree/main/house_view"
 arch:

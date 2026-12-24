@@ -25,8 +25,9 @@ con.
 - **Alerts** (top right): smoke, gas, a leak or another problem, in red; a low
   battery, a door, window, garage door or gate open after dark, or a bin to put
   out, in yellow. Tap for the list, and one in it to go to its room.
-- **The Energy button** (bottom left): solar, or the battery's charge when
-  there's none. Tap it for the rest.
+- **Tap the battery** (or inverter) for solar, battery, grid, house and car
+  charger readings. E on a keyboard does the same. With no battery in the house
+  file there's an **Energy** button at the bottom left instead.
 - **The Heating button** (bottom left) shows the whole house's temperature and
   opens its thermostat. Orange means it's heating, blue cooling.
 - With your device's reduced motion setting on, it goes straight from one

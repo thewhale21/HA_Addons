@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 — Tap the battery
+
+- **Change:** tap the battery on the house for the energy readings, instead of
+  a button at the bottom left. E on a keyboard does the same. The button's
+  still there if your house has no battery drawn.
+- **Improvement:** a battery can be put indoors too, on the **Edit** tab.
+
 ## 0.10.0 — Decorations
 
 - **Feature:** Christmas trees, garlands, a wreath on the door, lights along
