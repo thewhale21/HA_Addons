@@ -243,6 +243,8 @@ in Home Assistant or their own name. It can be undone.
 - **Opens on:** what the page and the card show first.
 - **See-through windows:** look into the rooms from outside, on the whole house.
   Off, the windows only reflect, and there's less to draw.
+- **Time and weather:** the time and date over the picture (off to start with), and the live
+  weather on the house (below).
 - **Decorations:** when they're up, and what switches their lights (below).
 - **Appearance** and **Seasonal look** of this page, as in the other add-ons.
 
@@ -252,6 +254,20 @@ in Home Assistant or their own name. It can be undone.
   the sample. The lights chosen are kept, by each room's id.
 - **Dashboard card:** whether it's ready, and its private file (below).
 - **Wall tablet:** what a card with `tablet: true` does while it's left alone (below).
+
+## Time and weather
+
+**Settings › Look › Time and weather** has a switch for each:
+
+- **The time and date** go over the top left of the picture, written the way your
+  Home Assistant profile does. A room's panel covers them while it's open.
+- **Live weather** (on, if Home Assistant has any): the temperature, and rain, snow, sleet,
+  hail, fog, cloud and lightning on the whole house as they are outside. Snow settles on
+  the roof and garden while it's falling. An open floor has the light, but nothing falls into it.
+
+It's from Home Assistant's own weather unless you pick another. Its forecast says what falls,
+so it can be a little behind the window. With reduced motion set on a device, nothing moves
+or flashes there.
 
 ## Decorations
 
@@ -285,6 +301,8 @@ Home Assistant (the pencil on the card), or in YAML. All optional:
 | --- | --- |
 | `view` | What it opens on: `house`, `all`, or a floor's id (e.g. `ground`) |
 | `daylight` | `sun`, `day` or `evening`, instead of the add-on's setting |
+| `clock` | `on` or `off`: the time and date, whatever the add-on's setting |
+| `weather` | `on` or `off`: the live weather, whatever the add-on's setting. Or a weather entity for this card |
 | `buttons: false` | Without the row of buttons, and the walls and Energy buttons |
 | `control: false` | Only shows the lights and heating |
 | `walls` | `cut`, `up` or `down` to start with, until the walls button is used in that browser |
@@ -409,7 +427,8 @@ goes back to the file before it.
   channel) `w` long; camera and doorbell `id`, `name`, `z0` (height), `see` (metres),
   `fov` and `aim` (degrees), camera `look: "dome"` or `post: 1`;
   clock and mirror `r0` (radius) and `z0`.
-- **Outside items:** car `c`, `roof` (its roof's colour), `l` and `w`; at `r`
+- **Outside items:** car `c`, `roof` (its roof's colour), `l` and `w`, and
+  `kind: "hatch"` for a small hatchback (a saloon without it); at `r`
   0 it faces the street. With an `id` (a-z, 0-9 and _) and a `name` it's in
   Settings › Cars. A cable can have them too, and `car`, the id of the car it
   goes with. cable: from `x`, `y` at height `z0` to `to`

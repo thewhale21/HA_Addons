@@ -53,7 +53,7 @@
     precision highp float; precision highp sampler2DShadow;
     in vec3 vPos, vNor, vCol, vWorld, vSh; in vec2 vUv; flat in vec2 vMat; in float vTop, vOver; out vec4 oCol;
     uniform vec3 uSun, uSunCol, uSky, uGround, uEye, uFog; uniform vec4 uRoom[${MAXR}], uLamp[${MAXR}], uWin[${MAXW}]; uniform float uWinR[${MAXW}];
-    uniform float uAlpha, uSel, uPulse, uNight, uOpenF, uShOn; uniform vec4 uTile, uAoBox; uniform sampler2DShadow uShadow; uniform sampler2D uAo;
+    uniform float uAlpha, uSel, uPulse, uNight, uOpenF, uShOn, uSnow; uniform vec4 uTile, uAoBox; uniform sampler2DShadow uShadow; uniform sampler2D uAo;
     float h1(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
     float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
     // a line every 1, w wide, fading to its average when it's too fine to see
@@ -105,6 +105,7 @@
       if (m == 25) { ivec2 q = ivec2(gl_FragCoord.xy); if (((q.x + q.y) & 1) == 0 || lit.a > .02 && (q.x & 1) == 0) discard; m = 9; }   // (glass you can see a Christmas tree through)
       if (m == 10) { if (lit.a < .01) discard; oCol = vec4(mix(pow(lit.rgb, vec3(.45)), vec3(1.), .55), 1.); return; }
       if (vTop > .5 && n.z > .5) base = pow(mix(vCol, vec3(.93, .91, .87), .85), vec3(2.2)); else base = material(m, vUv, base);
+      if (uSnow > .01 && room < 0 && m != 9 && m != 18 && m != 23) base = mix(base, vec3(.88, .92, .98), uSnow * (m == 21 ? .55 : .93) * smoothstep(.35, .75, n.z + (noise(vWorld.xy * 2.3) - .5) * .3));   // (snow settles on what faces up)
       if (dot(n, view) < 0.) n = -n;
       float sh = shade(), ndl = max(dot(n, uSun), 0.), hemi = n.z * .5 + .5, ao = 1.;
       if (room >= 0) {
@@ -483,29 +484,35 @@
     postlight(M, o) { const h = o.h || .9, c = o.c || '#2a2b2e', big = h > 1.6, w = big ? .13 : .07; M.tube(0, 0, 0, .03, w + .02, w + .02, c, 0, 12); M.tube(0, 0, 0, h - .2, big ? .045 : .05, big ? .035 : .05, c, 0, 10); M.box(-w, -w, h - .2, w, w, h - .18, c); M.box(-w + .015, -w + .015, h - .18, w - .015, w - .015, h - .03, '#f3ecd8'); for (const x of [-1, 1]) for (const y of [-1, 1]) M.box(x * (w - .01) - .008, y * (w - .01) - .008, h - .18, x * (w - .01) + .008, y * (w - .01) + .008, h - .03, c); M.tube(0, 0, h - .03, h + .03, w * 1.35, .02, c, 0, 4); glow(M, o, 0, 0, h - .1, w * 1.25); },
     spotlight(M, o) { const c = o.c || '#2a2b2e'; M.tube(0, 0, 0, .14, .012, .012, c, 0, 6); M.limb([0, -.07, .13], [0, .07, .25], .045, .06, c, 12); M.limb([0, .07, .25], [0, .078, .257], .052, .052, '#f3ecd8', 12); glow(M, o, 0, .085, .26, .06); },
     stringlights(M, o) { const c = o.c || '#1f2022', p0 = strung(o, 0), p1 = strung(o, 1), L = hypot(p1[0], p1[1]), n = clamp(round(o.n || L / .45), 2, 40), N = max(8, n); for (let i = 0; i < N; i++) M.limb(strung(o, i / N), strung(o, (i + 1) / N), .009, .009, c, 4); for (let i = 0; i < n; i++) { const [x, y, z] = strung(o, (i + .5) / n); M.tube(x, y, z - .07, z, .014, .014, c, 0, 5); M.ball(x, y, z - .1, .036, '#f3ecd8', 0, 1.15, 6); glow(M, o, x, y, z - .1, .06); } if (o.posts) for (const [x, y, z] of o.posts === 2 ? [p1] : [p0, p1]) M.tube(x, y, 0, z + .04, .035, .035, o.post || '#8a6a4a', 0, 8); },
-    // a car, its front to -y: c its colour, roof another for the roof, l and w its size
+    // a car, its front to -y: c its colour, roof another for the roof, l and w its size, kind 'hatch' for a small hatchback
     car(M, o) {
-      const c = o.c || '#23262d', roof = o.roof || c, L = (o.l || 4.2) / 4.06, K = (o.w || 1.78) / 1.78, glass = '#1a2029', dark = '#1b1c1f';
+      const c = o.c || '#23262d', roof = o.roof || c, L = (o.l || 4.2) / 4.06, K = (o.w || 1.78) / 1.78, glass = '#1a2029', dark = '#1b1c1f', hatch = o.kind === 'hatch';
       // its body, in slices from front to back: [y, half its width, top, bottom]
-      const B = [[-2.03, .6, .6, .32], [-1.96, .74, .7, .22], [-1.72, .84, .8, .19], [-1.3, .88, .89, .18], [-.92, .885, .96, .18], [0, .89, .98, .18], [1, .89, 1.0, .18], [1.6, .87, 1.02, .2], [1.94, .79, .97, .25], [2.03, .68, .86, .34]].map(([y, w, a, b]) => [y * L, w * K, a, b]);
+      const B = (hatch ? [[-2.03, .7, .64, .26], [-1.98, .79, .76, .21], [-1.82, .845, .85, .19], [-1.5, .875, .93, .18], [-1.08, .885, 1, .18], [-.5, .875, .96, .18], [.3, .875, .97, .18], [.95, .885, 1, .18], [1.5, .89, 1.03, .19], [1.82, .865, 1.03, .22], [1.97, .82, 1, .27], [2.03, .77, .9, .34]] : [[-2.03, .6, .6, .32], [-1.96, .74, .7, .22], [-1.72, .84, .8, .19], [-1.3, .88, .89, .18], [-.92, .885, .96, .18], [0, .89, .98, .18], [1, .89, 1.0, .18], [1.6, .87, 1.02, .2], [1.94, .79, .97, .25], [2.03, .68, .86, .34]]).map(([y, w, a, b]) => [y * L, w * K, a, b]);
       const ring = ([y, w, a, b]) => [[w * .93, y, b], [w, y, b + (a - b) * .35], [w * .985, y, b + (a - b) * .8], [w * .9, y, a]];
-      for (let i = 0; i < B.length - 1; i++) { const p = ring(B[i]), q = ring(B[i + 1]); for (const s of [-1, 1]) for (let j = 0; j < 3; j++) { const f = (v) => [v[0] * s, v[1], v[2]], P = [f(p[j]), f(q[j]), f(q[j + 1]), f(p[j + 1])], n = unit(cross([0, 1, 2].map((k) => P[2][k] - P[0][k]), [0, 1, 2].map((k) => P[3][k] - P[1][k]))); M.face(P, j ? c : shadeOf(c, -.12), 0, null, n[0] * s < 0 ? n.map((v) => -v) : n); } const a = p[3], b = q[3]; M.face([[-a[0], a[1], a[2]], [a[0], a[1], a[2]], [b[0], b[1], b[2]], [-b[0], b[1], b[2]]], shadeOf(c, .05), 0, null, unit([0, a[2] - b[2], b[1] - a[1]])); }
+      for (let i = 0; i < B.length - 1; i++) { const p = ring(B[i]), q = ring(B[i + 1]); for (const s of [-1, 1]) for (let j = 0; j < 3; j++) { const f = (v) => [v[0] * s, v[1], v[2]], P = [f(p[j]), f(q[j]), f(q[j + 1]), f(p[j + 1])], n = unit(cross([0, 1, 2].map((k) => P[2][k] - P[0][k]), [0, 1, 2].map((k) => P[3][k] - P[1][k]))); M.face(P, j ? c : hatch ? dark : shadeOf(c, -.12), 0, null, n[0] * s < 0 ? n.map((v) => -v) : n); } const a = p[3], b = q[3]; M.face([[-a[0], a[1], a[2]], [a[0], a[1], a[2]], [b[0], b[1], b[2]], [-b[0], b[1], b[2]]], shadeOf(c, .05), 0, null, unit([0, a[2] - b[2], b[1] - a[1]])); }
       for (const [S, s] of [[B[0], -1], [B[B.length - 1], 1]]) { const r = ring(S); M.face([...r, ...r.slice().reverse().map((v) => [-v[0], v[1], v[2]])], shadeOf(c, -.05), 0, null, [0, s, 0]); }
       // the windows and roof above it: [y, half its width at the bottom, bottom, half its width at the top, top]
-      const G = [[-1.02, .76, .95, .76, .95], [-.3, .8, .97, .62, 1.36], [.35, .8, .98, .64, 1.45], [1.05, .79, 1.0, .62, 1.41], [1.82, .7, .98, .66, 1.0]].map(([y, w, z, v, t]) => [y * L, w * K, z, v * K, t]);
-      for (let i = 0; i < 4; i++) {
-        const [p, q] = [G[i], G[i + 1]], pane = i === 0 || i === 3, up = unit([0, p[4] - q[4], q[0] - p[0]]);
+      const G = (hatch ? [[-1.2, .77, .985, .77, .985], [-.5, .795, .96, .62, 1.355], [.28, .795, .97, .64, 1.43], [1.05, .79, .99, .63, 1.425], [1.5, .785, 1.02, .61, 1.385], [1.93, .75, 1.01, .7, 1.02]] : [[-1.02, .76, .95, .76, .95], [-.3, .8, .97, .62, 1.36], [.35, .8, .98, .64, 1.45], [1.05, .79, 1.0, .62, 1.41], [1.82, .7, .98, .66, 1.0]]).map(([y, w, z, v, t]) => [y * L, w * K, z, v * K, t]);
+      const E = G.length - 2; for (let i = 0; i <= E; i++) {
+        const [p, q] = [G[i], G[i + 1]], pane = i === 0 || i === E, up = unit([0, p[4] - q[4], q[0] - p[0]]);
         M.face([[-p[3], p[0], p[4]], [p[3], p[0], p[4]], [q[3], q[0], q[4]], [-q[3], q[0], q[4]]], pane ? glass : roof, pane ? MAT.screen : 0, null, up);
-        for (const s of [-1, 1]) { const P = [[s * p[1], p[0], p[2]], [s * q[1], q[0], q[2]], [s * q[3], q[0], q[4]], [s * p[3], p[0], p[4]]], n = unit([s, 0, .35]); M.face(P, roof === c ? shadeOf(c, -.05) : roof, 0, null, n); const m = [0, 1, 2].map((k) => P.reduce((t, v) => t + v[k], 0) / 4), k = i === 3 ? .45 : .86; if (i < 3) M.face(P.map((v) => v.map((x, j) => m[j] + (x - m[j]) * k + n[j] * .006)), glass, MAT.screen, null, n); }
+        for (const s of [-1, 1]) { const P = [[s * p[1], p[0], p[2]], [s * q[1], q[0], q[2]], [s * q[3], q[0], q[4]], [s * p[3], p[0], p[4]]], n = unit([s, 0, .35]); M.face(P, roof === c ? shadeOf(c, -.05) : roof, 0, null, n); const m = [0, 1, 2].map((k) => P.reduce((t, v) => t + v[k], 0) / 4), k = .86; if (i < 3) M.face(P.map((v) => v.map((x, j) => m[j] + (x - m[j]) * k + n[j] * .006)), glass, MAT.screen, null, n); }
       }
-      if (o.roof) M.face([[-.6 * K, .98 * L, 1.424], [.6 * K, .98 * L, 1.424], [.6 * K, 1.2 * L, 1.39], [-.6 * K, 1.2 * L, 1.39]], shadeOf(roof, .06), 0, null, [0, .1, 1]);
+      if (hatch) { M.box(-.62 * K, 1.4 * L, 1.385, .62 * K, 1.62 * L, 1.415, shadeOf(roof, .04)); M.box(-.012, .95 * L, 1.42, .012, 1.1 * L, 1.475, dark); }   // (a spoiler over the back window, and the aerial)
+      else if (o.roof) M.face([[-.6 * K, .98 * L, 1.424], [.6 * K, .98 * L, 1.424], [.6 * K, 1.2 * L, 1.39], [-.6 * K, 1.2 * L, 1.39]], shadeOf(roof, .06), 0, null, [0, .1, 1]);
       for (const s of [-1, 1]) {
-        for (const y of [-1.28 * L, 1.27 * L]) { const n = 20, x = s * (.892 * K), R = (r, q, z = .32) => Array.from({length: n}, (_, i) => [q, y + cos(i / n * 2 * PI) * r, z + sin(i / n * 2 * PI) * r]), N = [s, 0, 0]; M.face(R(.385, x, .335).map((v) => [v[0], v[1], max(.17, v[2])]), dark, 0, null, N); M.face(R(.32, x + s * .02), '#17181b', 0, null, N); M.face(R(.22, x + s * .026), '#8d9298', 0, null, N); for (let i = 0; i < 5; i++) { const a = i * 1.257 + .3, d = [cos(a), sin(a)], e = [-d[1] * .045, d[0] * .045]; M.face([[x + s * .032, y + d[0] * .06 + e[0], .32 + d[1] * .06 + e[1]], [x + s * .032, y + d[0] * .2 + e[0] * 1.6, .32 + d[1] * .2 + e[1] * 1.6], [x + s * .032, y + d[0] * .2 - e[0] * 1.6, .32 + d[1] * .2 - e[1] * 1.6], [x + s * .032, y + d[0] * .06 - e[0], .32 + d[1] * .06 - e[1]]], '#33363b', 0, null, N); } const A = R(.32, x + s * .02), C = R(.32, x - s * .2); for (let i = 0; i < n; i++) M.face([A[i], A[(i + 1) % n], C[(i + 1) % n], C[i]], '#17181b', 0, null, [0, cos(i / n * 2 * PI), sin(i / n * 2 * PI)]); }
+        for (const y of [-1.28 * L, 1.27 * L]) { const n = 20, x = s * (.892 * K), R = (r, q, z = .32) => Array.from({length: n}, (_, i) => [q, y + cos(i / n * 2 * PI) * r, z + sin(i / n * 2 * PI) * r]), N = [s, 0, 0]; M.face(R(.385, x, .335).map((v) => [v[0], v[1], max(.17, v[2])]), dark, 0, null, N); M.face(R(.32, x + s * .02), '#17181b', 0, null, N); M.face(R(hatch ? .25 : .22, x + s * .026), hatch ? '#232529' : '#8d9298', 0, null, N); for (let i = 0; i < 5; i++) { const a = i * 1.257 + .3, d = [cos(a), sin(a)], e = [-d[1] * .045, d[0] * .045], far = hatch ? .245 : .2; M.face([[x + s * .032, y + d[0] * .06 + e[0], .32 + d[1] * .06 + e[1]], [x + s * .032, y + d[0] * far + e[0] * 1.3, .32 + d[1] * far + e[1] * 1.3], [x + s * .032, y + d[0] * far - e[0] * 1.3, .32 + d[1] * far - e[1] * 1.3], [x + s * .032, y + d[0] * .06 - e[0], .32 + d[1] * .06 - e[1]]], hatch ? '#b4b9bf' : '#33363b', 0, null, N); } const A = R(.32, x + s * .02), C = R(.32, x - s * .2); for (let i = 0; i < n; i++) M.face([A[i], A[(i + 1) % n], C[(i + 1) % n], C[i]], '#17181b', 0, null, [0, cos(i / n * 2 * PI), sin(i / n * 2 * PI)]); }
         for (const y of [-.72, .2, 1.02]) M.box(min(s * .886 * K, s * .895 * K), y * L - .005, .34, max(s * .886 * K, s * .895 * K), y * L + .005, .9, shadeOf(c, -.45));
         for (const y of [0, .84]) M.box(min(s * .88 * K, s * .905 * K), y * L - .02, .8, max(s * .88 * K, s * .905 * K), y * L + .13, .825, shadeOf(c, -.2));
         M.box(min(s * .84 * K, s * 1.0 * K), -.72 * L, .98, max(s * .84 * K, s * 1.0 * K), -.6 * L, 1.1, dark);
-        M.face([[s * .42 * K, -2.005 * L, .6], [s * .74 * K, -1.965 * L, .6], [s * .75 * K, -1.94 * L, .71], [s * .44 * K, -1.985 * L, .68]], '#eef2f5', 0, null, unit([s * .1, -1, .1])); M.box(min(s * .44, s * .755) * K, 1.93 * L, .8, max(s * .44, s * .755) * K, 2.0 * L, .93, '#8f1d22');
+        if (hatch) {   // (slim lights, wrapping round its corners)
+          const F = (P, col, n) => M.face(P.map(([a, y, z]) => [s * a * K, y * L, z]), col, 0, null, unit([s * n[0], n[1], .1]));
+          F([[.4, -2.03, .64], [.715, -2.022, .64], [.79, -1.982, .755], [.42, -2.006, .715]], '#eef2f5', [.1, -1]); F([[.718, -2.02, .645], [.81, -1.955, .67], [.835, -1.86, .79], [.792, -1.98, .755]], '#eef2f5', [.9, -.5]);
+          F([[.36, 2.036, .76], [.77, 2.036, .74], [.76, 2.036, .87], [.36, 2.036, .85]], '#9c1a20', [0, 1]); F([[.775, 2.038, .74], [.86, 1.93, .78], [.866, 1.86, .9], [.775, 2.03, .87]], '#9c1a20', [1, .4]);
+        } else { M.face([[s * .42 * K, -2.005 * L, .6], [s * .74 * K, -1.965 * L, .6], [s * .75 * K, -1.94 * L, .71], [s * .44 * K, -1.985 * L, .68]], '#eef2f5', 0, null, unit([s * .1, -1, .1])); M.box(min(s * .44, s * .755) * K, 1.93 * L, .8, max(s * .44, s * .755) * K, 2.0 * L, .93, '#8f1d22'); }
       }
+      if (hatch) { M.box(-.4 * K, -2.04 * L, .3, .4 * K, -2.0 * L, .46, dark); M.box(-.62 * K, 1.98 * L, .27, .62 * K, 2.045 * L, .44, dark); M.box(-.26, -2.05 * L, .5, .26, -2.036 * L, .61, '#f2f2ee'); M.box(-.26, 2.036 * L, .55, .26, 2.05 * L, .66, '#e9c93c'); return; }   // (its number plates are blank)
       M.box(-.44 * K, 1.96 * L, .82, .44 * K, 2.012 * L, .92, dark); M.box(-.5 * K, -2.04 * L, .34, .5 * K, -2.0 * L, .5, dark); M.box(-.5 * K, 1.98 * L, .34, .5 * K, 2.04 * L, .46, dark);
     },
     // a charging cable: from z0 up at x, y to a point [x, y, z] (as the house's), along the ground between
@@ -729,7 +736,13 @@
     .picks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .picks label { flex: 1 1 88px; font-size: 12px; } .picks select { display: block; width: 100%; min-height: 38px; margin-top: 2px; border: 1px solid rgba(120,135,150,.45); border-radius: 9px; background: transparent; color: inherit; font: inherit; } .night .picks option { background: #141d2d; }
     .info button:focus-visible, .info input:focus-visible { outline: 2px solid #3b82f6; outline-offset: 1px; } .info .oops { margin: 10px 0 0; padding: 8px 10px; border-radius: 9px; background: #fde8e6; color: #8f1d14; font-size: 12px; } .info .oops:empty { display: none; }
     .msg { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; } .msg[hidden] { display: none; } .plain .bar, .plain button { display: none !important; } .broken canvas, .broken .labels, .broken .bar, .broken button, .broken .info { visibility: hidden; }
-    @media (prefers-reduced-motion: reduce) { .lab, .info, .sw::before, .sw::after { transition: none; } }`;
+    .sky.grey { background: linear-gradient(#a9b4be, #c3cad0 60%, #b3bbc2); opacity: 0; }
+    .wx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s; } .wx.on { opacity: 1; visibility: visible; transition: opacity .8s; } .wx i { position: absolute; bottom: 0; animation: hv-fall linear infinite; will-change: transform; } .wx:not(.on) i, .wx:not(.on) b { animation-play-state: paused; } .wx i.snow { animation: hv-fall linear infinite, hv-sway ease-in-out infinite alternate; } .night .wx { filter: brightness(.72); }
+    .wx.fog { background: linear-gradient(rgba(214,220,226,.3), rgba(222,227,231,.5)); } .wx b { position: absolute; inset: 0; background: #eef3ff; opacity: 0; animation: hv-bolt 17s linear infinite; }
+    @keyframes hv-fall { to { transform: translate3d(var(--x), var(--y), 0); } } @keyframes hv-sway { from { translate: -14px 0; } to { translate: 14px 0; } } @keyframes hv-bolt { 0%, 91% { opacity: 0; } 92% { opacity: .34; } 94% { opacity: .04; } 95.5% { opacity: .2; } 99%, 100% { opacity: 0; } }
+    .now { position: absolute; left: 20px; top: 14px; display: grid; gap: 1px; pointer-events: none; font-size: 15px; font-weight: 600; text-shadow: 0 0 10px rgba(240,245,249,.9), 0 0 3px rgba(240,245,249,.9); transition: opacity .2s; } .now[hidden] { display: none; } .now b { font-size: 46px; font-weight: 600; line-height: 1.05; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin-left: -2px; } .now .w { display: flex; align-items: center; gap: 6px; margin-top: 2px; } .now svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .night .now { color: #eef3fa; text-shadow: 0 0 10px rgba(12,20,34,.85), 0 0 3px rgba(12,20,34,.8); } .told .now { opacity: 0; } .narrow .now { left: 16px; top: 12px; font-size: 14px; } .narrow .now b { font-size: 36px; } .narrow .now:not([hidden]) ~ .alerts { max-width: 46%; } .plain .now, .plain .wx, .broken .now, .broken .wx { display: none; }
+    @media (prefers-reduced-motion: reduce) { .wx i, .wx i.snow, .wx b { animation: none; } .lab, .info, .sw::before, .sw::after { transition: none; } }`;
   // How the walls stand on an open floor: [inside, outside nearest you, outside behind], in metres
   const WALLS = {cut: ['Walls cut away', [1.15, .32, 2.35], '<path class="fill" d="M3 7l9-4v10l-9 4z"/><path d="M3 17l9 4 9-4M12 13l9 4v-3"/>'], up: ['Walls up', [5, 5, 5], '<path class="fill" d="M3 7l9 4 9-4v10l-9 4-9-4z"/><path d="M3 7l9-4 9 4M12 11v10"/>'], down: ['Walls down', [.12, .12, .12], '<path class="fill" d="M12 11l9 4-9 4-9-4z"/><path d="M3 15v2l9 4 9-4v-2"/>']};
   const FOV = 30 * PI / 180, STRIDE = 16;
@@ -737,20 +750,20 @@
   class HouseView {
     constructor(box, opt = {}) {
       this.box = box; this.opt = opt; const root = this.root = box.shadowRoot || box.attachShadow({mode: 'open'});
-      root.innerHTML = `<style>${STYLE}</style><div class="hv"><div class="sky day"></div><div class="sky night"></div><canvas tabindex="0" role="img"></canvas><div class="labels"></div><div class="info" aria-live="polite"></div><div class="bar" role="group" aria-label="View"></div><button class="heat energy" type="button" hidden></button><button class="alerts" type="button" hidden></button><button class="walls" type="button" hidden></button><div class="shade"></div><div class="msg" hidden></div></div>`;
+      root.innerHTML = `<style>${STYLE}</style><div class="hv"><div class="sky day"></div><div class="sky grey"></div><div class="sky night"></div><canvas tabindex="0" role="img"></canvas><div class="wx" aria-hidden="true"></div><div class="labels"></div><div class="now" hidden></div><div class="info" aria-live="polite"></div><div class="bar" role="group" aria-label="View"></div><button class="heat energy" type="button" hidden></button><button class="alerts" type="button" hidden></button><button class="walls" type="button" hidden></button><div class="shade"></div><div class="msg" hidden></div></div>`;
       const q = (s) => root.querySelector(s); this.el = q('.hv'); this.el.classList.toggle('plain', !!opt.plain); this.cv = q('canvas'); this.labs = q('.labels'); this.info = q('.info'); this.bar = q('.bar'); this.msg = q('.msg'); this.wbtn = q('.walls'); this.ebtn = q('.energy'); this.ebtn.onclick = () => this.beside('energy'); this.abtn = q('.alerts'); this.abtn.onclick = () => { const A = this.alerts, one = A.length && A[0].cam && (A.length === 1 || A[0].bad); this.beside(one ? 'cam:' + A[0].cam : 'alerts'); }; this.cams = {}; this.covers = []; this.things = {}; this.links = []; this.alerts = []; this.energy = null; this.moving = new Map(); this.climate = {}; this.pages = {}; this.can = false; this.pend = {}; this.wait = {}; this.oops = '';
       this.info.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) this.press(b.dataset); });
       this.info.addEventListener('input', (e) => { if (e.target.dataset.dim) { this.holding = true; const s = this.info.querySelector(`[data-pct="${e.target.dataset.dim}"]`); if (s) s.textContent = e.target.value + '%'; } else if (e.target.dataset.rng) { this.holding = true; const s = this.info.querySelector(`[data-pct="${e.target.dataset.id}"]`); if (s) s.textContent = e.target.value + '%'; } });
       this.info.addEventListener('change', (e) => { const id = e.target.dataset.dim, v = Number(e.target.value); if (e.target.dataset.rng) { this.holding = false; this.slid(e.target.dataset, v); return; } if (e.target.dataset.set) { this.chosen(e.target.dataset, e.target.value); return; } if (!id) return; this.holding = false; this.expect(id, {on: true, pct: v}); this.ask('light', 'turn_on', {entity_id: id, brightness_pct: v}); });
       this.wbtn.onclick = () => this.setWalls({cut: 'up', up: 'down', down: 'cut'}[this.walls]);
       let w = null; try { w = localStorage.getItem('house-view-walls'); } catch (e) { /* not kept */ } this.walls = WALLS[w] ? w : WALLS[opt.walls] ? opt.walls : 'cut'; this.wall = WALLS[this.walls][1].map((v) => ({v, t: v})); this.dark = q('.sky.night');
-      this.view = 'house'; this.sel = null; this.lights = {}; this.night = {v: 0, t: 0}; this.sun = {az: 215, el: 48}; this.mode = 'day'; this.facing = 0;
+      this.view = 'house'; this.sel = null; this.lights = {}; this.night = {v: 0, t: 0}; this.grey = {v: 0, t: 0}; this.snow = {v: 0, t: 0}; this.falls = ''; this.sun = {az: 215, el: 48}; this.mode = 'day'; this.facing = 0;
       this.cam = {yaw: -.6, pitch: .5, dist: 40, x: 0, y: 0, z: 2}; this.to = {...this.cam}; this.zoom = 1; this.pan = [0, 0]; this.spin = [0, 0]; this.scale = 1; this.slow = 0; this.groups = []; this.apart = {v: 0, t: 0};
       const still = matchMedia('(prefers-reduced-motion: reduce)'); this.still = still.matches; this.onStill = () => { this.still = still.matches; }; still.addEventListener?.('change', this.onStill); this.mq = still;
       this.cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.gl = null; this.groups = []; this.gonePicture(); }); this.cv.addEventListener('webglcontextrestored', () => { if (this.gone) return; clearTimeout(this.lostT); this.setup(); this.build(); this.goal(); for (const g of this.groups) { g.show.v = g.show.t; g.open.v = g.open.t; } this.draw(); this.wake(); });
       this.hands(); this.ro = new ResizeObserver(() => this.size()); this.ro.observe(this.el); this.setup(); this.size();
     }
-    destroy() { this.gone = true; this.setTablet(null); clearTimeout(this.lostT); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.mq.removeEventListener?.('change', this.onStill); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
+    destroy() { this.gone = true; clearTimeout(this.nowT); this.setTablet(null); clearTimeout(this.lostT); cancelAnimationFrame(this.raf); this.ro.disconnect(); this.mq.removeEventListener?.('change', this.onStill); this.gl?.getExtension('WEBGL_lose_context')?.loseContext(); this.gl = null; }
     // The device took its graphics back (phones do, with another app open): if they aren't given again soon
     // after it's looked at, whoever made this picture makes a new one (opt.onlost)
     gonePicture() { clearTimeout(this.lostT); this.lostT = setTimeout(() => { if (this.gone || this.gl) return; if (document.hidden) { this.gonePicture(); return; } if (this.opt.onlost) this.opt.onlost(); else this.say('The 3D picture stopped. Open this page again to bring it back.'); }, 1500); }
@@ -869,11 +882,12 @@
       const n = this.night.v, up = max(this.sun.el, 0), day = n < .5, a = (day ? this.sun.az - this.facing : -35) * PI / 180, e = (day ? max(up, 9) : 52) * PI / 180, dir = unit([-sin(a) * cos(e), -cos(a) * cos(e), sin(e)]), low = 1 - smooth(clamp((up - 4) / 26));
       // (from the front, looking at the house, az = facing is behind you; clockwise from above is to your left)
       const mix3 = (p, q, t) => p.map((v, i) => lerp(v, q[i], t)), k = abs(n - .5) * 2;
-      return {dir, col: day ? mix3([1.62, 1.5, 1.3], [1.6, .98, .54], low).map((v) => v * k) : [.2, .27, .46].map((v) => v * k), sky: mix3(mix3([.5, .56, .65], [.44, .43, .52], low), [.085, .115, .2], n), ground: mix3([.33, .31, .28], [.03, .036, .06], n)};
+      const g = this.grey.v, dull = (c, by) => c.map((v) => v * (1 - by * g));   // (under cloud: less sun, softer shadows, and a flatter light from all round)
+      return {dir, col: dull(day ? mix3([1.62, 1.5, 1.3], [1.6, .98, .54], low).map((v) => v * k) : [.2, .27, .46].map((v) => v * k), day ? .74 : .5), sky: mix3(mix3(mix3([.5, .56, .65], [.44, .43, .52], low), [.6, .63, .67], g), [.085, .115, .2], n), ground: mix3([.33, .31, .28], [.03, .036, .06], n)};
     }
 
     // ---------- where to look ----------
-    show(view, room = null, quick = false) { const was = this.view; this.view = this.views().some(([k]) => k === view) ? view : 'house'; this.sel = room; this.zoom = 1; this.pan = [0, 0]; this.spin = [0, 0]; if (was !== this.view) { this.to.yaw = this.turnTo(this.base().yaw); this.to.pitch = this.base().pitch; } this.goal(quick); this.buttons(); this.names(); this.tell(); this.opt.onview?.(this.view, room); this.wake(); }
+    show(view, room = null, quick = false) { const was = this.view; this.view = this.views().some(([k]) => k === view) ? view : 'house'; this.sel = room; this.zoom = 1; this.pan = [0, 0]; this.spin = [0, 0]; if (was !== this.view) { this.to.yaw = this.turnTo(this.base().yaw); this.to.pitch = this.base().pitch; } this.goal(quick); this.buttons(); this.names(); this.tell(); this.opt.onview?.(this.view, room); this.falling(); this.wake(); }
     base() { const f = this.floors.find((q) => q.F.id === this.view); return this.view === 'house' ? {yaw: -.62, pitch: .42} : this.view === 'all' ? {yaw: -.2, pitch: 1.02} : {yaw: (f && f.F.look !== undefined ? f.F.look * PI / 180 : -.42), pitch: .93}; }
     turnTo(y) { const t = 2 * PI; return y + round((this.cam.yaw - y) / t) * t; }
     axes(c) { const f = [-sin(c.yaw) * cos(c.pitch), cos(c.yaw) * cos(c.pitch), -sin(c.pitch)], r = [cos(c.yaw), sin(c.yaw), 0]; return {f, r, u: cross(r, f)}; }
@@ -910,14 +924,14 @@
     }
 
     // ---------- drawing ----------
-    size() { const r = this.el.getBoundingClientRect(); if (!r.width || !r.height) return; const first = !this.W; this.W = r.width; this.H = r.height; this.el.classList.toggle('narrow', this.W < 600); this.fitCanvas(); if (this.house) this.goal(first); this.draw(); this.wake(); }
+    size() { const r = this.el.getBoundingClientRect(); if (!r.width || !r.height) return; const first = !this.W; this.W = r.width; this.H = r.height; this.el.classList.toggle('narrow', this.W < 600); this.nowWas = null; this.sayNow(); this.fitCanvas(); if (this.house) this.goal(first); this.draw(); this.wake(); }
     fitCanvas() { const k = min(devicePixelRatio || 1, 2) * (this.sharp ? 1 : this.scale), w = max(1, round(this.W * k)), h = max(1, round(this.H * k)); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } }
     wake() { if (!this.raf && !this.gone && !this.failed) { this.last = 0; this.raf = requestAnimationFrame((t) => this.frame(t)); } }
     frame(t) { try { this.tick(t); } catch (e) { cancelAnimationFrame(this.raf); this.raf = 0; this.broke(e); } }
     tick(now) {
       this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; if (this.turning) this.turnOn(now); const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false; if (this.sharp) { this.sharp = false; this.fitCanvas(); }
       const ease = (o, k) => { const d = o.t - o.v; if (abs(d) < .002 || this.still) { if (d) busy = busy || !this.still; o.v = o.t; } else { o.v += d * (1 - Math.exp(-dt * k)); busy = true; } };
-      for (const g of this.groups) { ease(g.show, g.kind === 'thing' ? 2.2 : 6); ease(g.open, 6); } ease(this.apart, 5); for (const q of this.wall) ease(q, 6); ease(this.night, 4);
+      for (const g of this.groups) { ease(g.show, g.kind === 'thing' ? 2.2 : 6); ease(g.open, 6); } ease(this.apart, 5); for (const q of this.wall) ease(q, 6); ease(this.night, 4); ease(this.grey, 2); ease(this.snow, 1.2);
       this.rooms.forEach((r, i) => { const L = this.lights[r.id], own = !!(L && L.lights && L.lights.length); let a = L ? clamp(L.level) : 0; if (r.deco && !own) a = this.night.t > .5 ? .9 : 0; if (!r.out) for (const d of this.lamps()) if (d.inn === r.id) a = max(a, .22 * this.now[d.i][3]); const c = this.now[i], rgb = (r.tint || L && L.level && L.rgb || [255, 200, 130]).map((v) => pow22(v / 255)), k = this.still ? 1 : 1 - Math.exp(-dt * 7); if (a > 0 || c[3] > .003) for (let j = 0; j < 3; j++) { const t = a > 0 ? rgb[j] : c[j], d = t - c[j]; if (abs(d) > .003) busy = true; c[j] += c[3] < .01 ? d : d * k; } const d = a - c[3]; if (abs(d) > .003) { c[3] += d * k; busy = true; } else c[3] = a; });
       if (!this.held && hypot(...this.spin) > .02) { this.to.yaw += this.spin[0] * dt; this.to.pitch = clamp(this.to.pitch + this.spin[1] * dt, .08, 1.5); const f = Math.exp(-dt * 4.2); this.spin = this.spin.map((v) => v * f); this.aim(); busy = true; } else if (!this.held) this.spin = [0, 0];
       const k = this.still ? 1 : 1 - Math.exp(-dt * (this.held ? 26 : 6.5)); for (const q of ['x', 'y', 'z', 'yaw', 'pitch', 'dist']) { const d = this.to[q] - this.cam[q]; if (abs(d) > (q === 'yaw' || q === 'pitch' ? .0004 : .003)) { this.cam[q] += d * k; busy = true; } else this.cam[q] = this.to[q]; }
@@ -949,14 +963,14 @@
       if (key !== this.shKey) { this.shKey = key; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shSize, this.shSize); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(this.dep.p); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.6, 3); const q = step * .2, cm = [sin(q), -cos(q)]; for (const g of apart ? F : G) { if (g.alpha < .5) continue; const n = this.shSize; gl.viewport(g.tile[0] * n, g.tile[1] * n, g.tile[2] * n, g.tile[2] * n); open(this.dep.u, g, cm, true);   // (walls you look past are lower for the sun, so the rooms stay bright)
         gl.uniformMatrix4fv(this.dep.u.uLight, false, g.light); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, count(g)); } gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
       const u = this.main.u, n = this.night.v; gl.viewport(0, 0, this.cv.width, this.cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.useProgram(this.main.p);
-      gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uSun, S.dir); gl.uniform3fv(u.uSunCol, S.col); gl.uniform3fv(u.uSky, S.sky); gl.uniform3fv(u.uGround, S.ground); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uNight, n); gl.uniform1f(u.uShOn, 1); gl.uniform1f(u.uPulse, this.pulse || 0);
+      gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3fv(u.uSun, S.dir); gl.uniform3fv(u.uSunCol, S.col); gl.uniform3fv(u.uSky, S.sky); gl.uniform3fv(u.uGround, S.ground); gl.uniform3fv(u.uEye, eye); gl.uniform1f(u.uNight, n); gl.uniform1f(u.uSnow, this.snow.v); gl.uniform1f(u.uShOn, 1); gl.uniform1f(u.uPulse, this.pulse || 0);
       const sel = this.sel ? (this.rooms.find((r) => r.id === this.sel) || {i: -9}).i : -9; gl.uniform1f(u.uSel, sel); const col = new Float32Array(MAXR * 4), lamp = new Float32Array(MAXR * 4); this.rooms.forEach((r, i) => { col.set(this.now[i], i * 4); const L = r.lamps, z = L.reduce((t, p) => t + p[2], 0) / L.length; lamp.set([L.reduce((t, p) => t + p[0], 0) / L.length, L.reduce((t, p) => t + p[1], 0) / L.length, z, clamp(sqrt(r.area) * .95, 1.3, 4.5)], i * 4); }); gl.uniform4fv(u.uRoom, col); gl.uniform4fv(u.uLamp, lamp);
       const W = apart ? [] : this.wins.filter((w) => this.now[w.room] && this.now[w.room][3] > .02 && G.some((g) => w.f ? g.f === w.f && g.kind === 'floor' : g.kind === 'site')).sort((p, q) => q.a * this.now[q.room][3] - p.a * this.now[p.room][3]).slice(0, MAXW), win = new Float32Array(MAXW * 4), wr = new Float32Array(MAXW).fill(-1); W.forEach((w, i) => { win.set([w.x, w.y, w.z, w.a], i * 4); wr[i] = w.room; }); gl.uniform4fv(u.uWin, win); gl.uniform1fv(u.uWinR, wr);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.uniform1i(u.uShadow, 0); gl.uniform1i(u.uAo, 1); gl.activeTexture(gl.TEXTURE1);
       for (const g of G) { gl.bindTexture(gl.TEXTURE_2D, g.ao || this.white); gl.uniform4fv(u.uAoBox, g.aoBox || [0, 0, 1, 1]); open(u, g, cam); gl.uniform1f(u.uOpenF, g.open.v); gl.uniform1f(u.uAlpha, g.alpha); gl.uniformMatrix4fv(u.uLight, false, g.light); gl.uniform4f(u.uTile, ...g.tile, 0); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, count(g)); }
       // (the ground a camera covers, seen through: over everything else that's on the ground)
       const C = this.covers.filter((q) => q.v > .02); if (C.length) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA, gl.ZERO, gl.ONE); gl.depthMask(false); for (const q of C) { const on = this.camOn(q.it.id), g = on ? q.hot : q.cold, F = q.inn && this.groups.find((p) => p.kind === 'floor' && p.f === q.f); g.off = F ? F.off : [0, 0, 0]; g.open.v = 0; gl.blendColor(0, 0, 0, (on ? .34 : .22) * q.v); gl.bindTexture(gl.TEXTURE_2D, this.white); gl.uniform4fv(u.uAoBox, [0, 0, 1, 1]); open(u, g, cam); gl.uniform1f(u.uOpenF, 0); gl.uniform1f(u.uAlpha, 1); gl.uniformMatrix4fv(u.uLight, false, whole); gl.uniform4f(u.uTile, 0, 0, 1, 0); gl.bindVertexArray(g.vao); gl.drawArrays(gl.TRIANGLES, 0, g.n); } gl.depthMask(true); gl.disable(gl.BLEND); }
-      gl.bindVertexArray(null); if (this.darkWas !== n) { this.darkWas = n; this.dark.style.opacity = n; this.el.classList.toggle('night', n > .5); } this.moveNames();
+      gl.bindVertexArray(null); if (this.greyWas !== this.grey.v) { this.greyWas = this.grey.v; this.root.querySelector('.sky.grey').style.opacity = min(1, this.grey.v * 1.1); } if (this.darkWas !== n) { this.darkWas = n; this.dark.style.opacity = n; this.el.classList.toggle('night', n > .5); } this.moveNames();
     }
     // (is the floor open to the sky, so what's in it shows? its roof is off, or the floor above)
     bare(g) { const top = this.groups.filter((q) => q !== g && q.f && q.f.B === g.f.B && (q.kind === 'roof' ? q.f === g.f : q.f.i === g.f.i + 1)); return !top.length || top.some((q) => q.show.v < .99); }
@@ -969,7 +983,7 @@
       for (const t of this.tags) if (t.r) { const L = this.lights[t.r.id], on = L && L.level > 0; if (t.on !== on) { t.on = on; t.el.classList.toggle('on', !!on); t.w = t.el.offsetWidth || t.w; } if (on) t.el.style.setProperty('--c', css(L.rgb)); t.el.classList.toggle('sel', this.sel === t.r.id); const c = (this.climate[t.r.id] || [])[0], s = this.reading(t.r.id), g = (c && !c.missing && c.now !== null ? `<em class="${this.tone(c)}">${this.deg(c.now)}</em>` : s.temp !== null ? `<em>${this.deg(s.temp)}</em>` : '') + (s.busy ? '<u title="Someone’s there"></u>' : ''); if ((t.temp || '') !== g) { t.temp = g; t.el.innerHTML = esc(t.r.name || t.r.id) + g; t.w = t.el.offsetWidth || t.w; } }
     }
     moveNames() {
-      this.moveMarks(); if (!this.tags) return; const all = this.view === 'all', done = [], hit = (b) => done.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
+      this.moveMarks(); if (!this.tags) return; const all = this.view === 'all', done = this.nowBox && !this.sel && !this.heating ? [this.nowBox] : [], hit = (b) => done.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]);
       const L = this.tags.map((t) => { if (t.r && t.r.out) { const p = [t.r, ...t.r.also].reduce((q, m) => q || this.shines(m), null); return {t, ok: !!p, p: p && [p[0], p[1] - 26], k: 800}; } const g = this.groups.find((q) => q.kind === 'floor' && q.f === t.f); let ok = g && g.seen && g.open.v > .6 && g.show.v > .8 && (t.floor ? all : !all || this.W > 600 || t.on), p = null; if (ok) { if (t.floor) { const b = g.box, A = this.axes(this.cam), m = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, 0].map((v, i) => v + g.off[i]), h = ((b[3] - b[0]) * abs(A.u[0]) + (b[4] - b[1]) * abs(A.u[1])) / 2 + .7; p = this.project(m.map((v, i) => v - A.u[i] * h)); } else p = this.project([t.r.mid[0] + g.off[0], t.r.mid[1] + g.off[1], .5 + g.off[2]]); } return {t, ok, p, k: t.floor ? 1e3 : (this.sel === t.r.id ? 900 : 0) + t.r.area + (t.on ? 5 : 0)}; }).sort((a, b) => b.k - a.k);
       for (const {t, ok, p} of L) { let show = ok; if (ok) { const x = p[0] - t.w / 2, y = p[1] - t.h / 2, b = [x - 3, y - 2, x + t.w + 3, y + t.h + 2]; if (hit(b) || p[1] < 4 || p[1] > this.H - (this.opt.plain ? 12 : 70) || x < 165 && p[1] > this.H - 72 - 54 * !this.ebtn.hidden || p[1] > this.H - 124 && x + t.w > this.W - 175 && !this.wbtn.hidden && !this.opt.plain) show = false; else { done.push(b); t.el.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0)`; } } if (t.shown !== show) { t.shown = show; t.el.classList.toggle('show', !!show); } }
     }
@@ -1179,7 +1193,7 @@
     // resting is over: light again, and still
     rest() { this.resting = false; this.turning = false; clearTimeout(this.turnT); this.shade(false); },
     // (the touch that wakes it only does that: it's kept from the house under it for a moment)
-    shade(on) { const s = this.root.querySelector('.shade'); if (on === !!this.shaded) return; this.shaded = on; clearTimeout(this.shadeT); if (on) { s.style.pointerEvents = ''; s.classList.add('on'); } else { s.style.pointerEvents = 'auto'; s.classList.remove('on'); this.shadeT = setTimeout(() => { s.style.pointerEvents = ''; }, 500); } },
+    shade(on) { const s = this.root.querySelector('.shade'); if (on === !!this.shaded) return; this.shaded = on; this.falling(); clearTimeout(this.shadeT); if (on) { s.style.pointerEvents = ''; s.classList.add('on'); } else { s.style.pointerEvents = 'auto'; s.classList.remove('on'); this.shadeT = setTimeout(() => { s.style.pointerEvents = ''; }, 500); } },
     // a little further round: once in about two and a half minutes, the house staying the same size
     turnOn(now) {
       if (this.held || abs(this.to.yaw - this.cam.yaw) > .01 || this.moving.size) { this.turnAt = 0; return; } const dt = this.turnAt ? min(now - this.turnAt, 400) / 1000 : 0;
@@ -1301,6 +1315,64 @@
       return {error: null, unknown: [...unknown]};
     } catch (e) { return {error: String(e.message || e).slice(0, 160), unknown: [...unknown]}; }
   };
+  // ---------- the weather, and the time ----------
+  // What each of Home Assistant's conditions is called, its picture, how grey the sky is (0 to 1) and what falls
+  const SKY = {
+    sunny: ['Sunny', 'sun', 0], 'clear-night': ['Clear', 'moon', 0], partlycloudy: ['Partly cloudy', 'part', .3], cloudy: ['Cloudy', 'cloud', .75], fog: ['Fog', 'fog', .8, 'fog'], windy: ['Windy', 'wind', .1], 'windy-variant': ['Windy', 'wind', .45],
+    rainy: ['Rain', 'rain', .8, 'rain'], pouring: ['Heavy rain', 'rain', 1, 'rain hard'], lightning: ['Thunder', 'bolt', 1, 'bolt'], 'lightning-rainy': ['Thunderstorm', 'bolt', 1, 'rain hard bolt'], snowy: ['Snow', 'snow', .7, 'snow'], 'snowy-rainy': ['Sleet', 'snow', .85, 'rain snow'], hail: ['Hail', 'snow', .9, 'rain hail'], exceptional: ['Severe weather', 'wind', .5],
+  };
+  const CLOUD = '<path d="M7 16.5a4 4 0 0 1-.3-8A5.5 5.5 0 0 1 17 8.700a3.9 3.9 0 0 1 .3 7.800z"/>', WICON = {
+    sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.500v2M12 19.500v2M2.5 12h2M19.5 12h2M5.3 5.300l1.4 1.400M17.3 17.300l1.4 1.400M5.3 18.700l1.4-1.400M17.3 6.700l1.4-1.4"/>', moon: '<path d="M19.5 14.500A8 8 0 0 1 9.5 4.500a8 8 0 1 0 10 10z"/>', cloud: CLOUD, part: '<path d="M8 5.500a4 4 0 0 1 6.5-1M5.5 3.500L4.3 2.300M10.5 1.500V.5M3 7.500H1.5"/><g transform="translate(1 3)">' + CLOUD + '</g>',
+    rain: '<g transform="translate(0 -2.5)">' + CLOUD + '</g><path d="M8 17.500l-1 3M12.5 17.500l-1 3M17 17.500l-1 3"/>', snow: '<g transform="translate(0 -2.5)">' + CLOUD + '</g><path d="M8 18v.1M12 20.500v.1M16 18v.1" stroke-width="2.6"/>', bolt: '<g transform="translate(0 -2.5)">' + CLOUD + '</g><path d="M12.5 14l-2.5 4h4l-2.5 4"/>', fog: '<g transform="translate(0 -3.5)">' + CLOUD + '</g><path d="M5 17h14M7.5 20.500h9"/>', wind: '<path d="M3 9h11a2.7 2.7 0 1 0-2.6-3.400M3 13h15.500a2.7 2.7 0 1 1-2.6 3.400M3 17h8"/>',
+  };
+  // which weather entity: 'off', 'auto' (as src/weather.py picks it) or one that's named
+  HouseView.weatherId = (set, states) => {
+    if (set === 'off') return null; if (/^weather\./.test(set || '')) return set;
+    const L = Object.keys(states || {}).filter((e) => e.startsWith('weather.') && !['unknown', 'unavailable'].includes(states[e].state)).sort(); return ['weather.home', 'weather.forecast_home'].find((e) => L.includes(e)) || L[0] || null;
+  };
+  HouseView.weatherFrom = (st) => { if (!st || !st.state || st.state === 'unknown' || st.state === 'unavailable') return null; const t = (st.attributes || {}).temperature; return {is: st.state, temp: typeof t === 'number' && isFinite(t) ? round(t) : null}; };
+  // the time and date, as this person's Home Assistant writes them (locale: hass.locale; zone: the house's own)
+  HouseView.timeNow = (at, locale, zone) => {
+    const l = locale || {}, nav = navigator.language || 'en-GB', base = (s) => String(s).split('-')[0]; let lang = !l.language || l.language === base(nav) ? nav : l.language; if (lang === 'en') lang = 'en-GB';
+    const tz = l.time_zone === 'server' && zone ? {timeZone: zone} : {}, h = l.time_format === '12' ? {hour12: true, hour: 'numeric'} : l.time_format === '24' ? {hourCycle: 'h23', hour: '2-digit'} : {hour: 'numeric'}, say = (g, o) => { try { return new Intl.DateTimeFormat(g, {...o, ...tz}).format(at); } catch (e) { return new Intl.DateTimeFormat(undefined, o).format(at); } };
+    return [say(lang, {...h, minute: '2-digit'}), say(l.date_format === 'DMY' && base(lang) === 'en' ? 'en-GB' : l.date_format === 'MDY' && base(lang) === 'en' ? 'en-US' : lang, {weekday: 'long', day: 'numeric', month: 'long'})];
+  };
+  // What falls is a small picture, repeated, that the browser slides over the house: nothing's worked out for
+  // each frame, so it's light on phones. Each joins up with itself at its edges.
+  const TILES = {};
+  const tile = (kind) => {
+    if (TILES[kind]) return TILES[kind]; const [w, h, n] = {rain: [160, 800, 40], hail: [220, 440, 34], snow: [300, 600, 54], fog: [1200, 420, 16]}[kind], c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); let s = 7; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+    for (let i = 0; i < n; i++) {
+      const X = rnd() * w, Y = rnd() * h, q = rnd(); for (const dx of [-w, 0, w]) for (const dy of kind === 'fog' ? [0] : [-h, 0, h]) {
+        const a = X + dx, b = Y + dy; if (kind === 'rain') { const l = 26 + q * 34, g = x.createLinearGradient(a, b, a - l / 5, b + l); g.addColorStop(0, 'rgba(235,243,252,0)'); g.addColorStop(1, `rgba(235,243,252,${.4 + q * .35})`); x.strokeStyle = g; x.lineWidth = 1.1 + q * .5; x.beginPath(); x.moveTo(a, b); x.lineTo(a - l / 5, b + l); x.stroke(); }
+        else if (kind === 'fog') { const r = 130 + q * 130, g = x.createRadialGradient(a, b, 0, a, b, r); g.addColorStop(0, 'rgba(232,236,240,.3)'); g.addColorStop(1, 'rgba(232,236,240,0)'); x.fillStyle = g; x.fillRect(a - r, b - r, r * 2, r * 2); }
+        else { const r = kind === 'hail' ? 1.4 + q : 1.5 + q * 2; x.fillStyle = `rgba(255,255,255,${.7 + q * .3})`; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); }
+      }
+    }
+    return TILES[kind] = {w, h, src: `url(${c.toDataURL()})`};
+  };
+  Object.assign(HouseView.prototype, {
+    // w: {is: Home Assistant's condition, temp}, or null for none
+    setWeather(w) {
+      const k = JSON.stringify(w || null); if (k === this.wxWas) return; this.wxWas = k; const s = w && (SKY[w.is] || [w.is, 'cloud', .5]), what = (s && s[3]) || ''; this.wx = w || null; this.grey.t = s ? s[2] : 0; this.snow.t = /snow/.test(what) ? 1 : 0;
+      const el = this.root.querySelector('.wx'); if (what !== this.falls) {
+        this.falls = what; el.className = 'wx ' + what; const lay = (kind, k, t, o) => { const q = tile(kind), W = round(q.w * k), H = round(q.h * k), side = kind === 'fog'; return `<i class="${kind}" style="background-image:${q.src};background-size:${W}px ${H}px;opacity:${o};--x:${side ? W : kind === 'rain' ? -W : 0}px;--y:${side ? 0 : H}px;top:${side ? 0 : -H}px;left:${-W}px;right:${-W}px;animation-duration:${t}s,7s"></i>`; }, has = (q) => what.includes(q), L = [];
+        if (has('rain') && !has('hail')) { const hard = has('hard'); L.push(lay('rain', 1, .62, hard ? .95 : .7), lay('rain', .72, .68, hard ? .8 : .5)); if (hard) L.push(lay('rain', 1.25, .6, .8)); } if (has('hail')) L.push(lay('hail', 1, .5, .9), lay('hail', .7, .55, .7)); if (has('snow')) L.push(lay('snow', 1, 9, .95), lay('snow', .66, 11, .8), lay('snow', .42, 13, .65)); if (has('fog')) L.push(lay('fog', 1.3, 80, .9), lay('fog', 1, 130, .8));
+        el.innerHTML = L.join('') + (has('bolt') ? '<b></b>' : '');
+      }
+      this.falling(); this.sayNow(); this.wake();
+    },
+    // (it falls on the whole house: not through the rooms of an open floor. Nothing moves while it isn't seen)
+    falling() { const on = !!this.falls && this.view === 'house' && !this.shaded; this.root.querySelector('.wx').classList.toggle('on', on); },
+    // c: {locale, zone} to show the time and date, or null
+    setClock(c) { const k = JSON.stringify(c || null); if (k === this.clockWas) return; this.clockWas = k; this.clock = c || null; this.sayNow(); },
+    sayNow() {
+      clearTimeout(this.nowT); if (this.gone) return; const el = this.root.querySelector('.now'), w = this.wx, c = this.clock, s = w && (SKY[w.is] || [w.is, 'cloud']); let html = '';
+      if (c) { const [t, d] = HouseView.timeNow(new Date(), c.locale, c.zone); html = `<b>${esc(t)}</b><span>${esc(d)}</span>`; this.nowT = setTimeout(() => this.sayNow(), 60050 - Date.now() % 60000); }
+      if (w) html += `<span class="w"><svg viewBox="0 0 24 24" aria-hidden="true">${WICON[s[1]]}</svg>${w.temp === null ? '' : `${w.temp}° · `}${esc(s[0])}</span>`;
+      if (html !== this.nowWas) { this.nowWas = html; el.innerHTML = html; el.hidden = !html; this.nowBox = html ? [0, 0, el.offsetLeft + el.offsetWidth + 6, el.offsetTop + el.offsetHeight + 4] : null; this.wake(); }
+    },
+  });
   window.HouseView = HouseView;
 
   // ---------- which rooms are lit ----------
@@ -1337,8 +1409,8 @@
     static getStubConfig() { return {}; }
     // the card's own settings in Home Assistant's editor
     static getConfigForm() {
-      const pick = (o) => ({select: {mode: 'dropdown', options: Object.entries(o).map(([value, label]) => ({value, label}))}}), N = {rotate: ['Turn slowly by itself', 'After it’s been left alone for a minute. Empty: only on a wall tablet, as House View’s settings say'], tablet: ['Wall tablet', 'Dims at night and shows the doorbell’s camera, as House View’s settings say'], view: ['Opens on', 'The whole house, all the floors side by side, or type a floor’s id'], daylight: ['Time of day', 'Empty: as House View’s settings say'], walls: ['Walls, inside', 'To start with, until the walls button is used'], control: ['Can be worked by tapping', 'Off: it only shows what’s on'], buttons: ['Show the buttons', 'For the floors, walls and energy'], height: ['Height', 'E.g. 500px. Not needed in a panel view']};
-      return {schema: [{name: 'rotate', selector: pick({on: 'On', off: 'Off'})}, {name: 'tablet', default: false, selector: {boolean: {}}}, {name: 'view', selector: {select: {...pick({house: 'The whole house', all: 'All floors'}).select, custom_value: true}}}, {name: 'daylight', selector: pick({sun: 'As outside', day: 'Always day', evening: 'Always evening'})}, {name: 'walls', selector: pick({cut: 'Cut away', up: 'Up', down: 'Down'})}, {name: 'control', default: true, selector: {boolean: {}}}, {name: 'buttons', default: true, selector: {boolean: {}}}, {name: 'height', selector: {text: {}}}], computeLabel: (s) => (N[s.name] || [])[0], computeHelper: (s) => (N[s.name] || [])[1]};
+      const pick = (o) => ({select: {mode: 'dropdown', options: Object.entries(o).map(([value, label]) => ({value, label}))}}), N = {rotate: ['Turn slowly by itself', 'After it’s been left alone for a minute. Empty: only on a wall tablet, as House View’s settings say'], tablet: ['Wall tablet', 'Dims at night and shows the doorbell’s camera, as House View’s settings say'], view: ['Opens on', 'The whole house, all the floors side by side, or type a floor’s id'], clock: ['Time and date', 'Over the picture. Empty: as House View’s settings say'], weather: ['Live weather', 'Rain, snow, fog and cloud on the house, and the temperature. Empty: as House View’s settings say'], daylight: ['Time of day', 'Empty: as House View’s settings say'], walls: ['Walls, inside', 'To start with, until the walls button is used'], control: ['Can be worked by tapping', 'Off: it only shows what’s on'], buttons: ['Show the buttons', 'For the floors, walls and energy'], height: ['Height', 'E.g. 500px. Not needed in a panel view']};
+      return {schema: [{name: 'rotate', selector: pick({on: 'On', off: 'Off'})}, {name: 'tablet', default: false, selector: {boolean: {}}}, {name: 'view', selector: {select: {...pick({house: 'The whole house', all: 'All floors'}).select, custom_value: true}}}, {name: 'clock', selector: pick({on: 'On', off: 'Off'})}, {name: 'weather', selector: pick({on: 'On', off: 'Off'})}, {name: 'daylight', selector: pick({sun: 'As outside', day: 'Always day', evening: 'Always evening'})}, {name: 'walls', selector: pick({cut: 'Cut away', up: 'Up', down: 'Down'})}, {name: 'control', default: true, selector: {boolean: {}}}, {name: 'buttons', default: true, selector: {boolean: {}}}, {name: 'height', selector: {text: {}}}], computeLabel: (s) => (N[s.name] || [])[0], computeHelper: (s) => (N[s.name] || [])[1]};
     }
     getCardSize() { return 9; }
     getGridOptions() { return {columns: 'full', rows: 8, min_rows: 5}; }
@@ -1389,11 +1461,17 @@
       this._say(''); this._seen = null; const v = this._view, c = this._config; v.setSun(this._sun()); v.setLights(roomLights(this._data.rooms, this._hass.states)); this._climate(); v.setHouse(this._data.house); v.bar.style.display = v.wbtn.style.display = v.ebtn.style.display = c.buttons === false ? 'none' : ''; v.show(this._keep || c.view || (this._data.view || {}).start || 'house', null, true); this._live();
     }
     _sun() { const w = this._data.view || {}; return HouseView.sunFrom({daylight: this._config.daylight || w.daylight, facing: w.facing}, this._hass.states['sun.sun']); }
-    _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = this._ids.map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); }
+    _live() { if (!this._view || !this._data) return; const S = this._hass.states, now = [...this._ids, this._sky()].map((e) => S[e]); if (this._seen && now.every((s, i) => s === this._seen[i])) return; this._seen = now; this._view.setLights(roomLights(this._data.rooms, S)); this._climate(); this._view.setSun(this._sun()); this._view.setWeather(HouseView.weatherFrom(S[this._wid])); const c = this._says(this._config.clock) ?? !!this._data.clock, h = this._hass; this._view.setClock(c ? {locale: h.locale, zone: (h.config || {}).time_zone} : null); }
+    _says(v) { return v === true || /^(on|true|yes)$/i.test(v) ? true : v === false || /^(off|false|no)$/i.test(v) ? false : null; }
+    // the weather entity it's from, or null. (One that's looked for is kept, and looked for again now and then if it goes)
+    _sky() {
+      const c = this._config.weather, on = this._says(c), all = this._data.weather || 'auto', set = on === false ? 'off' : /^weather\./.test(c || '') ? c : on && all === 'off' ? 'auto' : all, S = this._hass.states, st = S[this._wid], now = performance.now();
+      if (set !== this._wset || set === 'auto' && (!st || st.state === 'unavailable') && now - this._wat > 60000) { this._wset = set; this._wat = now; this._wid = HouseView.weatherId(set, S); } return this._wid;
+    }
     // what it does while it's left alone: as Settings › Wall tablet says for a tablet, and turning if `rotate` says so
     _alone() {
-      const c = this._config, t = this._data.tablet || {turn: true, after: 60, bell: true}, says = (v) => v === true || /^(on|true|yes)$/i.test(v) ? true : v === false || /^(off|false|no)$/i.test(v) ? false : null, r = says(c.rotate);
-      if (says(c.tablet)) return {...t, turn: r ?? t.turn}; const home = c.view || (this._data.view || {}).start || 'house'; return r ? {turn: true, after: t.after || 60, dim: false, bell: false, wall: false, home: home === 'all' ? 'house' : home} : null;
+      const c = this._config, t = this._data.tablet || {turn: true, after: 60, bell: true}, r = this._says(c.rotate);
+      if (this._says(c.tablet)) return {...t, turn: r ?? t.turn}; const home = c.view || (this._data.view || {}).start || 'house'; return r ? {turn: true, after: t.after || 60, dim: false, bell: false, wall: false, home: home === 'all' ? 'house' : home} : null;
     }
     // to another page of Home Assistant, as its own links do
     _go(path) { if (!/^\/(?!\/)/.test(path || '')) return false; history.pushState(null, '', path); window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}})); return true; }

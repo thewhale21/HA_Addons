@@ -13,6 +13,7 @@ from src.controls import valid_climate
 from src.lights import valid_rooms
 from src.links import valid_cameras, valid_car_stats, valid_energy, valid_parts, valid_things
 from src.pages import valid_pages
+from src.weather import valid_weather
 
 logger = logging.getLogger(__name__)
 
@@ -100,11 +101,12 @@ DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always eve
 # (src/links.py);
 # control: whether the page and the card can turn things on and off, or only show them;
 # see_in: whether the windows can be seen in through;
+# clock: the time and date over the picture; weather: "auto", "off" or the weather entity it's from (src/weather.py);
 # tablet: how a card on a wall tablet behaves while nobody's using it;
 # start: what it opens on ("house", "all" or a floor's id)
 DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "car_stats": {}, "cameras": {}, "pages": {}, "tap": "panel",
             "things": {}, "parts": {}, "energy": {}, "control": True,
-            "daylight": "sun", "facing": None, "start": "house", "decor": "season", "see_in": True, "tablet": dict(TABLET)}
+            "daylight": "sun", "facing": None, "start": "house", "decor": "season", "see_in": True, "clock": False, "weather": "auto", "tablet": dict(TABLET)}
 
 
 class AppSettings:
@@ -158,6 +160,12 @@ class AppSettings:
             if not isinstance(body["see_in"], bool):
                 raise ValueError("see_in must be true or false")
             out["see_in"] = body["see_in"]
+        if "clock" in body:
+            if not isinstance(body["clock"], bool):
+                raise ValueError("clock must be true or false")
+            out["clock"] = body["clock"]
+        if "weather" in body:
+            out["weather"] = valid_weather(body["weather"])
         if "tablet" in body:
             out["tablet"] = valid_tablet(body["tablet"])
         if "control" in body:

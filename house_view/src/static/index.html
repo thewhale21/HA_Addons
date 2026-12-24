@@ -496,6 +496,12 @@
         <div class="row" style="margin-top:0"><div class="grow">Show first<div class="note" style="margin:0">Here and on the dashboard card, unless the card says otherwise</div></div><select id="dl-start" aria-label="Opens on"></select></div>
       </div>
       <div class="card">
+        <h2>Time and weather</h2>
+        <div class="row" style="margin-top:0"><div class="grow">Show the time and date<div class="note" style="margin:0">Over the top left of the picture, here and on the dashboard card</div></div><label class="switch"><input type="checkbox" id="ck-on" aria-label="Show the time and date"><span></span></label></div>
+        <div class="row"><div class="grow">Live weather<div class="note" style="margin:0">Rain, snow, fog, cloud and storms on the house as they are outside, with the temperature. One card can differ: <code>clock</code> and <code>weather</code>, <code>on</code> or <code>off</code></div></div><label class="switch"><input type="checkbox" id="wx-on" aria-label="Live weather"><span></span></label></div>
+        <div class="row" id="wx-row"><div class="grow">Weather from<div class="note" style="margin:0" id="wx-say"></div></div><select id="wx-from" aria-label="Weather from"></select></div>
+      </div>
+      <div class="card">
         <h2>See-through windows<span class="spacer"></span><label class="switch"><input type="checkbox" id="si-on" aria-label="See-through windows"><span></span></label></h2>
         <div class="note" style="margin:0">Look into the rooms from outside, on the whole house. Turn it off if the house turns slowly on an old phone or tablet: the windows then only reflect, apart from any with a Christmas tree in them.</div>
       </div>
@@ -881,7 +887,7 @@ function lightHouse() {
   hv.view.setLights(HouseView.roomLights(hv.data.rooms, s.lights));
   hv.view.setAll(HouseView.readAll(hv.data, s.things));
   hv.view.setPages(hv.data.pages, hv.data.tap === 'page');
-  hv.view.setGlass(hv.data.see_in !== false); hv.view.setDecor(hv.data.decor);
+  hv.view.setGlass(hv.data.see_in !== false); hv.view.setDecor(hv.data.decor); hv.view.setClock(hv.data.clock ? {} : null); hv.view.setWeather(hv.data.weather === 'off' ? null : HouseView.weatherFrom(Object.values(s.weather || {})[0]));
   hv.view.setHere(HouseView.whatsHome(hv.data.cars, s.cars));
   hv.view.setClimate(HouseView.placeClimate(hv.data.climate, s.climate), hv.data.control !== false);
   hv.view.setSun(HouseView.sunFrom(hv.data.view, {attributes: s.sun || {}}));
@@ -899,10 +905,10 @@ function drawTip() {
 }
 $('ht-x').addEventListener('click', () => { $('house-tip').hidden = true; try { localStorage.setItem('house-view-tip', '1'); } catch (e) {} });
 function renderState(s) {
-  const was = JSON.stringify([(state || {}).lights, (state || {}).climate, (state || {}).cars, (state || {}).things, (state || {}).sun]);
+  const was = JSON.stringify([(state || {}).lights, (state || {}).climate, (state || {}).cars, (state || {}).things, (state || {}).sun, (state || {}).weather]);
   state = s;
   if (s.house_version !== hv.version) { hv.version = s.house_version; loadHouse(); }
-  else if (JSON.stringify([s.lights, s.climate, s.cars, s.things, s.sun]) !== was) { lightHouse(); if (activeTab === 'settings') { paintRooms(); if (rl.cars) drawCars(rl.cars, rl.home); } }
+  else if (JSON.stringify([s.lights, s.climate, s.cars, s.things, s.sun, s.weather]) !== was) { lightHouse(); if (activeTab === 'settings') { paintRooms(); if (rl.cars) drawCars(rl.cars, rl.home); } }
   const c = s.card || {}, el = $('s-card');
   const html = kv([['Card', !c.status ? 'Setting up…' : c.status === 'manual'
     ? `<span class="chip warn">Add it by hand</span><div class="sub">${esc(c.detail || '')}. Settings › Dashboards › ⋮ › Resources: <code>${esc(c.url || '')}</code> (JavaScript module)</div>`
@@ -917,7 +923,7 @@ const FACING = [['', 'As the house file says'], [0, 'North'], [45, 'North-east']
 async function refreshRooms(force) {
   let d, s; try { [d, s] = await Promise.all([api('rooms'), api('settings')]); } catch (e) { return; }
   if (force || !rl.ents.length || Date.now() - rl.at > 60000) { try { rl.ents = (await api('sensors/entities')).entities; rl.at = Date.now(); } catch (e) { rl.ents = []; } }
-  rl.settings = s; for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === (hv.data ? hv.data.decor : 'season')); $('ctl-on').checked = d.control !== false; $('si-on').checked = s.see_in !== false;
+  rl.settings = s; for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === (hv.data ? hv.data.decor : 'season')); $('ctl-on').checked = d.control !== false; $('si-on').checked = s.see_in !== false; drawSky(s);
   rl.n = rl.ents.length; Object.assign(rl, {places: d.places, floors: d.floors, rooms: d.rooms, climate: d.climate || {}, things: d.things || {}, linked: d.linked || {}, parts: d.parts || [], partDomains: d.partDomains || {}, pages: d.pages || {}, aircon: d.aircon || [], decorIn: d.decorIn || {}});
   await readBoards(); const now = JSON.stringify([rl.n, rl.rooms, rl.climate, rl.things, rl.linked, rl.pages, (rl.boards || []).length]); if (rl.now !== now) { rl.now = now; rl.rev = (rl.rev || 0) + 1; }
   drawCars(d.cars || [], d.home || {}); drawCarStats(d.cars || [], d.carStats || {}); drawCams(d.cameras || [], d.cams || {}); drawEnergy(d.energy || {}); drawTap(d.tap); drawTablet(s.tablet); drawRooms(); drawOutside(); drawStart(); if (rl.goTo) { const to = rl.goTo; rl.goTo = null; if (activeTab === 'settings') goRow(...to); }
@@ -1135,6 +1141,16 @@ $('ctl-on').addEventListener('change', async (e) => { const v = e.target.checked
 $('dl-mode').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {daylight: v})) refreshRooms(); });
 $('dl-facing').addEventListener('change', async (e) => { const v = e.target.value; e.target.blur(); if (await post('settings', {facing: v === '' ? null : Number(v)})) toast('Saved'); });
 $('si-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {see_in: v})) toast(v ? 'You can see in through the windows' : 'The windows only reflect now'); else e.target.checked = !v; });
+// the time and date, and the weather, over the house
+function drawSky(s) {
+  $('ck-on').checked = !!s.clock; $('wx-on').checked = s.weather !== 'off'; const el = $('wx-from'); $('wx-row').hidden = s.weather === 'off'; if (document.activeElement === el) return;
+  const L = rl.ents.filter((e) => e.entity_id.startsWith('weather.')).map((e) => [e.entity_id, e.name || e.entity_id]); if (/^weather\./.test(s.weather) && !L.some(([e]) => e === s.weather)) L.push([s.weather, s.weather]);
+  el.innerHTML = [['auto', 'Automatic'], ...L].map(([v, n]) => `<option value="${esc(v)}">${esc(n)}</option>`).join(''); el.value = s.weather === 'off' ? 'auto' : s.weather;
+  const w = Object.entries((state || {}).weather || {})[0]; $('wx-say').textContent = w ? `From ${w[1].attributes.friendly_name || w[0]}` : L.length ? '' : 'No weather in Home Assistant yet: add one in its Settings › Devices & services, e.g. Met.no';
+}
+$('ck-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {clock: v})) toast(v ? 'The time and date are over the house' : 'No time and date'); else e.target.checked = !v; });
+$('wx-on').addEventListener('change', async (e) => { const v = e.target.checked; if (await post('settings', {weather: v ? 'auto' : 'off'})) { toast(v ? 'The house has your weather' : 'No weather on the house'); refreshRooms(); } else e.target.checked = !v; });
+$('wx-from').addEventListener('change', async (e) => { const v = e.target.value; e.target.blur(); if (await post('settings', {weather: v})) { toast('Saved'); refreshRooms(); } });
 $('dc-mode').addEventListener('click', async (e) => { const v = e.target.dataset.v; if (v && await post('settings', {decor: v})) { for (const b of $('dc-mode').children) b.setAttribute('aria-pressed', b.dataset.v === v); toast({season: 'Up at their time of year', on: 'Up all year', off: 'Put away'}[v]); } });
 $('dl-start').addEventListener('change', async (e) => { const v = e.target.value; e.target.blur(); if (await post('settings', {start: v})) toast('Saved'); });
 $('hf-load').addEventListener('click', () => $('hf-file').click());
@@ -1504,6 +1520,7 @@ function setupRows() {
   set('look', 'How the house looks', [
     {t: 'Time of day and sun', id: 'daylight', icon: 'sun', sum: () => segOn('dl-mode') + ($('dl-facing').value ? ` · faces ${esc($('dl-facing').selectedOptions[0].textContent.toLowerCase())}` : '')},
     {t: 'Opens on', id: 'start', icon: 'play', sum: () => $('dl-start').selectedOptions[0] ? esc($('dl-start').selectedOptions[0].textContent) : ''},
+    {t: 'Time and weather', id: 'sky', icon: 'sun', sum: () => [chk('ck-on') ? 'Time and date' : '', chk('wx-on') ? 'Live weather' : ''].filter(Boolean).join(' · ') || 'Neither'},
     {t: 'See-through windows', id: 'seein', icon: 'eye', sum: () => chk('si-on') ? 'On: look into the rooms from outside' : 'Off: the windows only reflect'},
     {t: 'Decorations', id: 'decorations', icon: 'season', sum: () => segOn('dc-mode') + (decorsIn(null).length ? ` · outside: ${chosen(decorsIn(null))}` : '')},
   ]);

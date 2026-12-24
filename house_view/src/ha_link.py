@@ -34,7 +34,7 @@ SUPERVISOR_API = "http://supervisor/core/api"
 RECONNECT_DELAYS = (2, 5, 10, 20, 30, 60)
 STEADY_S = 30  # a link that lasted this long was working: the next reconnection starts from the shortest wait
 ENTITY_LIST_TTL_S = 30
-PICKER_DOMAINS = ("camera", "event", "light", "switch", "input_boolean", "climate", "device_tracker", "person", "binary_sensor",
+PICKER_DOMAINS = ("weather", "camera", "event", "light", "switch", "input_boolean", "climate", "device_tracker", "person", "binary_sensor",
                   "sensor", "cover", "media_player", "fan", "scene", "lock", "calendar")
 ALWAYS_WATCHED = ("sun.sun",)  # (the daylight on the house)
 

@@ -10,7 +10,7 @@ from typing import Optional
 
 from aiohttp import web
 
-from src import card_data, card_install, controls, lights, links, log_filters
+from src import card_data, card_install, controls, lights, links, log_filters, weather
 from src.api import create_api_app
 from src.app_settings import AppSettings
 from src.config import load_config
@@ -99,6 +99,13 @@ async def run() -> None:
     def senses() -> set:
         return links.camera_entities(settings.data, {c["id"] for c in cameras(store.house)})
 
+    found = {"weather": None}  # the weather entity it picked, when none's chosen
+
+    def sky() -> Optional[str]:
+        """The weather entity in use, if any."""
+        chosen = settings.data["weather"]
+        return None if chosen == "off" else found["weather"] if chosen == "auto" else chosen
+
     def others() -> set:
         """Everything else shown: in the rooms, moving the parts, and the energy readings."""
         return links.entities(settings.data, store.house, {r["id"] for f in places(store.house) for r in f["rooms"]})
@@ -118,12 +125,13 @@ async def run() -> None:
         state.things = links.trimmed(link.states, sorted(others() | car_stats() | senses()), senses())
         state.lit = [names[r] for r in names if r in lit]
         state.lit_outside, state.lit_decor = ([n for r, n in others_lit.get(k, {}).items() if r in lit] for k in ("*outside", "*decor"))
+        state.weather = weather.trimmed(link.states, sky())
         sun = (link.states.get("sun.sun") or {}).get("attributes") or {}
         state.sun = {k: sun[k] for k in ("azimuth", "elevation") if k in sun}
 
     def changed(_changes: Optional[dict] = None) -> None:
         """The house or a setting changed: follow its lights and thermostats, and tell the page and the card."""
-        link.watch({e for ids in in_use().values() for e in ids} | thermostats() | car_sensors() | others() | car_stats() | senses())
+        link.watch({e for ids in in_use().values() for e in ids} | thermostats() | car_sensors() | others() | car_stats() | senses() | {e for e in [sky()] if e})
         show_lights()
         state.house_version += 1
         wake.set()
@@ -131,6 +139,19 @@ async def run() -> None:
     async def entity_changed(entity_id: str, st: Optional[dict]) -> None:
         """A light, a thermostat, a car or the sun changed in Home Assistant (src/ha_link.py)."""
         show_lights()
+
+    async def find_weather() -> None:
+        """Picks Home Assistant's weather while none's chosen, once it's connected."""
+        while True:
+            if settings.data["weather"] == "auto" and link.connected:
+                try:
+                    e = weather.pick(await link.all_states())
+                    if e and e != found["weather"]:
+                        found["weather"] = e
+                        changed()
+                except Exception:
+                    logger.debug("Couldn't look for the weather", exc_info=True)
+            await asyncio.sleep(600 if found["weather"] else 20)
 
     link = HaLink(data_dir, state, on_entity_changed=entity_changed)
     changed()
@@ -153,7 +174,8 @@ async def run() -> None:
             pass
 
     tasks = [asyncio.create_task(link.run()), asyncio.create_task(card_setup(state, link, health.version)),
-             asyncio.create_task(card_data_loop(state, settings, store, cdata, wake, version))]
+             asyncio.create_task(card_data_loop(state, settings, store, cdata, wake, health.version)),
+             asyncio.create_task(find_weather())]
     try:
         await stop.wait()
         logger.info("Stopping")

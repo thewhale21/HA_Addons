@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.20.0 — Time, weather and hatchbacks
+
+- **Fix:** 0.19.1 couldn't start: its page didn't open, and the card stopped being kept
+  up to date.
+- **Feature:** the time and date over the picture. Turn them on in Settings › Look ›
+  Time and weather.
+- **Feature:** live weather on the house, from Home Assistant: rain, snow that settles,
+  sleet, hail, fog, cloud and lightning, with the temperature. It can be turned off
+  in the same place.
+- **Feature:** `clock` and `weather` on the dashboard card, for one that differs.
+- **Feature:** a car can be a small hatchback: pick its **Shape** on the Edit tab, or
+  `"kind": "hatch"` in the house file.
+
 ## 0.19.1 — Back in two taps, and no more old cards
 
 - **Change:** tapping outside the house goes back a step at a time: from a room to its
