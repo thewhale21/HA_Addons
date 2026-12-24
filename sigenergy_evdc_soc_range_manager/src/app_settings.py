@@ -28,6 +28,8 @@ NUMBERS = {
     "charge_stop_s": (0, 900),
     "house_retry_s": (0, 14400),
     "pause_check_s": (10, 900),
+    "raise_full_pct": (50, 100),
+    "raise_empty_pct": (0, 50),
     "rate_kw": (0, 100),
     "rate_full_kw": (0, 100),
     "rate_full_soc_pct": (0, 100),
@@ -38,7 +40,7 @@ NUMBERS = {
     "inverter_efficiency_pct": (50, 100),
     "dropout_alert": (0, 50),
 }
-BOOLS = ("setup_done", "observe_only", "flip_inverter_power", "pause_with_limits")
+BOOLS = ("setup_done", "observe_only", "flip_inverter_power", "pause_with_limits", "raise_limits")
 LISTS = tuple(LIST_DEFAULTS)
 # Settings › Seasonal look: a theme for each month (src/static/index.html, SEASONS), and the
 # month each shows in (0: off). Two in a month: the first here shows.

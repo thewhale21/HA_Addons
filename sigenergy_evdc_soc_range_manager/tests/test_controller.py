@@ -1210,3 +1210,110 @@ def test_time_to_full_and_to_empty(tmp_path):
     assert m.eta() == none
     look(5030, "Charging", "60", 6.4)
     assert m.snapshot(5030)["energy"]["to_full_min"] == 120
+
+
+# --- the top rate while the home battery is full or empty (Settings › Battery rates) --------
+
+
+def _home(home_soc, cl="8", dl="8", **kw):
+    st = _flow_states(kw.pop("running", "Charging"), "3", battery="0", soc=kw.pop("soc", "60"), home="0")
+    st["sensor.sigen_plant_battery_state_of_charge"] = {"state": str(home_soc), "attributes": {}}
+    st[CL], st[DL] = {"state": cl, "attributes": {}}, {"state": dl, "attributes": {}}
+    if kw:
+        st["input_select.sigenergy_evdc_charging_mode"] = {"state": kw["mode"], "attributes": {}}
+    return st
+
+
+def _raiser(tmp_path, **changes):
+    p = Limits()
+    return p, Manager(str(tmp_path), press=p.press, set_value=p.set_value), _entities(), _settings(raise_limits=True, **changes)
+
+
+def test_the_charging_limit_is_raised_while_the_home_battery_is_full(tmp_path):
+    p, m, ent, st = _raiser(tmp_path)
+    _run(m.step(_home(99), ent, st, now=1000.0))
+    assert p.values == []
+    _run(m.step(_home(100), ent, st, now=1010.0))
+    assert p.values == [(CL, 12.5)] and m.snapshot()["raised"] == {"charge": {"before": 8.0, "to": 12.5}}
+    _run(m.step(_home(100), ent, st, now=1012.0))  # (Home Assistant still shows 8: not taken as a change)
+    _run(m.step(_home(99, cl="12.5"), ent, st, now=1100.0))  # near enough
+    assert len(p.values) == 1
+    assert Manager(str(tmp_path)).raised["charge"]["before"] == 8.0  # kept over a restart
+    _run(m.step(_home(97.9, cl="12.5"), ent, st, now=1200.0))
+    assert p.values[1:] == [(CL, 8.0)] and m.raised == {}
+
+
+def test_the_discharging_limit_is_raised_while_the_home_battery_is_empty(tmp_path):
+    p, m, ent, st = _raiser(tmp_path, raise_empty_pct=5, rate_full_kw=11)
+    _run(m.step(_home(5, running="Discharging"), ent, st, now=1000.0))
+    assert p.values == [(DL, 11.0)]
+    _run(m.step(_home(8, dl="11", running="Discharging"), ent, st, now=1100.0))
+    assert p.values[1:] == [(DL, 8.0)]
+
+
+def test_raised_limits_go_back_when_unplugged_turned_off_or_stopping(tmp_path):
+    for k, end in enumerate(("unplugged", "off", "mode", "stopping")):
+        p, m, ent, st = _raiser(tmp_path / str(k))
+        _run(m.step(_home(100), ent, st, now=1000.0))
+        assert p.values == [(CL, 12.5)]
+        if end == "stopping":
+            _run(m.release(ent, st))
+        else:
+            after = _home(100, cl="12.5", running="Idle" if end == "unplugged" else "Charging",
+                          mode="Fast Charging" if end == "mode" else "V2X")
+            _run(m.step(after, ent, {**st, "raise_limits": end != "off"}, now=1100.0))
+        assert p.values[1:] == [(CL, 8.0)], end
+
+
+def test_limits_arent_raised_when_off_watching_at_0_or_already_higher(tmp_path):
+    p, m, ent, st = _raiser(tmp_path)
+    _run(m.step(_home(100), ent, {**st, "raise_limits": False}, now=1000.0))
+    _run(m.step(_home(100), ent, {**st, "observe_only": True}, now=1100.0))
+    _run(m.step(_home(100, cl="0"), ent, st, now=1200.0))
+    _run(m.step(_home(100, cl="25"), ent, st, now=1300.0))
+    assert p.values == [] and m.raise_problem is None
+    _run(m.step(_home(100, cl="unavailable"), ent, st, now=1400.0))
+    assert p.values == [] and "no reading" in m.raise_problem
+    _run(m.step(_home(50), ent, st, now=1500.0))
+    assert m.raise_problem is None
+
+
+def test_a_limit_changed_by_something_else_while_raised_is_left(tmp_path):
+    p, m, ent, st = _raiser(tmp_path)
+    _run(m.step(_home(100), ent, st, now=1000.0))
+    _run(m.step(_home(100, cl="6"), ent, st, now=1100.0))
+    _run(m.step(_home(100, cl="6"), ent, st, now=1200.0))
+    _run(m.step(_home(90, cl="6"), ent, st, now=1300.0))
+    assert p.values == [(CL, 12.5)] and m.raised == {}
+    _run(m.step(_home(100, cl="6"), ent, st, now=1400.0))  # the next time it's full
+    assert p.values[1:] == [(CL, 12.5)] and m.raised["charge"]["before"] == 6.0
+
+
+def test_a_raised_limit_and_a_pause(tmp_path):
+    p, m, ent, st = _raiser(tmp_path, pause_with_limits=True)
+    _run(m.step(_home(100), ent, st, now=1000.0))
+    _run(m.step(_home(100, cl="12.5", soc="85"), ent, st, now=1100.0))
+    assert m.paused_at == 1100.0 and p.values[1:] == [(CL, 0.0), (DL, 0.0)]
+    n = len(p.values)
+    _run(m.step(_home(90, cl="0", dl="0", soc="85"), ent, st, now=1150.0))
+    assert len(p.values) == n  # still paused: 0 kW
+    states = _home(90, cl="0", dl="0", soc="70")
+    states["sensor.sigen_inverter_dc_charger_output_power"]["state"] = "0"
+    _run(m.step(states, ent, st, now=1170.0))
+    assert m.paused_at is None and p.values[n:] == [(CL, 12.5), (DL, 8.0), (CL, 8.0)] and m.raised == {}
+
+
+def test_a_limit_that_cant_be_raised_says_so_and_is_tried_again(tmp_path):
+    p, m, ent, st = _raiser(tmp_path)
+
+    async def fails(entity, value):
+        p.values.append((entity, value))
+        raise RuntimeError("out of range")
+
+    m.set_value = fails
+    _run(m.step(_home(100), ent, st, now=1000.0))
+    _run(m.step(_home(100), ent, st, now=1010.0))
+    assert len(p.values) == 1 and "out of range" in m.raise_problem and m.raised == {}
+    m.set_value = p.set_value
+    _run(m.step(_home(100), ent, st, now=1070.0))
+    assert m.raised["charge"]["to"] == 12.5 and m.raise_problem is None

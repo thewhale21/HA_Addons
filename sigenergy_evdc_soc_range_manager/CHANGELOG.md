@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.74.0 — Top rate when the home battery is full or empty
+
+- **Feature:** Settings › Battery rates › **Use the top rate when the home battery
+  is full or empty** (off to start with). While the home battery is at 100% the
+  charger's charging power limit is raised to the **Top rate** (12.5 kW unless
+  you've changed it), and while it's at 0% its discharging power limit is. Each
+  goes back to what it was once the home battery is 2% away, the car's unplugged,
+  the mode is changed or the add-on stops. What counts as full and empty can be
+  changed there too, e.g. 5% if your battery stops at a reserve.
+- **Feature:** the Overview says when a limit is raised and why, and Health says if
+  one couldn't be.
+
 ## 0.73.1 — Seasonal surprises, smoother on phones
 
 - **Improvement:** the seasonal surprises take much less work to draw, so they run more

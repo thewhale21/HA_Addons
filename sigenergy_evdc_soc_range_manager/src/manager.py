@@ -35,6 +35,9 @@ SOC_TREND_MIN_S = 300  # ...and needs readings at least this far apart
 SOC_SAMPLES_KEEP_S = 7200
 RATE_SMOOTH_S = 60  # the car's rate for the time to full / empty is averaged over about this long
 NO_READING_HOLD_S = 300  # the charger's sensor unavailable: everything's kept as it was for this long
+RAISE_BACK_PCT = 2.0  # a raised power limit goes back once the home battery is this far from full (or empty)
+LIMITS_SETTLE_S = 30  # a power limit's reading isn't gone by this soon after it's set
+RAISE_RETRY_S = 60  # ...and one that couldn't be set is tried again after this
 MIN_RATE_KW = 0.05  # slower than this isn't going anywhere: no time to full or empty
 QUIET_RULES = ("press_gap",)  # decisions not logged when they change (they're about a press just made)
 
@@ -68,6 +71,9 @@ def _float(st: Optional[dict]) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return value if value == value else None  # not NaN
+
+
+_SIDES = {"charge": "charging power", "discharge": "discharging power"}
 
 
 def power_kw(st: Optional[dict]) -> Optional[float]:
@@ -236,6 +242,12 @@ class Manager:
         self.no_reading_since: Optional[float] = None  # the running state has had no reading since then
         self.limits_before: Optional[list] = None  # the power limits before a pause, to put back [charge, discharge]
         self._limit_now: list = [None, None]  # ...and what they read now
+        # Raised power limits (Settings › Battery rates): side -> {"before", "to"} kW, while raised
+        self.raised: dict = {}
+        self.raise_problem: Optional[str] = None  # why one couldn't be raised or put back
+        self._raise_left: set = set()  # sides changed by something else while raised: left until it's over
+        self._raise_wait = 0.0  # not tried again before this
+        self._limits_set_at: Optional[float] = None  # when this add-on last set a power limit
         self._rate: Optional[tuple] = None  # (direction, smoothed kW, time) while it charges or discharges
         self._load()
 
@@ -253,6 +265,8 @@ class Manager:
             self.presses_today, self.day = int(data.get("presses_today") or 0), data.get("day")
             before = data.get("limits_before")
             self.limits_before = before if isinstance(before, list) and len(before) == 2 else None
+            self.raised = {k: v for k, v in (data.get("raised") or {}).items()
+                           if k in ("charge", "discharge") and v["before"] > 0 and v["to"] > 0}
             self.paused_at = data.get("paused_at")  # (still paused over a restart: the limits are still 0)
         except FileNotFoundError:
             pass
@@ -267,7 +281,8 @@ class Manager:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"soc": self.soc, "soc_at": self.soc_at, "soc_before_plug_in": self.soc_before_plug_in,
                            "presses_today": self.presses_today, "day": self.day, "log": list(self.log),
-                           "paused_at": self.paused_at, "limits_before": self.limits_before}, f)
+                           "paused_at": self.paused_at, "limits_before": self.limits_before,
+                           "raised": self.raised}, f)
             os.replace(tmp, self._path)
         except Exception:
             logger.warning("Could not save the state", exc_info=True)
@@ -612,7 +627,82 @@ class Manager:
             else:
                 await self.act(decision.action, decision.rule, decision.reason, entities, settings, now)
         self.decision = decision
+        await self._raise_limits(entities, settings, now)
         return decision
+
+    # --- the top rate while the home battery is full or empty (Settings › Battery rates) ---
+
+    def _raise_wanted(self, side: str, settings: dict) -> bool:
+        """Should this side's power limit be raised? Charging: the home battery is full, so it needs
+        none of the power itself. Discharging: it's empty, so the car has the house to itself."""
+        i, soc = self.inputs, self.readings.get("home_soc")
+        if not settings.get("raise_limits") or not i.plugged_in:
+            return False
+        if i.mode_on is False and not self.readings.get("energy_mode"):
+            return False  # (not V2X or Solar Surplus: the charger's left to you)
+        if soc is None:
+            return side in self.raised  # (no reading for now: as it was)
+        back = RAISE_BACK_PCT if side in self.raised or side in self._raise_left else 0.0
+        if side == "charge":
+            return soc >= float(settings.get("raise_full_pct", 100)) - back
+        return soc <= float(settings.get("raise_empty_pct", 0)) + back
+
+    async def _raise_limits(self, entities: dict, settings: dict, now: float) -> None:
+        """Raise a power limit to the top rate while it's wanted, and put it back after."""
+        if self.inputs is None or self.paused_at is not None or self._restore:
+            return  # (paused: both are at 0 until it resumes)
+        if not self.raised and not any(self._raise_wanted(s, settings) for s in ("charge", "discharge")):
+            self.raise_problem = ("The car can't use the top rate: no home battery SoC sensor is set (Settings › Your sensors)"
+                                  if settings.get("raise_limits") and not entities.get("home_battery_soc") else None)
+        top = float(settings.get("rate_full_kw") or 0)
+        settled = self._limits_set_at is None or now - self._limits_set_at >= LIMITS_SETTLE_S
+        for k, side in enumerate(("charge", "discharge")):
+            entity, reading, was = entities.get(f"{side}_limit"), self._limit_now[k], self.raised.get(side)
+            wanted = self._raise_wanted(side, settings)
+            if not wanted:
+                self._raise_left.discard(side)
+            if was and settled and reading is not None and abs(reading - was["to"]) > 0.05:
+                logger.info("The %s limit was changed to %g kW by something else: left at that", _SIDES[side], reading)
+                del self.raised[side]
+                self._save()
+                if wanted:
+                    self._raise_left.add(side)
+                continue
+            if was:
+                value = top if wanted and top > was["before"] else was["before"]
+                if value == was["to"]:
+                    continue
+            else:
+                if not wanted or side in self._raise_left or not settled:
+                    continue
+                if not entity or reading is None:
+                    self.raise_problem = (f"The {_SIDES[side]} limit can't be raised to the top rate: "
+                                          + ("no entity is set for it" if not entity else f"{entity} has no reading")
+                                          + " (Settings › Your sensors)")
+                    continue
+                if reading <= 0 or reading >= top:
+                    continue  # (0: something's holding it off; or it's there already)
+                value = top
+            if not entity or bool(settings.get("observe_only")) or self.set_value is None or now < self._raise_wait:
+                continue
+            try:
+                await self.set_value(entity, value)
+            except Exception as err:
+                problem = f"Couldn't set the {_SIDES[side]} limit to {value:g} kW: {str(err) or type(err).__name__}"
+                if problem != self.raise_problem:
+                    logger.warning("%s (trying again every minute)", problem)
+                self.raise_problem, self._raise_wait = problem, now + RAISE_RETRY_S
+                continue
+            self._limits_set_at, self._limit_now[k], self.raise_problem = now, value, None
+            if was and value == was["before"]:
+                del self.raised[side]
+                logger.info("The %s limit is back to %g kW", _SIDES[side], value)
+            else:
+                self.raised[side] = {"before": was["before"] if was else reading, "to": value}
+                soc = self.readings.get("home_soc")
+                logger.info("The %s limit is raised to %g kW: the home battery is at %s", _SIDES[side], value,
+                            "?" if soc is None else f"{soc:g}%")
+            self._save()
 
     @staticmethod
     def _top_rate(settings: dict) -> float:
@@ -641,7 +731,7 @@ class Manager:
         try:
             for entity, value in limits:
                 await self.set_value(entity, value)
-            self._restore = False
+            self._restore, self._limits_set_at = False, now
             self._restore_warned = False
             self.limits_before = None
             self._save()
@@ -660,6 +750,8 @@ class Manager:
             self._save()
         if self._restore:
             await self._put_limits_back(entities, settings, time.time())
+        if self.raised:  # (and a raised one goes back too)
+            await self._raise_limits(entities, {**settings, "raise_limits": False}, time.time())
 
     async def _end_pause(self, why: str, stop: bool, entities: dict, settings: dict, now: float) -> None:
         """A pause that can't or shouldn't go on: Stop pressed first if it should stay stopped,
@@ -724,9 +816,11 @@ class Manager:
             else:
                 try:
                     if pause:
-                        self.limits_before = list(self._limit_now)  # (kept first: one may be set and the other fail)
+                        self.limits_before = [self.raised[s]["to"] if s in self.raised else v for s, v in
+                                              zip(("charge", "discharge"), self._limit_now)]  # (kept first: one may be set and the other fail)
                     for entity, value in zip(limits, values):
                         await self.set_value(entity, value)
+                    self._limits_set_at = now
                     entry["pressed"] = True
                     self.unanswered = 0
                     if pause:
@@ -991,6 +1085,7 @@ class Manager:
             "active_since": _iso(self.active_since),
             "presses_today": self.presses_today,
             "paused": self.paused_at is not None, "paused_at": _iso(self.paused_at), "pause_failed": self.pause_failed,
+            "raised": {k: dict(v) for k, v in self.raised.items()}, "raise_problem": self.raise_problem,
             "last_action": next((x for x in reversed(self.log) if x.get("action") in ("start", "stop")), None),
             "log": [x for x in self.log if x.get("action") != "limits"][-5:][::-1],  # (the Overview shows 3; the rest via /api/history)
             "energy": {**self.energy(), **self.eta()},
