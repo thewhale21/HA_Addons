@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 — The battery's charge
+
+- **Feature:** a bar of light up the side of the battery shows how full it is:
+  green, amber under 20% and red under 10%, with a pale tip while it's
+  charging. It uses the battery charge picked in **Settings › Energy**.
+
 ## 0.11.1 — How to connect your lights
 
 - **Docs:** a how-to for connecting lights: in **Settings › Rooms and lights**,

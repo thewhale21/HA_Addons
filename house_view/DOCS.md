@@ -28,6 +28,9 @@ con.
 - **Tap the battery** (or inverter) for solar, battery, grid, house and car
   charger readings. E on a keyboard does the same. With no battery in the house
   file there's an **Energy** button at the bottom left instead.
+- **The bar on the battery** is how full it is: green, amber under 20%, red
+  under 10%, with a pale tip while it's charging. It's there once the battery's
+  charge is chosen in Settings › Energy.
 - **The Heating button** (bottom left) shows the whole house's temperature and
   opens its thermostat. Orange means it's heating, blue cooling.
 - With your device's reduced motion setting on, it goes straight from one
