@@ -141,6 +141,7 @@
     precision mediump float; flat in float vM; in float vOver; void main() { if (vOver > 0. || vM > 8.5 && vM < 10.5 || vM > 23.5) discard; }`;
   // ---------- the builder ----------
   const hex = (h) => { const s = String(h || '#cccccc'); return [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255); };
+  const mixOf = (a, b, t) => { const p = hex(a), q = hex(b); return '#' + p.map((v, i) => clamp(v + (q[i] - v) * t)).map((v) => round(v * 255).toString(16).padStart(2, '0')).join(''); };
   const shadeOf = (h, k) => { const c = hex(h).map((v) => clamp(k > 0 ? v + (1 - v) * k : v * (1 + k))); return '#' + c.map((v) => round(v * 255).toString(16).padStart(2, '0')).join(''); };
   // Triangles for one part of the house (a floor, a roof...): 16 numbers a corner
   class Mesh {
@@ -444,7 +445,7 @@
     picture(M, o) { const w = o.w || .7, h = o.h || .5, z = o.z0 || 1.35; M.wall = [1, 0, 0]; M.box(-w / 2, -.02, z, w / 2, .01, z + h, '#2a2723'); M.box(-w / 2 + .04, -.025, z + .04, w / 2 - .04, -.02, z + h - .04, o.c || '#8fb0c0'); M.wall = [0, 0, 0]; },
     officechair(M, o) { const c = o.c || '#2f3238', b = '#1c1d20'; for (let i = 0; i < 5; i++) { const a = i * 1.257; M.limb([0, 0, .1], [cos(a) * .3, sin(a) * .3, .06], .022, .016, b); M.ball(cos(a) * .3, sin(a) * .3, .035, .035, b, 0, 1, 6); } M.tube(0, 0, .1, .44, .025, .025, b); M.box(-.25, -.25, .44, .25, .24, .52, c); for (const s of [-1, 1]) { M.box(s * .29 - .02, -.02, .5, s * .29 + .02, .05, .68, b); M.box(s * .29 - .035, -.16, .68, s * .29 + .035, .12, .71, b); } M.box(-.22, .22, .56, .22, .28, o.tall ? 1.32 : 1.08, c); if (o.c2) { M.box(-.1, .205, .6, .1, .22, o.tall ? 1.28 : 1.04, o.c2); M.box(-.09, -.24, .52, .09, .2, .535, o.c2); for (const s of [-1, 1]) M.box(s > 0 ? .22 : -.27, .17, .62, s > 0 ? .27 : -.22, .28, 1.1, o.c2); } },
     // a pair of curtains, drawn back, on a pole: w across them both, z0 to z1
-    curtains(M, o) { const w = o.w || 1.8, c = o.c || '#8a8f86', z0 = o.z0 ?? .7, z1 = o.z1 || 2.25, f = lerp(o.fold || .28, w / 2, o.shut || 0); for (const s of [-1, 1]) for (let i = 0; i < 5; i++) { const x = s * (w / 2 - f * (i + .5) / 5); M.tube(x, i % 2 ? .02 : -.01, z0, z1, min(.05, f / 8) + f * .02, f / 10, i % 2 ? c : shadeOf(c, -.09), 0, 8, false); } M.box(-w / 2 - .08, -.01, z1, w / 2 + .08, .015, z1 + .025, o.pole || '#4a4b4e'); for (const s of [-1, 1]) M.ball(s * (w / 2 + .1), .002, z1 + .012, .03, o.pole || '#4a4b4e', 0, 1, 8); },
+    curtains(M, o) { const w = o.w || 1.8, c = o.c || '#8a8f86', z0 = o.z0 ?? .7, z1 = o.z1 || 2.25, f = lerp(o.fold || .28, w / 2, o.shut || 0); const n = max(5, round(w / .34)); for (const s of [-1, 1]) for (let i = 0; i < n; i++) { const x = s * (w / 2 - f * (i + .5) / n), e = f / n; M.tube(x, i % 2 ? .02 : -.01, z0, z1, n > 5 ? max(min(.05, e * .7), e * .64) : min(.05, f / 8) + f * .02, e / 2, i % 2 ? c : shadeOf(c, -.09), 0, 8, false); } M.box(-w / 2 - .08, -.01, z1, w / 2 + .08, .015, z1 + .025, o.pole || '#4a4b4e'); for (const s of [-1, 1]) M.ball(s * (w / 2 + .1), .002, z1 + .012, .03, o.pole || '#4a4b4e', 0, 1, 8); },
     clock(M, o) { const r = o.r0 || .36, z = o.z0 || 1.72; disc(M, 0, -.03, z, r, '#17181b'); disc(M, 0, -.036, z, r * .87, '#292b2f'); for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI, l = r * .12; M.box(cos(a) * r * .72 - l / 2, -.044, z + sin(a) * r * .72 - l, cos(a) * r * .72 + l / 2, -.037, z + sin(a) * r * .72 + l, '#f0efe9'); } M.box(-.008, -.046, z, .008, -.04, z + r * .5, '#f0efe9'); M.box(0, -.046, z - .008, r * .36, -.04, z + .008, '#f0efe9'); },
     mirror(M, o) { const r = o.r0 || .42, z = o.z0 || 1.4; const n = 32, P = (q, y) => Array.from({length: n}, (_, i) => [cos(i / n * 2 * PI) * q, y, z + sin(i / n * 2 * PI) * q]), A = P(r, -.03), B = P(r - .02, -.031), C = P(r, .01); for (let i = 0; i < n; i++) { const j = (i + 1) % n; M.face([A[i], A[j], B[j], B[i]], '#141517', 0, null, [0, -1, 0]); M.face([C[i], C[j], A[j], A[i]], '#141517'); for (const [p, q] of [[B[i], B[j]]]) M.face([[0, -.028, z], p, q], '#c3d0d6', MAT.screen, null, [0, -1, 0]); } },
     // a wall shelf; ivy: 1 with trailing leaves
@@ -511,6 +512,10 @@
     cable(M, o) { const a = o.z0 ?? .8, [X, Y, Z] = o.to || [1, 1, 1], u = [X - o.x, Y - o.y], n = 26, c = o.c || '#17181b', P = (t) => { const q = .22, z = t < q ? lerp(a, .03, smooth(t / q)) : t > 1 - q ? lerp(.03, Z, smooth((t - 1 + q) / q)) : .03, b = sin(t * PI * 2) * .22, l = hypot(...u) || 1; return [u[0] * t - u[1] / l * b, u[1] * t + u[0] / l * b, z]; }; for (let i = 0; i < n; i++) M.limb(P(i / n), P((i + 1) / n), .02, .02, c, 6); M.ball(0, 0, a, .05, c, 0, 1, 8); },
     // a brick gate pier with a pointed cap
     pier(M, o) { const w = (o.w || .42) / 2, h = o.h || 1.35, c = o.c || '#a9553c', k = w + .06, q = shadeOf(c, -.1); M.box(-w, -w, 0, w, w, h, c, MAT.brick); M.box(-k, -k, h, k, k, h + .08, q); for (const [a, b] of [[[-k, -k], [k, -k]], [[k, -k], [k, k]], [[k, k], [-k, k]], [[-k, k], [-k, -k]]]) M.face([[...a, h + .08], [...b, h + .08], [0, 0, h + .3]], q, 0, null, unit([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, k])); },
+    // a drainage channel w long, set in the paving, with a slotted grate
+    drain(M, o) { const w = o.w || 2, d = (o.d || .13) / 2, c = o.c || '#8e9296', z = .036, n = max(1, round(w / .07)); M.box(-w / 2, -d, 0, w / 2, d, z, c); for (let i = 0; i < n; i++) { const x = -w / 2 + (i + .5) * w / n; for (const [a, b] of [[-d * .72, -d * .08], [d * .08, d * .72]]) M.face([[x - .014, a, z + .001], [x + .014, a, z + .001], [x + .014, b, z + .001], [x - .014, b, z + .001]], '#1d1f22', 0, null, [0, 0, 1]); } for (let x = -w / 2 + 1; x < w / 2 - .05; x++) M.face([[x - .004, -d, z + .002], [x + .004, -d, z + .002], [x + .004, d, z + .002], [x - .004, d, z + .002]], shadeOf(c, -.45), 0, null, [0, 0, 1]); },
+    // a tree h high: its kind is one of TREES, or tree (evergreen), fir, spiky or bare
+    tree(M, o) { buildTree(M, 0, 0, o.h || 4, o.kind || 'oak', round((o.x || 0) * 70 + (o.y || 0) * 10) / 10, o.x || 0); },
     bbq(M) { M.box(-.5, -.25, .1, .5, .25, .8, '#5d1f22'); M.box(-.35, -.27, .8, .35, .27, 1.05, '#2a2b2f'); M.box(-.75, -.2, .78, -.5, .2, .82, '#3a3b40'); M.box(.5, -.2, .78, .75, .2, .82, '#3a3b40'); },
     pots(M) { for (const [x, y, r, c] of [[-.4, 0, .2, '#4a6076'], [0, .1, .24, '#8c5a3c'], [.45, -.05, .18, '#d8d3c8']]) { M.tube(x, y, 0, r * 1.5, r * .8, r, c, 0, 14); M.ball(x, y, r * 2, r * 1.2, ['#5f9152', '#4f7d46', '#7ba35c'][floor(r * 14) % 3], MAT.leaves, .9, 8, .6, x * 9); } },
     bins(M) { for (const [x, c] of [[-.4, '#2f3338'], [.35, '#2c5a34']]) { M.box(x - .28, -.32, .06, x + .28, .32, .98, c); M.box(x - .3, -.36, .98, x + .3, .34, 1.05, shadeOf(c, .1)); } },
@@ -532,12 +537,37 @@
   const furniture = (M, it, F) => { const fn = PIECES[it.t]; if (!fn || it.away) return; if (it.ext || it.out) { const b = [0, it.out ? -1 : 1, 0], n = M.mn ? M.mn(b) : b; M.wall = [2.5, n[0], n[1]]; } else if (it.cut) M.wall = [1.5, 0, 0]; fn(M, it, F); M.wall = [0, 0, 0]; };
 
   // ---------- roofs, porches, chimneys ----------
+  // (the roof a roof window or solar panel is on, and how it lies there: along the ridge, up the slope, out of it)
+  const roofUnder = (B, r) => B.roofs.find((q) => q.id === r.on && q.rect) || B.roofs.find((q) => q.rect && q.over === r.over);
+  function layOn(on, r) {
+    const z = (x, y) => roofZ(on, x, y) + (on.t === 'flat' ? .11 : 0), e = .02, gx = (z(r.x + e, r.y) - z(r.x - e, r.y)) / (2 * e), gy = (z(r.x, r.y + e) - z(r.x, r.y - e)) / (2 * e), n = unit([-gx, -gy, 1]), a = abs(gx) > abs(gy) ? [0, 1, 0] : [1, 0, 0], b = unit(cross(n, a)), O = [r.x, r.y, z(r.x, r.y)], cnt = r.n || 1;
+    return {n, Q: (u, v, h) => O.map((q, i) => q + a[i] * u + b[i] * v + n[i] * h), mid: Array.from({length: cnt}, (_, i) => (i - (cnt - 1) / 2) * (r.w + .03))};
+  }
+  // (a flat shape, [u, v] points, cut up round the holes in it: [u0, v0, u1, v1] each)
+  function cutRound(P, holes) {
+    if (!holes.length) return [P];
+    const side = (P, k, c, s) => { const out = []; P.forEach((p, i) => { const q = P[(i + 1) % P.length], a = (p[k] - c) * s, b = (q[k] - c) * s; if (a >= 0) out.push(p); if ((a > 0 && b < 0) || (a < 0 && b > 0)) { const t = a / (a - b); out.push([lerp(p[0], q[0], t), lerp(p[1], q[1], t)]); } }); return out; };
+    const cuts = (k) => [-1e3, ...[...new Set(holes.flatMap((h) => [h[k], h[k + 2]]))].sort((a, b) => a - b), 1e3], us = cuts(0), vs = cuts(1), out = [];
+    for (let j = 1; j < vs.length; j++) for (let i = 1; i < us.length; i++) {
+      const m = [(us[i - 1] + us[i]) / 2, (vs[j - 1] + vs[j]) / 2]; if (holes.some((h) => m[0] > h[0] && m[0] < h[2] && m[1] > h[1] && m[1] < h[3])) continue;
+      const C = side(side(side(side(P, 0, us[i - 1], 1), 0, us[i], -1), 1, vs[j - 1], 1), 1, vs[j], -1); if (C.length > 2) out.push(C);
+    }
+    return out;
+  }
   function buildRoof(M, B, r) {
+    // (roof windows you can see in through: the opening under each, a little way under its frame)
+    const LIGHTS = r.glass && r.rect ? B.roofs.filter((q) => q.t === 'rooflight' && (roofUnder(B, q) || {}).rect === r.rect) : [], IN = .05;
+    const openings = LIGHTS.flatMap((q) => { const {Q, mid} = layOn(r, q), w = q.w / 2 - IN, l = q.l / 2 - IN; return mid.map((c) => [Q(c - w, -l, 0), Q(c + w, -l, 0), Q(c + w, l, 0), Q(c - w, l, 0)]); });
     const TILE = r.tiles || B.tiles || '#6a4a3c', mat = MAT[r.mat || 'rooftile']; M.room = -1; M.wall = [0, 0, 0];
     // (a slope: its edge at the bottom from a to b, its top from d to c; tiles run up it)
     const slope = (a, b, c, d, th = .09) => {
       const e = [0, 1, 2].map((i) => b[i] - a[i]), n = unit(cross(e, [0, 1, 2].map((i) => d[i] - a[i]))), N = n[2] < 0 ? n.map((v) => -v) : n, U = unit(e), V = unit(cross(N, U)), s = V[2] < 0 ? -1 : 1, up = (p) => p.map((v, i) => v + N[i] * th), P = [a, b, c, d].filter((p, i, A) => hypot(...p.map((v, k) => v - A[(i + 1) % 4][k])) > 1e-3);
-      M.face(P.map(up), TILE, mat, P.map((p) => { const q = p.map((v, i) => v - a[i]); return [dot(q, U), s * dot(q, V)]; }), N); M.face(P, '#e9e4da', 0, null, N.map((v) => -v)); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; M.face([p, q, up(q), up(p)], shadeOf(TILE, -.3), 0); }); return {n: N, up};
+      const flat = (p) => { const q = p.map((v, i) => v - a[i]); return [dot(q, U), s * dot(q, V)]; }, solid = ([x, y]) => a.map((v, i) => v + U[i] * x + V[i] * s * y), F = P.map(flat), Z = [0, 1].map((k) => [min(...F.map((p) => p[k])), max(...F.map((p) => p[k]))]), under = N.map((v) => -v);
+      const mine = openings.filter((h) => { const m = h[0].map((v, i) => (v + h[2][i]) / 2), q = flat(m); return abs(dot(m.map((v, i) => v - a[i]), N)) < .05 && F.every((p, i) => { const t = F[(i + 1) % F.length], w = F[(i + 2) % F.length], k = (o) => (t[0] - p[0]) * (o[1] - p[1]) - (t[1] - p[1]) * (o[0] - p[0]); return k(q) * k(w) > 0; }); });
+      const holes = mine.map((h) => { const q = h.map(flat), u = q.map((p) => p[0]), v = q.map((p) => p[1]); return [max(min(...u), Z[0][0]), max(min(...v), Z[1][0]), min(max(...u), Z[0][1]), min(max(...v), Z[1][1])]; });
+      for (const C of cutRound(F, holes)) { const Q = C.map(solid); M.face(Q.map(up), TILE, mat, C, N); M.face(Q, '#e9e4da', 0, null, under); }
+      for (const [u0, v0, u1, v1] of holes) { const c = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(solid), m = c[0].map((v, i) => (v + c[2][i]) / 2); c.forEach((p, i) => { const q = c[(i + 1) % 4], t = (o) => o.map((v, k) => v + N[k] * .16), w = p.map((v, k) => m[k] - (v + q[k]) / 2); M.face([p, q, t(q), t(p)], '#f3f2ee', 0, null, unit(w)); }); }
+      P.forEach((p, i) => { const q = P[(i + 1) % P.length]; M.face([p, q, up(q), up(p)], shadeOf(TILE, -.3), 0); }); return {n: N, up};
     };
     const gutter = (a, b) => { const y = hypot(b[0] - a[0], b[1] - a[1]); M.at(a[0], a[1], a[2], atan2(b[1] - a[1], b[0] - a[0]) * 180 / PI, () => M.box(0, -.07, -.1, y, .05, .0, r.gutter || '#1f2125')); };
     if (r.t === 'gable') {
@@ -557,7 +587,7 @@
         for (const s of [-1, 1]) { const g = P(at + q * .12, m + s * (half + o), ez), t = P(at + q * .12, m, r.ridge), d = (p) => [p[0], p[1], p[2] - .2]; M.face([g, t, d(t), d(g)], r.barge || '#f6f5f0', 0, null, N); } });
     } else if (r.t === 'flat') {
       // (z the top of it; with a parapet its walls carry on up round it, or else it hangs over them a little)
-      const [x0, y0, x1, y1] = r.rect, p = r.parapet || 0, o = p ? -.02 : r.over_ ?? .12, c = r.c || '#5d5f63', trim = r.trim || '#f3f2ee'; M.box(x0 - o, y0 - o, r.z - .2, x1 + o, y1 + o, r.z - .02, trim); M.box(x0 - o + .03, y0 - o + .03, r.z - .02, x1 + o - .03, y1 + o - .03, r.z, c, MAT.concrete);
+      const [x0, y0, x1, y1] = r.rect, p = r.parapet || 0, o = p ? -.02 : r.over_ ?? .12, c = r.c || '#5d5f63', trim = r.trim || '#f3f2ee'; const holes = openings.map((h) => [0, 1].map((k) => min(...h.map((p) => p[k]))).concat([0, 1].map((k) => max(...h.map((p) => p[k]))))), slab = (e, z0, z1, ...a) => { for (const C of cutRound([[x0 - o + e, y0 - o + e], [x1 + o - e, y0 - o + e], [x1 + o - e, y1 + o - e], [x0 - o + e, y1 + o - e]], holes)) { const X = C.map((p) => p[0]), Y = C.map((p) => p[1]); M.box(min(...X), min(...Y), z0, max(...X), max(...Y), z1, ...a); } }; slab(0, r.z - .2, r.z - .02, trim); slab(.03, r.z - .02, r.z, c, MAT.concrete);
       if (p) { const [k, mt] = SKINS[r.skin || 'brick'] || SKINS.brick, col = (r.skin || 'brick') === 'brick' && B.brick ? B.brick : k, w = .22, t = r.z + p; for (const b of [[x0, y0, x1, y0 + w], [x0, y1 - w, x1, y1], [x0, y0 + w, x0 + w, y1 - w], [x1 - w, y0 + w, x1, y1 - w]]) { M.box(b[0], b[1], r.z - .24, b[2], b[3], t, col, MAT[mt]); M.box(b[0] - .03, b[1] - .03, t, b[2] + .03, b[3] + .03, t + .05, r.coping || '#cfcac0', MAT.concrete); } }
     } else if (r.t === 'lean') { const [x0, y0, x1, y1] = r.rect, k = (r.z1 - r.z0) / (y1 - y0), o = .22; slope([x0 - .08, y1 + o, r.z1 + k * o], [x1 + .02, y1 + o, r.z1 + k * o], [x1 + .02, y0, r.z0], [x0 - .08, y0, r.z0]); gutter([x0 - .08, y1 + o, r.z1 + k * o + .02], [x1 + .02, y1 + o, r.z1 + k * o + .02]); } else if (r.t === 'frontgable') {
       // (a small gable over a bay: its face, and its roof running back into the main one)
@@ -566,9 +596,8 @@
       M.at(m, y - .16, ridge + .05, 90, () => M.box(0, -.09, 0, back - y + .1, .09, .07, shadeOf(TILE, -.12)));
     } else if (r.t === 'chimney') { const {x, y, z0, z1, w = .6, d = 1} = r; M.box(x - w / 2, y - d / 2, z0, x + w / 2, y + d / 2, z1, r.c || B.brick || '#a9553c', MAT.brick); M.box(x - w / 2 - .06, y - d / 2 - .06, z1 - .14, x + w / 2 + .06, y + d / 2 + .06, z1, shadeOf(r.c || B.brick || '#a9553c', -.08), MAT.brick); for (let i = 0; i < (r.pots || 2); i++) M.tube(x, y - d / 2 + (i + .5) * d / (r.pots || 2), z1, z1 + .32, .11, .09, '#c06a48', 0, 12); } else if (r.t === 'solar' || r.t === 'rooflight') {
       // (laid on the slope under it: x, y its middle; w along the ridge, l up the slope)
-      const on = B.roofs.find((q) => q.id === r.on && q.rect) || B.roofs.find((q) => q.rect && q.over === r.over); if (!on) return; const z = (x, y) => roofZ(on, x, y) + (on.t === 'flat' ? .11 : 0);
-      const e = .02, gx = (z(r.x + e, r.y) - z(r.x - e, r.y)) / (2 * e), gy = (z(r.x, r.y + e) - z(r.x, r.y - e)) / (2 * e), n = unit([-gx, -gy, 1]), a = abs(gx) > abs(gy) ? [0, 1, 0] : [1, 0, 0], b = unit(cross(n, a)), O = [r.x, r.y, z(r.x, r.y)], Q = (u, v, h) => O.map((q, i) => q + a[i] * u + b[i] * v + n[i] * h), cnt = r.n || 1, gap = .03, W = r.w, L = r.l;
-      for (let i = 0; i < cnt; i++) { const c0 = (i - (cnt - 1) / 2) * (W + gap), P = (h, k = 0) => [Q(c0 - W / 2 + k, -L / 2 + k, h), Q(c0 + W / 2 - k, -L / 2 + k, h), Q(c0 + W / 2 - k, L / 2 - k, h), Q(c0 - W / 2 + k, L / 2 - k, h)], lo = P(.08), hi = P(r.t === 'solar' ? .17 : .16); M.room = -1; for (let j = 0; j < 4; j++) M.face([lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j]], r.t === 'solar' ? '#14161c' : '#4b4a48'); if (r.glass && r.t === 'rooflight') { const n0 = P(.17, .07), e = hi; for (let j = 0; j < 4; j++) M.face([e[j], e[(j + 1) % 4], n0[(j + 1) % 4], n0[j]], '#4b4a48', 0, null, n); } else M.face(hi, r.t === 'solar' ? '#101a30' : '#4b4a48', r.t === 'solar' ? MAT.solar : 0, r.t === 'solar' ? [[0, 0], [W, 0], [W, L], [0, L]] : null, n); if (r.t === 'rooflight') { M.room = r.room ?? -1; M.face(P(.17, .07), '#a9c6da', r.glass ? MAT.clear : MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], n); M.room = -1; } }
+      const on = roofUnder(B, r); if (!on) return; const {n, Q, mid} = layOn(on, r), W = r.w, L = r.l;
+      for (const c0 of mid) { const P = (h, k = 0) => [Q(c0 - W / 2 + k, -L / 2 + k, h), Q(c0 + W / 2 - k, -L / 2 + k, h), Q(c0 + W / 2 - k, L / 2 - k, h), Q(c0 - W / 2 + k, L / 2 - k, h)], lo = P(.08), hi = P(r.t === 'solar' ? .17 : .16); M.room = -1; for (let j = 0; j < 4; j++) M.face([lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j]], r.t === 'solar' ? '#14161c' : '#4b4a48'); if (r.glass && r.t === 'rooflight') { const n0 = P(.17, .07), e = hi; for (let j = 0; j < 4; j++) M.face([e[j], e[(j + 1) % 4], n0[(j + 1) % 4], n0[j]], '#4b4a48', 0, null, n); } else M.face(hi, r.t === 'solar' ? '#101a30' : '#4b4a48', r.t === 'solar' ? MAT.solar : 0, r.t === 'solar' ? [[0, 0], [W, 0], [W, L], [0, L]] : null, n); if (r.t === 'rooflight') { M.room = r.room ?? -1; M.face(P(.17, .07), '#a9c6da', r.glass ? MAT.clear : MAT.glass, [[0, -1], [1, -1], [1, 1], [0, 1]], n); M.room = -1; } }
     }
   }
   // An open porch behind a round arch in the front wall: brick piers, the arch, and the wall above
@@ -581,6 +610,41 @@
     M.box(m - .09, y0 - .05, spring + R - .02, m + .09, y0, spring + R + .34, shadeOf(c, -.3)); M.wall = [0, 0, 0]; M.box(x0 + .1, y0 + .02, 0, x1, p.back, .09, '#b9b2a6', MAT.slabs); if (p.back > y1) { M.wall = [2, -1, 0]; M.box(x0, y1, 0, x0 + .24, p.back, top, c, MAT.brick); M.wall = [0, 0, 0]; }
   }
 
+  // ---------- trees ----------
+  // Those that change with the year, by the day of it: their leaves out from leaf[0] and all out by leaf[1], turning
+  // over `turn`, down over `fall`; bloom: blossom from, at its best from and to, and gone; fruit: from and to
+  const TREES = {
+    oak: {bark: '#6b5847', leaf: [106, 134], turn: [284, 312], fall: [300, 341], green: ['#5f8a42', '#6d9749', '#527a3a'], autumn: ['#b0742f', '#97602b', '#c18b3c']},
+    beech: {bark: '#8a8279', leaf: [104, 128], turn: [278, 302], fall: [298, 338], green: ['#6c9a45', '#7ba950', '#5e8a3d'], autumn: ['#c0692a', '#a9562a', '#d08a3a']},
+    maple: {bark: '#76675a', leaf: [100, 124], turn: [264, 290], fall: [288, 322], green: ['#6a9746', '#5c883e', '#78a550'], autumn: ['#c73e26', '#d9622a', '#a92c26']},
+    birch: {bark: '#dcd8cf', slim: .62, leaf: [93, 118], turn: [266, 288], fall: [284, 318], green: ['#86ad52', '#7aa24a', '#93b95d'], autumn: ['#e0b23a', '#d19c2e', '#ecc654']},
+    cherry: {bark: '#6d4a40', low: 1, leaf: [106, 130], turn: [266, 290], fall: [286, 316], bloom: [82, 92, 108, 120], blossom: ['#f6c9d6', '#f2b3c6', '#fbe0e7'], green: ['#5f8f43', '#6d9d4c', '#548039'], autumn: ['#d8682c', '#c4482b', '#e28e38']},
+    apple: {bark: '#6f5d4c', low: 1, leaf: [98, 124], turn: [280, 304], fall: [298, 330], bloom: [104, 114, 128, 138], blossom: ['#fbeef0', '#f7dbe1', '#ffffff'], fruit: [224, 292], green: ['#6b9a48', '#79a853', '#5d8a3e'], autumn: ['#cfae3c', '#b99434', '#d9bd55']},
+  };
+  let treeDay = '', land = null;   // (the month-day the trees are drawn for, and how far their leaves can fall)
+  const dayOf = (md) => { const [m, d] = md.split('-').map(Number); return [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][m - 1] + d; };
+  // how a tree looks that day: leaves out (0 to 1), how young they are, how turned; blossom, fruit, and what's on the ground
+  const treeNow = (k, md) => { const T = TREES[k], d = dayOf(md), up = ([a, b]) => clamp((d - a) / (b - a)), [f0, f1] = T.fall, B = T.bloom; return {
+    out: up(T.leaf) * (1 - up(T.fall)), young: 1 - up([T.leaf[1] - 8, T.leaf[1] + 26]), turned: up(T.turn), bloom: B ? up([B[0], B[1]]) * (1 - up([B[2], B[3]])) : 0, fruit: T.fruit ? up([T.fruit[0], T.fruit[0] + 20]) * (1 - up([T.fruit[1] - 20, T.fruit[1]])) : 0,
+    down: up([f0 + 4, f1 - 8]) * (1 - up([f1 + 8, f1 + 34])), petals: B ? up([B[1], B[2] + 4]) * (1 - up([B[3], B[3] + 10])) : 0}; };
+  // (short, to tell when they need drawing again)
+  const treeKey = (k, md) => TREES[k] ? Object.values(treeNow(k, md)).map((v) => round(v * 6)).join('') : '';
+  function buildTree(M, x, y, h, k, seed, sx) {
+    const T = TREES[k]; if (T) {
+      const N = treeNow(k, treeDay || today()), tips = [], slim = T.slim || 1, near = (C, i) => C[floor(hash(i, 41) * C.length)];
+      const go = (p, d, l, r, n, sd) => { const q = p.map((v, i) => v + d[i] * l); M.limb(p, q, r, r * .62, n < 2 && T.slim ? '#8b7f74' : T.bark); if (n < 2) tips.push([q, sd, n]); if (n > 0) for (let i = 0, m = n > 2 ? 4 : 3; i < m; i++) { const a = i / m * 6.28 + hash(sd, i) * 1.4, s = (.55 + hash(i, sd) * .35) * slim * (n > 2 && !i && !T.low ? .12 : 1); go(p.map((v, j) => lerp(v, q[j], .62 + .38 * (i + 1) / m)), unit([d[0] + cos(a) * s, d[1] + sin(a) * s, d[2] * .9]), l * (n > 2 && !i && !T.low ? .92 : .6 + hash(sd, i + 5) * .15), r * .55, n - 1, sd * 3 + i + 1); } };
+      go([x, y, 0], [0, 0, 1], h * (T.low ? .32 : .38), h * .02, 3, seed);
+      tips.forEach(([q, sd, n], i) => { const a = hash(i, seed), r = h * (n ? .135 : .115) * (T.low ? 1.08 : 1) * (T.slim ? .82 : 1), at = q.map((v, j) => v + (hash(i, j + 3) - .5) * h * .05);
+        const full = clamp((N.out - a * .55) / .42); if (full > .04) { const t = clamp(N.turned * 1.7 - hash(i, 17) * .7), g = mixOf(near(T.green, i), '#b4cc62', N.young * .75); M.ball(...at, r * (.3 + .7 * full), mixOf(g, near(T.autumn, i + 9), t), MAT.leaves, .82, 7, .4, i + sx); }
+        else if (N.bloom > a * .9) M.ball(...at, r * (.45 + .4 * N.bloom), near(T.blossom, i), MAT.leaves, .85, 7, .45, i + sx);
+        if (N.fruit > a && i % 2) for (let j = 0; j < 2; j++) { const b = hash(i, j + 60) * 6.28; M.ball(at[0] + cos(b) * r * .92, at[1] + sin(b) * r * .92, at[2] - r * .3, h * .013, ['#c23a2b', '#d4573a'][j], 0, 1, 6); } });
+      const lay = (n, C, w) => { for (let i = 0; i < n; i++) { const a = hash(i, 71 + seed) * 6.28, d = sqrt(hash(i, 72 + seed)) * h * .42 * slim, c = hash(i, 73) * 3, X = x + cos(a) * d, Y = y + sin(a) * d, s = w * (.7 + hash(i, 74) * .6), z = .034 + (i % 5) * .003; if (land && (X < land[0] || Y < land[1] || X > land[2] || Y > land[3])) continue; M.face([0, 1, 2, 3].map((j) => [X + cos(c + j * PI / 2) * s * (j % 2 ? .6 : 1), Y + sin(c + j * PI / 2) * s * (j % 2 ? .6 : 1), z]), near(C, i), 0, null, [0, 0, 1]); } };
+      lay(round(150 * N.down), T.autumn, .07); if (T.blossom) lay(round(110 * N.petals), T.blossom, .045); return;
+    }
+    if (k === 'bare') { const go = (p, d, l, r, n, seed) => { const q = p.map((v, i) => v + d[i] * l); M.limb(p, q, r, r * .62, '#7d6a58'); if (n > 0) for (let i = 0, m = n > 2 ? 4 : 3; i < m; i++) { const a = i / m * 6.28 + hash(seed, i) * 1.4, s = .5 + hash(i, seed) * .3; go(p.map((v, j) => lerp(v, q[j], .62 + .38 * (i + 1) / m)), unit([d[0] + cos(a) * s, d[1] + sin(a) * s, d[2] * .9]), l * (.6 + hash(seed, i + 5) * .15), r * .55, n - 1, seed * 3 + i + 1); } }; go([x, y, 0], [0, 0, 1], h * .4, h * .02, 3, seed); return; }
+      if (k === 'spiky') { for (let i = 0; i < 46; i++) { const a = i * 2.4, e = .25 + hash(i, 1) * 1.2, l = h * (.75 + hash(i, 2) * .4), d = [cos(a) * cos(e), sin(a) * cos(e), sin(e)], n = [-sin(a) * .035, cos(a) * .035, 0], m = d.map((v, j) => [x, y, .1][j] + v * l * .55), q = d.map((v, j) => [x, y, .02][j] + v * l * (j === 2 ? .88 : 1)); M.face([[x, y, .1], m.map((v, j) => v + n[j]), q, m.map((v, j) => v - n[j])], ['#6f9a4c', '#86ad5c', '#5b8542'][i % 3], 0, null, unit([-d[0] * .4, -d[1] * .4, 1])); } return; }
+      if (k === 'fir') { M.tube(x, y, 0, h * .2, h * .03, h * .025, '#5b4330'); for (let i = 0; i < 4; i++) M.tube(x, y, h * (.14 + i * .2), h * (.46 + i * .18), h * (.24 - i * .045), .03, ['#3c6a4a', '#437552', '#4b805a', '#548b63'][i], MAT.leaves, 14, false); return; } M.tube(x, y, 0, h * .55, h * .026, h * .016, '#7a5c41', 0, 8); for (let i = 0; i < 6; i++) { const a = i * 2.4 + sx, q = h * .16 * (i ? 1 : 0); M.ball(x + cos(a) * q, y + sin(a) * q, h * (.6 + .07 * i), h * (.23 - .014 * i), ['#6f9e4d', '#7fae58', '#5f8d44', '#8bb863'][i % 4], MAT.leaves, .85, 10, .3, i + sx); }
+  }
   // ---------- the garden ----------
   function buildSite(M, S) {
     const G = {lawn: ['#7fae55', 'grass', .02], gravel: ['#d3bf9c', 'gravel', .03], patio: ['#d9cdb8', 'slabs', .05], drive: ['#a5a19a', 'concrete', .025], bed: ['#6d5139', 'soil', .04], road: ['#6d7076', 'concrete', .01], pave: ['#c9c6c0', 'slabs', .04]};
@@ -608,11 +672,9 @@
   }
   function buildRest(M, S) {
     M.wall = [0, 0, 0];
-    for (const t of S.trees || []) { const [x, y, h = 4, k = 'tree'] = t; if (k === 'bare') { const go = (p, d, l, r, n, seed) => { const q = p.map((v, i) => v + d[i] * l); M.limb(p, q, r, r * .62, '#7d6a58'); if (n > 0) for (let i = 0, m = n > 2 ? 4 : 3; i < m; i++) { const a = i / m * 6.28 + hash(seed, i) * 1.4, s = .5 + hash(i, seed) * .3; go(p.map((v, j) => lerp(v, q[j], .62 + .38 * (i + 1) / m)), unit([d[0] + cos(a) * s, d[1] + sin(a) * s, d[2] * .9]), l * (.6 + hash(seed, i + 5) * .15), r * .55, n - 1, seed * 3 + i + 1); } }; go([x, y, 0], [0, 0, 1], h * .4, h * .02, 3, x * 7 + y); continue; }
-      if (k === 'spiky') { for (let i = 0; i < 46; i++) { const a = i * 2.4, e = .25 + hash(i, 1) * 1.2, l = h * (.75 + hash(i, 2) * .4), d = [cos(a) * cos(e), sin(a) * cos(e), sin(e)], n = [-sin(a) * .035, cos(a) * .035, 0], m = d.map((v, j) => [x, y, .1][j] + v * l * .55), q = d.map((v, j) => [x, y, .02][j] + v * l * (j === 2 ? .88 : 1)); M.face([[x, y, .1], m.map((v, j) => v + n[j]), q, m.map((v, j) => v - n[j])], ['#6f9a4c', '#86ad5c', '#5b8542'][i % 3], 0, null, unit([-d[0] * .4, -d[1] * .4, 1])); } continue; }
-      if (k === 'fir') { M.tube(x, y, 0, h * .2, h * .03, h * .025, '#5b4330'); for (let i = 0; i < 4; i++) M.tube(x, y, h * (.14 + i * .2), h * (.46 + i * .18), h * (.24 - i * .045), .03, ['#3c6a4a', '#437552', '#4b805a', '#548b63'][i], MAT.leaves, 14, false); continue; } M.tube(x, y, 0, h * .55, h * .026, h * .016, '#7a5c41', 0, 8); for (let i = 0; i < 6; i++) { const a = i * 2.4 + x, q = h * .16 * (i ? 1 : 0); M.ball(x + cos(a) * q, y + sin(a) * q, h * (.6 + .07 * i), h * (.23 - .014 * i), ['#6f9e4d', '#7fae58', '#5f8d44', '#8bb863'][i % 4], MAT.leaves, .85, 10, .3, i + x); } }
+    land = S.rect; for (const [x, y, h = 4, k = 'tree'] of S.trees || []) buildTree(M, x, y, h, k, x * 7 + y, x);
     for (const b of S.hedges || []) { const [ax, ay, bx, by, h = 1.2, w = .8, hc] = b, L = hypot(bx - ax, by - ay), n = max(1, round(L / .7)); for (let i = 0; i <= n; i++) { const t = i / n; for (const k of [0, 1]) M.ball(lerp(ax, bx, t) + (hash(i, k) - .5) * .2, lerp(ay, by, t) + (hash(k, i) - .5) * .2, h * (.36 + k * .34), w * (.62 + .12 * hash(i, 5)), hc ? shadeOf(hc, [0, .12, -.14][(i + k) % 3]) : ['#5c8a45', '#6b9a50', '#4f7b3d'][(i + k) % 3], MAT.leaves, .8, 9, .35, i * 3 + k); } }
-    for (const it of S.items || []) if (it.t !== 'bin' && it.t !== 'fairylights' && (!it.id || LIGHTS.includes(it.t))) M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it));   // (what can come and go is a part of its own)
+    for (const it of S.items || []) if (it.t !== 'bin' && it.t !== 'fairylights' && (!it.id || LIGHTS.includes(it.t))) { land = [S.rect[0] - it.x, S.rect[1] - it.y, S.rect[2] - it.x, S.rect[3] - it.y]; M.at(it.x, it.y, it.z ?? .03, it.r || 0, () => furniture(M, it)); } land = null;   // (what can come and go is a part of its own)
   }
   // ---------- the view ----------
   const STYLE = `
@@ -699,8 +761,10 @@
     // Windows you can see in through (and so all of each floor drawn, behind them), or that only reflect
     setGlass(on) { on = !!on; if (on === !!this.glass) return; this.glass = on; if (this.house) this.setHouse(JSON.parse(this.raw)); }
     setDecor(mode) { this.decor = mode || 'season'; const s = `${this.decor}/${today()}`; if (s === this.dressed || !this.house) return; const was = JSON.stringify(this.ups); this.dress(JSON.parse(this.raw)); if (JSON.stringify(this.ups) !== was) this.setHouse(JSON.parse(this.raw)); }
+    // (the trees as on another day: 'MM-DD', or '' for today)
+    treesOn(day) { if ((this.opt.on || '') === (day || '')) return; this.opt.on = day || ''; if (this.house) this.setHouse(JSON.parse(this.raw)); }
     dress(H) {
-      const mode = this.opt.decor || this.decor || 'season', day = today(); this.dressed = `${this.decor || 'season'}/${day}`; this.ups = []; const see = (o, s, k) => { o[k] = !isUp(o, s, mode, day); this.ups.push(o[k]); };
+      const mode = this.opt.decor || this.decor || 'season', day = today(); this.dressed = `${this.decor || 'season'}/${day}`; this.ups = []; treeDay = this.opt.on || day; this.ups.push([...((H.site || {}).trees || []).map((t) => t[3]), ...((H.site || {}).items || []).filter((i) => i.t === 'tree').map((i) => i.kind || 'oak')].map((k) => treeKey(k, treeDay)).join()); const see = (o, s, k) => { o[k] = !isUp(o, s, mode, day); this.ups.push(o[k]); };
       for (const B of [H, ...(H.outbuildings || [])]) for (const F of B.floors || []) { for (const o of F.openings || []) if (o.wreath) see(o, 'christmas', 'bare'); for (const it of F.items || []) if (DECOR[it.t] || it.season || it.when) see(it, DECOR[it.t], 'away'); }
       for (const it of (H.site || {}).items || []) { if (DECOR[it.t] || it.season || it.when) see(it, DECOR[it.t], 'away'); if (it.t === 'fairylights') it.runs = fairyRuns(it, H); }
     }
@@ -780,7 +844,7 @@
     tone(c) { return !c || c.missing || c.mode === 'off' ? '' : c.action === 'heating' || c.action === 'preheating' ? 'warm' : c.action === 'cooling' ? 'cool' : ''; }
     setLights(rooms) { this.lights = rooms || {}; this.names(); this.tell(); this.wake(); }
     // mode: 'sun' (as it is outside), 'day' or 'evening'; az, el: where the sun is; facing: what the front of the house looks at, in degrees from north
-    setSun({mode = 'day', az, el, facing} = {}) { this.mode = mode; if (facing !== undefined && facing !== null) this.facing = +facing || 0; const real = mode === 'sun' && isFinite(el) && el !== null; const e = real ? +el : mode === 'evening' ? -10 : 48; this.sun = {el: e, az: real ? +az : this.facing - 38}; this.night.t = 1 - smooth(clamp((e + 7) / 13)); this.shKey = ''; this.wake(); }
+    setSun({mode = 'day', az, el, facing} = {}) { this.mode = mode; if (facing !== undefined && facing !== null) this.facing = +facing || 0; const real = mode === 'sun' && isFinite(el) && el !== null; const e = real ? +el : mode === 'evening' ? -10 : 48; this.sun = {el: e, az: real ? +az : this.facing - 38}; this.night.t = 1 - smooth(clamp((e + 7) / 13)); this.shKey = ''; this.sunSeen = true; this.link(false); this.wake(); }
     sunNow() {
       const n = this.night.v, up = max(this.sun.el, 0), day = n < .5, a = (day ? this.sun.az - this.facing : -35) * PI / 180, e = (day ? max(up, 9) : 52) * PI / 180, dir = unit([-sin(a) * cos(e), -cos(a) * cos(e), sin(e)]), low = 1 - smooth(clamp((up - 4) / 26));
       // (from the front, looking at the house, az = facing is behind you; clockwise from above is to your left)
@@ -1018,13 +1082,13 @@
   }));
   // What the page and the card hand over: data as the add-on sends it, and the states
   HouseView.readAll = (data, states) => { const out = {}, S = states || {}, put = (r, e) => { const l = out[r] = out[r] || []; if (!l.some((q) => q.id === e)) l.push(HouseView.thing(e, S[e])); }; for (const [r, ids] of Object.entries(data.things || {})) for (const e of ids) put(r, e);
-    for (const l of data.links || []) for (const r of l.rooms || []) put(r, l.e);
+    for (const l of data.links || []) if (l.e !== 'sun') for (const r of l.rooms || []) put(r, l.e);
     const ev = HouseView.readCars(data.car_stats, S); for (const [id, c] of Object.entries(ev)) for (const e of c.more) put('car:' + id, e);
     return {things: out, ev, links: (data.links || []).map((l) => ({...l, v: HouseView.partNow(l.t, l.e, S[l.e]), x: HouseView.thing(l.e, S[l.e])})), energy: HouseView.readEnergy(data.energy, S)}; };
 
   Object.assign(HouseView.prototype, {
     setAll(all) {
-      this.things = all.things || {}; this.links = all.links || []; this.energy = all.energy; this.ev = all.ev || {}; if (String(this.heating).startsWith('car:') && !this.ev[this.heating.slice(4)]) this.heating = false; this.link(false);
+      const left = (this.links || []).filter((l) => !(all.links || []).some((q) => q.key === l.key)); this.things = all.things || {}; this.links = all.links || []; if (left.length) this.unlink(left); this.energy = all.energy; this.ev = all.ev || {}; if (String(this.heating).startsWith('car:') && !this.ev[this.heating.slice(4)]) this.heating = false; this.link(false);
       const E = this.energy, b = this.ebtn; b.hidden = !E || this.packs().length > 0; if (!E && this.heating === 'energy') this.heating = false;
       if (E) { const [k, v] = E.solar > 20 ? ['Solar', this.watt(E.solar)] : E.level !== null ? ['Battery', round(E.level) + '%'] : E.grid !== null ? ['Grid', this.watt(abs(E.grid))] : ['Energy', ''], html = `<svg viewBox="0 0 24 24" aria-hidden="true" class="${E.solar > 20 ? 'warm' : ''}"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg><span>${k}${v ? ' ' + v : ''}</span>`; if (b._was !== html) { b._was = html; b.innerHTML = html; b.setAttribute('aria-label', `Energy: ${k} ${v}`); } }
       this.names(); this.tell();
@@ -1032,11 +1096,14 @@
     watt(v) { return v === null ? '–' : abs(v) >= 1000 ? (v / 1000).toFixed(abs(v) >= 9950 ? 0 : 1) + ' kW' : round(v) + ' W'; },
     // --- the parts that move ---
     // each link's part takes the place its entity says, straight away (at first) or moving there
+    partOf(l) { const S = this.house.site || {}, f = l.floor ? this.floors.find((q) => q.F.id === l.floor) : null; return {f, o: l.floor ? f && ((l.item ? f.F.items : f.F.openings) || [])[l.i] : (l.t === 'gate' ? S.fences : S.items || [])?.[l.i], p: l.t === 'blind' ? 'shut' : l.t === 'tv' || l.t === 'bin' ? 'on' : 'live'}; },
+    // (nothing moves these any more: as the house file has them)
+    unlink(L) { if (!this.house) return; for (const l of L) { const {f, o, p} = this.partOf(l); this.moving.delete(`${l.key}`); if (!o || o[p] === undefined) continue; delete o[p]; const g = this.groups.find((q) => f ? q.kind === 'floor' && q.f === f : q.it === o); if (g) this.again(g, f ? this.floorOf(f) : this.thing(o)); } this.shKey = ''; this.wake(); },
     link(now) {
-      if (!this.house) return; const S = this.house.site || {};
+      if (!this.house) return;
       for (const l of this.links || []) {
-        const f = l.floor ? this.floors.find((q) => q.F.id === l.floor) : null, o = l.floor ? f && ((l.item ? f.F.items : f.F.openings) || [])[l.i] : (l.t === 'gate' ? S.fences : S.items || [])?.[l.i]; if (!o || l.v === null) continue;
-        const p = l.t === 'blind' ? 'shut' : l.t === 'tv' || l.t === 'bin' ? 'on' : 'live', key = `${l.key}`, m = this.moving.get(key), goal = l.v; if (m ? m.goal === goal : o[p] === goal) continue;
+        const {f, o, p} = this.partOf(l), v = l.e !== 'sun' ? l.v : this.sunSeen ? +(this.sun.el < -.83) : null; if (!o || v === null) continue;   // ('sun': shut from sunset to sunrise, as the light on the house has it)
+        const key = `${l.key}`, m = this.moving.get(key), goal = v; if (m ? m.goal === goal : o[p] === goal) continue;
         if (now || o[p] === undefined && !this.groups.length) { o[p] = goal; continue; }
         // (the first time it's known, and what's only on or off, is there at once)
         this.moving.set(key, {o, p, f, goal, v: o[p] === undefined || p === 'on' ? goal : m ? m.v : o[p]}); this.wake();
@@ -1124,6 +1191,7 @@
   HouseView.floors = Object.fromEntries(Object.entries(FLOORS).map(([k, v]) => [k, v[0]]));
   /* Whether a house can be drawn, before it's kept: all of it is made, but not shown.
    * {error: what went wrong or null, unknown: [what's in it that this version leaves out]} */
+  HouseView.treeNow = treeNow;
   HouseView.trial = (house) => {
     const nil = () => {}, gl = new Proxy({}, {get: (o, k) => typeof k === 'string' && /^[A-Z_0-9]+$/.test(k) ? 1 : () => ({})}), v = Object.create(HouseView.prototype), unknown = new Set();
     Object.assign(v, {gl, cv: {setAttribute: nil}, groups: [], links: [], moving: new Map(), things: {}, lights: {}, here: {}, climate: {}, pages: {}, alerts: [], opt: {}, view: 'house', sel: null, buttons: nil, names: nil, goal: nil, tell: nil, wake: nil});

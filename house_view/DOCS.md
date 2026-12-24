@@ -67,8 +67,18 @@ top left. Nothing's kept until you press **Save**.
 - **Roof and floors:** with nothing chosen, the panel has the floor's name and
   ceiling height, the roof's shape and rise, **Add a floor on top**, **Add a
   garage or shed** and **Start a new house**.
-- **Garden:** move or add ground, a car, bins and lights. Fences, hedges and
-  trees are changed in the house file.
+- **Curtains:** added near a door or window they fit it, and any beside it, as
+  one pair: across a back door and the windows either side, say. **Fit the doors
+  and windows** does it again after a move, and their width, bottom and top can be
+  set too.
+- **Garden:** move or add ground, trees, a car, bins, drainage channels and
+  lights. Fences and hedges are changed in the house file.
+- **Trees:** pick a tree's **Kind**. Oak, beech, maple, silver birch, cherry and
+  apple change with the date by themselves: leaves out in spring (cherry and
+  apple blossom first), turning in autumn, then on the ground, and bare in winter.
+  Evergreen, fir, spiky and bare stay the same. **Show the trees in** previews
+  another time of year here; nothing's saved by it. The dates are for the
+  northern hemisphere.
 - **Decorations:** in **Add…**, indoors or in the garden. **Lights on the
   house** (in the garden) run along the roof and down either corner; a wreath
   is a tick on a door. They're always shown here, whatever the date.
@@ -152,7 +162,10 @@ card.
   sensors, blinds and media players by their area or name.
 - **Doors, windows, blinds, TVs and bins:** what moves each one drawn. A door,
   window or gate: a binary sensor, a cover or a helper that's on. A blind or
-  curtains: a cover. A TV: its media player, or a plug or helper. A bin: a
+  curtains: a cover, or **Sunset and sunrise**, which shuts them in the picture
+  from sunset to sunrise (it doesn't move real ones; with **Daylight** set to
+  always day or evening they follow that). Windows, French doors and folding doors
+  to outside can each have a blind. A TV: its media player, or a plug or helper. A bin: a
   sensor that says *today* or *tomorrow*, a number of days or a date, or
   anything that's on when it's due. A door with nothing picked stays as the
   house file has it. Each is known by where it is in the house file, so if you
@@ -301,13 +314,14 @@ goes back to the file before it.
   bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
   basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture, officechair, curtains, clock, mirror,
   shelf, treadmill, pedalbin, rack, walllight. In the garden: car, charger, cable,
-  battery, outdoorunit, pipe, trunking, lantern, postlight, spotlight, stringlights, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
+  battery, outdoorunit, pipe, trunking, lantern, postlight, spotlight, stringlights, tree, drain, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
   (`lid` for another colour on top), or with `food: 1` a food waste caddy.
 - **More about some items:** bed `padded` (the headboard's colour); wardrobe
   `n` doors, `panels`, `louvre: 1`, `handle` (colour); desk `screens`, `legs`,
   `mat`, `chair: "office"` (0 for none); table `round: 1`, `wire: 1`, `legs`;
   units `has: [["sink", x], ["hob", x], ["washer", x, colour]]`; wallunits
-  `glass: 1`; bedside `lamp: "square"`; curtains `w`, `z0`, `z1`, `pole`;
+  `glass: 1`; bedside `lamp: "square"`; curtains `w`, `z0`, `z1`, `pole`; tree `kind` (as below), `h`; drain (a drainage
+  channel) `w` long;
   clock and mirror `r0` (radius) and `z0`.
 - **Outside items:** car `c`, `roof` (its roof's colour), `l` and `w`; at `r`
   0 it faces the street. With an `id` (a-z, 0-9 and _) and a `name` it's in
@@ -352,7 +366,8 @@ goes back to the file before it.
 - **Outbuildings:** `outbuildings` is a list of buildings like the house, each
   with its own `floors` and `roofs`, in the same x and y.
 - **Garden:** `site` with its `rect`, `areas` (lawn, patio, gravel, drive,
-  pave, bed), `fences`, `hedges`, `trees` (`[x, y, height, "fir"]`, or `"bare"` or `"spiky"`) and
+  pave, bed), `fences`, `hedges`, `trees` (`[x, y, height, kind]`: oak, beech, maple, birch, cherry or apple,
+  which change with the seasons, or tree (evergreen), fir, spiky or bare) and
   `items`. An area's `z` lays it over another. A fence's `t`: wall, railings,
   wire, or gate (`gate`: `[from, to]` along the line, `open` in degrees,
   `lights: 1` for solar lights on its posts). A hedge is `[x0, y0, x1, y1, height, width, colour]`.

@@ -13,6 +13,7 @@ lights, heating, blinds and TV and see its sensors.
 - Alerts for smoke, leaks and low batteries, and anything left open after dark.
 - Solar, battery, grid and car charger at a glance.
 - Your Christmas decorations, up and down by themselves and lit when yours are.
+- Trees that blossom, turn and lose their leaves with the seasons.
 - Works for any house: draw yours on a plan, or have an AI assistant make it
   from your photos ([how](#make-your-own-house)).
 
@@ -53,7 +54,7 @@ change it.
 4. **Settings › Room sensors and more:** press **Suggest**, then add or remove
    any: temperatures, motion, smoke alarms, blinds, TVs, scenes.
 5. **Settings › Doors, windows, blinds, TVs and bins:** pick what moves each
-   one in the picture.
+   one in the picture. Blinds and curtains can follow **Sunset and sunrise**.
 6. **Settings › Energy:** your solar, battery, grid and charger sensors.
 7. **Settings › Cars:** pick what says each car is home, and it's on the drive
    only when it is. For an electric car, pick its battery and other
@@ -167,7 +168,7 @@ ITEMS, in the floor's "items"
 - w is its width along its own back, d its depth, h its height, c its colour. To stand against a wall, its middle is the wall's middle line, plus half the wall's thickness, plus half of d.
 - Types: sofa (chaise "l" or "r"), armchair, table (round 1 with wire 1), chair, stool, bed (frame colour, padded = headboard colour), bedside, wardrobe, drawers, desk, officechair, bookcase, cube, tv (wallz = height, if on the wall), fireplace, radiator (column 1), rug, plant, lamp, box (any plain block), picture, clock, mirror, shelf, rack, curtains, aircon, treadmill, pedalbin, toilet, basin, bath.
 - Kitchen: units (w needed; top = worktop colour; has = [["sink", x], ["hob", x], ["washer", x]], x along it from its middle), wallunits (w needed), tall (a tall unit or fridge freezer; oven 1).
-- Curtains, and anything high on an OUTSIDE wall, also need "ext": 1. Put in each TV and pair of curtains: a TV lights up while it's on, and curtains can draw.
+- Curtains, and anything high on an OUTSIDE wall, also need "ext": 1. Put in each TV and pair of curtains: a TV lights up while it's on, and curtains can draw. One pair can go right across a back door and the windows beside it (w; z0 0.03 to reach the floor).
 - Inside walls are drawn cut at 1.15 m, so leave out what hangs higher on them, or place it lower.
 - Keep doorways and the way through each room clear, and don't let things overlap.
 
@@ -185,8 +186,8 @@ ROOFS, a list beside "floors". Heights are from the ground. "over" is the id of 
 
 OUTSIDE
 - "outbuildings": [{"id", "name", "floors", "roofs"}] for a garage or shed: the same format and the same x and y.
-- "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for brick, "railings" for black railings on a low wall, "wire" for posts and wire, "gate" for a boarded gate between panels, with "gate": [from, to] in metres along the line, and a "name"), "hedges": [[x0, y0, x1, y1, height, width, colour]], "trees": [[x, y, height, "fir", "bare" or "spiky"]], "items": []}. In front of the house y is negative. Areas shouldn't overlap.
-- Items for the site: car, bin, bbq, pots, table, chair, steps, battery, outdoorunit, pier, postlight, spotlight, stringlights. The car takes c, roof (colour) and l (length), and faces the street at r 0; give each car an "id" and a "name" ("Blue car"), so it can be shown only while it's home; battery is the home battery or inverter (tapped, it shows the energy readings), and goes against its wall like furniture; pier is a brick gate pier. One bin for each real one, with its colour (c) and a "name" ("Green bin"), so the one that's due out can be picked out. Fixed to an outside wall, put pipe, lantern, walllight and charger in the floor's items with "out": 1, and a hanging porch light as pendant (z0 = its height). In the garden, postlight has h (0.9 beside a path, 2.2 for a lamp post), spotlight shines towards its back, and stringlights go from x, y at height z0 to "to": [x, y, z] ("posts": 1 for a post at each end). Give each outside light an "id" and a "name" ("Porch light"), so it can be controlled; lights on one switch share the same id and name.
+- "site": {"rect": [left, front, right, back], "areas": [{"t": lawn, patio, gravel, drive, pave or bed, "rect"}], "fences": [{"line": [x0, y0, x1, y1], "h": 1.8}] ("t": "wall" for brick, "railings" for black railings on a low wall, "wire" for posts and wire, "gate" for a boarded gate between panels, with "gate": [from, to] in metres along the line, and a "name"), "hedges": [[x0, y0, x1, y1, height, width, colour]], "trees": [[x, y, height, kind]] (kind: "oak", "beech", "maple", "birch", "cherry" or "apple", whose leaves change with the seasons by themselves, "tree" for an evergreen, "fir" or "spiky"), "items": []}. In front of the house y is negative. Areas shouldn't overlap.
+- Items for the site: car, bin, drain, bbq, pots, table, chair, steps, battery, outdoorunit, pier, postlight, spotlight, stringlights. The car takes c, roof (colour) and l (length), and faces the street at r 0; give each car an "id" and a "name" ("Blue car"), so it can be shown only while it's home; battery is the home battery or inverter (tapped, it shows the energy readings), and goes against its wall like furniture; pier is a brick gate pier; drain is a slotted drainage channel in the paving, w its length, along its own x. One bin for each real one, with its colour (c) and a "name" ("Green bin"), so the one that's due out can be picked out. Fixed to an outside wall, put pipe, lantern, walllight and charger in the floor's items with "out": 1, and a hanging porch light as pendant (z0 = its height). In the garden, postlight has h (0.9 beside a path, 2.2 for a lamp post), spotlight shines towards its back, and stringlights go from x, y at height z0 to "to": [x, y, z] ("posts": 1 for a post at each end). Give each outside light an "id" and a "name" ("Porch light"), so it can be controlled; lights on one switch share the same id and name.
 
 DECORATIONS, only if I ask for them or send photos of them. They show at Christmas (pumpkins at Halloween) and are put away by themselves; "season": "always", or "when": ["12-01", "01-06"] (month-day), changes that.
 - In a floor's items or the site's: {"t": "xmastree", "x", "y", "w", "h"}; {"t": "garland", "x", "y", "z0", "to": [x, y, z], "n": how many loops, "sag"} along a mantelpiece, a banister or a fence; {"t": "pumpkin", "x", "y"}. In the site's: {"t": "snowman", "x", "y"}.

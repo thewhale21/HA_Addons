@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.14.0 — Trees through the year, and blinds at sunset
+
+- **Feature:** trees that change with the seasons by themselves: oak, beech, maple,
+  silver birch, cherry and apple. Leaves come out in spring, after blossom on the
+  cherry and apple, turn in autumn, fall and lie on the ground. Pick each tree's
+  kind on the **Edit** tab, in the garden, where trees can now be added, moved and
+  changed too; it can show you them at another time of year.
+- **Feature:** a blind or curtains can shut at sunset and open at sunrise in the
+  picture: pick **Sunset and sunrise** for it in **Settings › Doors, windows,
+  blinds, TVs and bins**, instead of a cover.
+- **Feature:** curtains added on the **Edit** tab fit the doors and windows they're
+  put by, side by side ones as one pair, so one can go across a back door and its
+  windows. Their width, bottom and top can be set.
+- **Feature:** folding doors to outside can have a blind, as windows and French
+  doors can.
+- **Feature:** a drainage channel to set in the paving (**Add… › Drainage channel**
+  in the garden).
+- **Fix:** taking away what moves a door, blind, TV or bin left it as it last was
+  until the page was reloaded.
+- **Fix:** with see-through windows, roof windows showed the roof's tiles: there's
+  an opening under each one now, and you can see into the room.
+
 ## 0.13.2 — A plain battery
 
 - **Change:** no bar of light on the house battery in the picture. Its charge is

@@ -115,3 +115,17 @@ def test_rooms_with_an_air_con():
     house = small()
     house["floors"][0]["items"] += [{"t": "aircon", "x": 5, "y": 1}, {"t": "aircon", "x": 5, "y": 3}, {"t": "aircon", "x": 20, "y": 3}]
     assert aircon(house) == ["den"] and aircon(small()) == []
+
+
+def test_a_blind_or_curtains_can_follow_the_sun():
+    """0.14.0: "sun" in place of a cover, and a blind on folding doors to the garden."""
+    house = small()
+    house["floors"][0]["openings"].append({"k": "folding", "at": [4, 0], "w": 2, "name": "Patio doors"})
+    keys = {p["name"]: p["key"] for p in parts(house)}
+    chosen = {keys["Den curtains"]: "sun", keys["Patio doors blind"]: "sun", keys["Front door"]: "binary_sensor.front"}
+    assert valid_parts(chosen) == chosen
+    assert {(p["name"], p["e"]) for p in linked(house, chosen)} == {
+        ("Den curtains", "sun"), ("Patio doors blind", "sun"), ("Front door", "binary_sensor.front")}
+    assert entities({"things": {}, "parts": chosen, "energy": {}}, house, set()) == {"binary_sensor.front"}
+    with pytest.raises(ValueError):
+        valid_parts({keys["Front door"]: "sun"})

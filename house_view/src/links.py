@@ -20,6 +20,7 @@ _OPEN = ("binary_sensor", "cover", "input_boolean")
 PART_DOMAINS = {"open": _OPEN, "gate": _OPEN, "blind": ("cover",),
                 "tv": ("media_player", "switch", "light", "binary_sensor", "input_boolean"),
                 "bin": ("binary_sensor", "input_boolean", "sensor", "calendar")}
+SUN = "sun"  # in place of an entity, for a blind or curtains: shut from sunset to sunrise
 ENERGY = ("solar", "battery", "battery_level", "grid", "home", "car")  # power sensors, and the battery's %
 FLIPS = ("flip_battery", "flip_grid")  # positive is charging / exporting, not discharging / importing
 KEEP = ("friendly_name", "device_class", "unit_of_measurement", "current_position", "supported_features",
@@ -55,16 +56,21 @@ def valid_things(value) -> dict:
 
 
 def valid_parts(value) -> dict:
-    """{a part's key (parts() below): entity}. Raises ValueError."""
+    """{a part's key (parts() below): entity, or SUN for a blind or curtains}. Raises ValueError."""
     if not isinstance(value, dict) or len(value) > 200:
         raise ValueError("parts must be an object: {part: entity}")
     known = {d for ds in PART_DOMAINS.values() for d in ds}
     for key, e in value.items():
         if not _PART.fullmatch(str(key)):
             raise ValueError(f"Unknown part: {key}")
-        if domain(e) not in known:
+        if domain(e) not in known and not (e == SUN and _drawn(key)):
             raise ValueError(f"{e} can't move a part of the house")
     return dict(value)
+
+
+def _drawn(key: str) -> bool:
+    """Whether a part's key is a blind's or a pair of curtains'."""
+    return key.endswith("/blind") or "/curtains/" in key
 
 
 def valid_energy(value) -> dict:
@@ -149,7 +155,7 @@ def parts(house: dict) -> list[dict]:
                     blind = f"{names[0]} blind"
                 key = f"{f['id']}/{kind}/{_num(o['at'][0])}/{_num(o['at'][1])}"
                 add(name, side, key=key, t="open", floor=f["id"], i=i, rooms=rooms)
-                if kind in ("window", "french") and len(near) < 2:
+                if kind in ("window", "french", "folding") and len(near) < 2:
                     add(blind, side, key=key + "/blind", t="blind", floor=f["id"], i=i, rooms=rooms)
             for i, it in enumerate(f.get("items") or []):
                 t = {"tv": "tv", "curtains": "blind"}.get(it.get("t"))
@@ -231,13 +237,13 @@ def aircon(house: dict) -> list[str]:
 def linked(house: dict, chosen: dict) -> list[dict]:
     """The parts with something chosen, for the drawing: parts() and "e", the entity."""
     return [{**p, "e": chosen[p["key"]]} for p in parts(house)
-            if p["key"] in chosen and domain(chosen[p["key"]]) in PART_DOMAINS[p["t"]]]
+            if p["key"] in chosen and (domain(chosen[p["key"]]) in PART_DOMAINS[p["t"]] or chosen[p["key"]] == SUN and p["t"] == "blind")]
 
 
 def entities(settings: dict, house: dict, rooms: set) -> set:
     """Every entity these settings use, for the rooms and parts this house has."""
     return ({e for r, ids in settings["things"].items() if r in rooms for e in ids}
-            | {p["e"] for p in linked(house, settings["parts"])}
+            | {p["e"] for p in linked(house, settings["parts"]) if p["e"] != SUN}
             | {settings["energy"][k] for k in ENERGY if k in settings["energy"]})
 
 
