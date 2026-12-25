@@ -58,6 +58,8 @@ usually come out high.
      told apart; they're about the same every day, so they don't change
      the slope, only where the line crosses ΔT 0. If your thermostats
      report neither, it's left in.
+     **Better with sensors that report your heating** (below): then it's known,
+     not worked out.
    - **A set amount** a day (kWh of gas), e.g. about 1.5 kWh a shower.
 6. **Design heat loss:** the heat loss × (design inside − design outside),
    e.g. × (21 − (−3)) = × 24 K.
@@ -116,6 +118,38 @@ calorific value ÷ 3.6).
 - **Hot water › When the heating's off** needs half hourly gas, so with
   meter readings it's taken as **Leave it in**.
 
+## Sensors that report your heating (e.g. Tado X)
+
+Settings › Hot water › **When the heating's off** › **What says your heating's on**.
+Pick whatever reports it:
+
+- the [Tado X integration](https://github.com/exabird/ha-tado-x)'s **Heating** for each room
+  (`binary_sensor.<room>_heating`), or its **Heating power** (%): on while it's over 0;
+- a thermostat whose `hvac_action` says *heating*;
+- a boiler's or relay's own sensor or switch.
+
+**Add the … found** adds every sensor Home Assistant marks as heat. The heating is on while any
+of them is, so add **every room** with a radiator valve: gas burnt for a room that's missing
+looks like hot water. They're used instead of the floors' thermostats, which only have to guess
+(their temperature against what they're set to). The Tado X integration has no hot water sensor
+of its own: hot water is the gas burnt while no room is heating.
+
+- The Overview shows whether the heating's on now and in which rooms, and the day chart when it
+  was (the band along the bottom) and for how long.
+- **From when:** each day they cover (Home Assistant keeps about 10 days). Once there are three
+  whole days, the days from before have the usual day's hot water taken out (marked **u** on the
+  Days tab), so old and new days sit beside each other fairly.
+- **Updating slowly:** without a Tado subscription (Auto-Assist) that integration only looks every
+  45 minutes, so it can say the heating came on up to 45 minutes late. The add-on notices, says so,
+  and takes it as on up to that much sooner. A shower in that time counts as heating, so hot water
+  reads a little low; the heat loss is much less affected.
+- Keep your floors' thermostats as they are if they update more often: the temperatures come from
+  those.
+- With meter readings, they decide how each stretch's gas is shared out over the day.
+- Its **maximum flow temperature** (OpenTherm boilers) can be picked as the flow temperature
+  sensor, but it's the most the boiler may use, not what it's at: with weather compensation the
+  real one is often lower.
+
 ## Sunshine (optional)
 
 Settings › **Sunshine**: your solar panels' generation (an energy sensor,
@@ -163,7 +197,7 @@ Everything is on the **Settings** tab and saved as you change it.
 | **Weather compensation** | Two points on your weather compensation curve: the outside temperature and flow temperature for a **colder** day and a **milder** day. The add-on works out the flow temperature along the line between them, shows the target flow at the **current outside temperature** and at **12 °C outside** (Octopus's low point), and draws the curve. Leave all four empty to hide it |
 | **Your heat pump surveys** | Each survey's heat loss (kW at the design temperatures), shown next to the measured one |
 | **Smallest ΔT** | Milder days than this are left out (5 °C): the heating's barely on, so they say little |
-| **Hot water** | Left in (the default), a set amount a day, or when the heating's off (from your thermostats) |
+| **Hot water** | Left in (the default), a set amount a day, or when the heating's off (from sensors that report your heating, or your thermostats) |
 
 Changing the gas, outside or flow sensor, the floors or the efficiency
 reads again the days Home Assistant still has; older days keep what they

@@ -190,6 +190,84 @@ def calling_from(rows: Iterable[dict]) -> Optional[str]:
     return None
 
 
+def on_series(entity_id: str, rows: Iterable[dict]) -> list:
+    """What says the heating's on, to [(ts, 1.0 on / 0.0 off / None unknown)]: a climate entity's calling
+    for heat, a sensor's power (more than 0: % or W), else on or off."""
+    domain = (entity_id or "").split(".", 1)[0]
+    if domain == "climate":
+        return heating_series(rows)
+    if domain == "sensor":
+        return [(ts, None if v is None else 1.0 if v > 0 else 0.0) for ts, v in series(rows, gaps=True)]
+    out = []
+    for row in rows or []:
+        ts = parse_ts(row.get("last_changed")) or parse_ts(row.get("last_updated"))
+        if ts is not None:
+            out.append((ts, {"on": 1.0, "off": 0.0}.get(row.get("state"))))
+    out.sort(key=lambda p: p[0])
+    return out
+
+
+SLOW_S = 15 * 60  # heating sensors that never change closer together than this are only looked at now and then
+SLOW_MIN = 5  # ...going by this many times between changes, or more, that keep to a regular beat
+SLOW_MAX_S = 60 * 60
+
+
+def update_gap(on: list, start: float, end: float) -> Optional[float]:
+    """How long the heating sensors go between updates (s), when that's long enough to matter: the shortest
+    time between their changes, if the others are multiples of it (else they just don't change often). Some are read from the cloud (Tado X without a subscription: every 45
+    minutes), so they say it's on up to that much late. None: soon enough, or too few changes to tell."""
+    times = sorted({ts for points in on for ts, _ in points if start - 86400 <= ts <= end})
+    looks: list[float] = []
+    for ts in times:
+        if not looks or ts - looks[-1] > 90:  # (they all change at one look)
+            looks.append(ts)
+    if len(looks) < SLOW_MIN + 1:
+        return None
+    if sum(1 for t in looks if abs(t / 900 - round(t / 900)) * 900 <= 40) >= 0.8 * len(looks):
+        return None  # (on the quarter hours: that's a heating schedule)
+    apart = [b - a for a, b in zip(looks, looks[1:])]
+    gap = min(apart)
+    on_beat = sum(1 for d in apart if abs(d / gap - round(d / gap)) < 0.1)
+    return min(gap, SLOW_MAX_S) if gap >= SLOW_S and on_beat >= 0.8 * len(apart) else None
+
+
+def earlier(points: list, by: float) -> list:
+    """The same, each time it comes on taken as up to `by` seconds sooner (but not before the last change)."""
+    out: list = []
+    for ts, value in points:
+        if value == 1.0 and out and out[-1][1] == 0.0:
+            ts = max(ts - by, out[-1][0])
+        out.append((ts, value))
+    return out
+
+
+def known_share(on: list, start: float, end: float) -> float:
+    """How much of the time at least one of them said (0..1), by half hour."""
+    n = max(1, int((end - start) // HH))
+    return sum(1 for k in range(n) if any(step_mean(p, start + k * HH, start + (k + 1) * HH)[1] >= 0.5 for p in on)) / n
+
+
+def usual_hot_water(day: dict, kwh: float) -> dict:
+    """A day whose hot water isn't known, with the usual day's taken out instead, so it can sit beside days it's
+    known for: left in, those would look as if the house needed more heat. Never more than half its gas."""
+    gas, was = day.get("gas_kwh") or 0.0, day.get("dhw_kwh") or 0.0
+    share = day.get("covered") or 1.0 if day.get("partial") else 1.0
+    now = round(min(kwh * share, gas / 2), 2)
+    if gas <= 0:
+        return day
+    if gas - was > 0.05 * gas:
+        boiler = (day.get("boiler_heat_kwh") or 0.0) * (gas - now) / (gas - was)
+    else:  # (all of it had been taken as hot water)
+        boiler = (gas - now) * (day.get("efficiency") or efficiency(None))
+    others = (day.get("heat_kwh") or 0.0) - (day.get("boiler_heat_kwh") or 0.0)
+    out = dict(day, dhw_kwh=now, dhw_from="usual", calling_from=None, boiler_heat_kwh=round(boiler, 2), heat_kwh=round(boiler + others, 2))
+    if day.get("fit_heat_kwh") is not None:
+        out["fit_heat_kwh"] = round((boiler + others) / share, 2)
+    if day.get("hh"):
+        out["hh"] = [dict(h, dhw=None) for h in day["hh"]]
+    return out
+
+
 def step_mean(points: list[tuple[float, float]], start: float, end: float) -> tuple[Optional[float], float]:
     """The time-weighted mean of a step series over [start, end) (each reading holds until the
     next), and how much of the time it covers (0..1): before the first reading, and while
@@ -236,7 +314,7 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
                   hot_water: str = "none", calling: Optional[list] = None, hot_water_kwh: float = 0.0,
                   calling_from: Optional[str] = None, extra: Optional[list] = None,
                   now: Optional[float] = None, gas_source: str = "sensor",
-                  sun: Optional[tuple] = None) -> dict:
+                  sun: Optional[tuple] = None, on: Optional[list] = None) -> dict:
     """One day's summary. gas/outside/flow: [(ts, value)] (gas: the accumulating readings, from
     a little before the day); charges: each half hour's gas by its start (gas_charges), used
     instead of the readings when it has any of the day; floors: [(points, area, name)]. Returns
@@ -257,6 +335,8 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
     hot_water: "auto" takes the gas of each half hour no floor called for heat in (calling:
     heating_series per floor) as hot water; "fixed" takes hot_water_kwh a day; "none" counts
     all the gas as heating. Hot water isn't heat for the house, so it's left out of heat_kwh.
+
+    on: when the heating was on, by sensors that report it (on_series for each): only for how long it was on.
 
     gas_source "manual": the gas comes from meter readings you enter (src/meter.py), shared out
     over the half hours afterwards, so here the day has no gas yet: its half hours carry what the
@@ -340,8 +420,11 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
                    "extra": round(other, 3) if extra else None})
         if manual:
             hh[-1]["call"] = _call_share(calling, a, b)
+        if on:
+            hh[-1]["on"] = _call_share(on, a, b)
     gas_kwh = sum(kwh for _, kwh in in_day)
     measured = [i for i, a in enumerate(edges[:-1]) if a + HH <= period_end]
+    on_known = [hh[i]["on"] for i in measured if hh[i].get("on") is not None] if on else []
     known = [hh[i]["dhw"] for i in measured if hh[i]["dhw"] is not None]
     if hot_water == "auto" and measured and len(known) >= 0.8 * len(measured):  # the thermostats said when they were calling
         dhw_from, dhw = "heating off", sum(known)
@@ -399,6 +482,7 @@ def summarise_day(day: datetime.date, tz, *, gas: list, outside: list, floors: l
         "partial": partial, "covered": round(covered, 4),
         "fit_heat_kwh": fit_heat, "fit_weight": round(covered, 4) if fit_heat is not None else None,
         "gas_from": gas_from,
+        "heating_h": round(sum(on_known) / 2, 1) if on_known and len(on_known) >= 0.8 * len(measured) else None,
         "sun_kwh": _r(sun_kwh, 3),
         "fit_sun": (_r(sun_kwh / covered, 3) if partial and covered else _r(sun_kwh, 3)) if sun_kwh is not None and fit_heat is not None else None,
         "manual": manual or None,

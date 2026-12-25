@@ -36,7 +36,7 @@ SUPERVISOR_WS = "ws://supervisor/core/websocket"
 SUPERVISOR_API = "http://supervisor/core/api"
 RECONNECT_DELAYS = (2, 5, 10, 20, 30, 60)
 ENTITY_LIST_TTL_S = 30
-PICKER_DOMAINS = ("sensor", "input_number", "number", "climate", "weather")
+PICKER_DOMAINS = ("binary_sensor", "switch", "input_boolean", "sensor", "input_number", "number", "climate", "weather")
 
 # The entity pickers on the Settings tab: key -> domain(s) allowed. The floors' thermostats are
 # with the rest of your home in src/calc_settings.py.

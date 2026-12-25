@@ -328,6 +328,8 @@
   #d-days tr.click:hover td { background: var(--hover); }
   #d-days td, #d-days th { white-space: nowrap; }
   .floors { display: grid; gap: 8px; }
+  .heat-list { display: flex; flex-wrap: wrap; gap: 6px; } .heat-list span { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 4px 0 12px; border-radius: 99px; background: var(--hover); font-size: 13px; } .heat-list span.on { background: color-mix(in srgb, var(--gas) 22%, transparent); } .heat-list button { width: 32px; height: 32px; border: 0; background: none; color: inherit; font: inherit; font-size: 18px; cursor: pointer; }
+  svg.chart .heat-on { fill: var(--gas); opacity: .55; }
   /* A floor or other heating: its name (and ×) on one line, its sensor and number under it */
   .fl, .xh { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; align-items: center;
     padding: 10px; border-radius: 10px; background: var(--hover); }
@@ -438,7 +440,7 @@
       <h2>A day, half hour by half hour <span class="spacer"></span><span class="seg" id="o-day-seg" role="group" aria-label="Day"></span></h2>
       <div class="note" style="margin:0 0 8px" id="o-day-note"></div>
       <div id="o-day" class="table-wrap"></div>
-      <div class="legend"><span><i style="background:var(--gas)"></i>Gas for heating (kWh)</span><span><i style="background:var(--dhw)"></i>Hot water</span><span id="o-leg-other" hidden><i style="background:var(--other)"></i>Other heating (heat)</span><span><i style="background:var(--out)"></i>Outside</span><span><i style="background:var(--in)"></i>Inside</span><span><i style="background:var(--flow)"></i>Flow</span></div>
+      <div class="legend"><span><i style="background:var(--gas)"></i>Gas for heating (kWh)</span><span><i style="background:var(--dhw)"></i>Hot water</span><span id="o-leg-on" hidden><i style="background:var(--gas);opacity:.55"></i>Heating on</span><span id="o-leg-other" hidden><i style="background:var(--other)"></i>Other heating (heat)</span><span><i style="background:var(--out)"></i>Outside</span><span><i style="background:var(--in)"></i>Inside</span><span><i style="background:var(--flow)"></i>Flow</span></div>
     </div>
     <div class="card">
       <details class="how">
@@ -562,10 +564,17 @@
       </div>
       <div class="card">
         <h2>Hot water</h2>
-        <div class="note" style="margin:0 0 8px">Gas for showers and taps isn't heat for the house. <b>Leave it in</b> is best for most: it's about the same every day, so it doesn't change the heat loss (the slope), only where the line crosses ΔT 0. <details class="more"><summary>More</summary><div>A set amount takes the same off every day. When the heating's off takes the gas burnt while none of your thermostats is calling for heat; it only works if they follow the boiler closely (a thermostat that controls it, ideally reporting hvac_action), and a shower in a half hour the heating's on still counts as heating.</div></details></div>
+        <div class="note" style="margin:0 0 8px">Gas for showers and taps isn't heat for the house. With sensors that report your heating, use <b>When the heating's off</b>. Without them, <b>Leave it in</b> is best for most: it's about the same every day, so it doesn't change the heat loss (the slope), only where the line crosses ΔT 0. <details class="more"><summary>More</summary><div>A set amount takes the same off every day. When the heating's off takes the gas burnt while none of your thermostats is calling for heat; it only works if they follow the boiler closely (a thermostat that controls it, ideally reporting hvac_action), and a shower in a half hour the heating's on still counts as heating. It's much surer with sensors that report the heating (below).</div></details></div>
         <div class="row" style="margin-top:0"><div class="seg" id="s-dhw-mode" role="group" aria-label="Hot water"><button data-mode="none">Leave it in</button><button data-mode="fixed">A set amount</button><button data-mode="auto">When the heating's off</button></div></div>
         <div class="row" id="s-dhw-row"><div class="grow">Hot water a day</div><span class="ctl"><input type="number" id="s-dhw" min="0" max="100" step="0.5" aria-label="Hot water a day"> kWh</span></div>
         <div class="note" id="s-dhw-note"></div>
+        <div id="s-heat" hidden>
+          <div class="label" style="margin-top:14px">What says your heating's on</div>
+          <div class="note" style="margin:0 0 8px">Sensors that report it, e.g. <b>Tado X</b>'s <i>Heating</i> for each room, your thermostats if they say <i>heating</i>, or a boiler's. The heating's on while any of them is, so add every room. With none, it's worked out from your floors' thermostats.</div>
+          <div class="heat-list" id="s-heat-list"></div>
+          <div class="row" style="margin-top:8px"><span class="picker grow" data-key="heat_new" data-domain="binary_sensor,climate,sensor,switch,input_boolean" data-class="heat,power" data-units="%,W,kW" data-none="Add a sensor…"></span><button class="btn small" id="s-heat-find" hidden></button></div>
+          <div class="note" id="s-heat-note"></div>
+        </div>
       </div>
       <div class="card">
         <h2>Your heat pump surveys</h2>
@@ -923,6 +932,7 @@ function drawNow(l) {
   $('o-now').innerHTML = cell('Outside', t1(l.outside))
     + cell('Inside', t1(l.inside), floors.length > 1 ? 'by floor area' : '')
     + floors.map((f) => cell(f.name, t1(f.temp), f.area ? `${num(f.area, 0)} m²` : '')).join('')
+    + (l.heating ? cell('Heating', l.heating.on == null ? '—' : l.heating.on ? 'On' : 'Off', l.heating.on ? esc(l.heating.by.map((n) => n.replace(/ heating$/i, '')).join(', ')) : '') : '')
     + cell('Flow', t1(l.flow), calc.data && calc.data.settings.flow_mode === 'fixed' ? 'set by you' : '')
     + wc
     + (cs && cs.gas_source === 'manual'
@@ -1077,7 +1087,7 @@ function drawAssumptions(r) {
       ? `${num(-r.baseline_kwh, 1)} kWh a day under: more free heat from the sun, people and appliances than hot water uses`
       : `${num(r.baseline_kwh, 1)} kWh a day: hot water and cooking, less the free heat`})`
       : dhwAvg != null ? `${num(dhwAvg, 1)} kWh of gas a day taken out (${s.hot_water === 'fixed' ? 'as you set it'
-        : 'while no thermostat was calling for heat' + (dhw.some((d) => d.calling_from === 'worked out') ? ', worked out from their temperature against what they\'re set to' : '')})`
+        : (dhw.some((d) => d.calling_from === 'sensors') ? 'while your heating sensors said it was off' : 'while no thermostat was calling for heat') + (dhw.some((d) => d.calling_from === 'worked out') ? ', worked out from their temperature against what they\'re set to' : '')})`
       : 'left in: your thermostats don\'t say when they call for heat'],
     ['Other heating', (s.extra_heat || []).filter((x) => x.entity).length
       ? s.extra_heat.filter((x) => x.entity).map((x) => {
@@ -1164,7 +1174,8 @@ async function showDay(date, scroll) {
   }
   if (scroll) { if (!$('o-day-seg').querySelector(`[data-date="${date}"]`)) drawDaySeg(state.days || []); $('o-day').scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
   $('o-day-note').innerHTML = `${fmtDate(date, {weekday: 'long', day: 'numeric', month: 'long'})}: ${num(d.gas_kwh, 1)} kWh of gas`
-    + (d.dhw_kwh != null ? ` (${num(d.dhw_kwh, 1)} hot water)` : '')
+    + (d.dhw_kwh != null ? ` (${num(d.dhw_kwh, 1)} ${d.dhw_from === 'usual' ? 'taken as hot water, the usual' : 'hot water'})` : '')
+    + (d.heating_h != null ? ` · heating on ${num(d.heating_h, 1)} h` : '')
     + ((d.other || []).length ? ` · ${(d.other).map((o) => `${esc(o.name)} ${num(o.kwh, 1)} kWh (${num(o.heat_kwh, 1)} of heat)`).join(', ')}` : '')
     + `, ${num(d.heat_kwh, 1)} kWh of heat in all · outside ${t1(d.outside)}, inside ${t1(d.inside)}`
     + (d.floors && d.floors.length > 1 ? ` (${d.floors.map((f) => `${esc(f.name)} ${t1(f.temp)}`).join(', ')})` : '')
@@ -1192,6 +1203,9 @@ async function showDay(date, scroll) {
     if (hw > 0) s += `<rect x="${bx}" y="${Yg(hw)}" width="${bwid}" height="${H - B - Yg(hw)}" rx="2" class="bar dhw"><title>${hhTime(k)}: ${num(hw, 2)} kWh of hot water</title></rect>`;
     if (x.extra > 0) s += `<rect x="${bx}" y="${Yg(x.gas + x.extra)}" width="${bwid}" height="${Yg(x.gas) - Yg(x.gas + x.extra)}" rx="2" class="bar other"><title>${hhTime(k)}: ${num(x.extra, 2)} kWh of heat from other heating</title></rect>`;
   });
+  // (when the heating was on, by its sensors: a band along the bottom)
+  $('o-leg-on').hidden = !hh.some((x) => x.on != null);
+  hh.forEach((x, k) => { if (x.on > 0) s += `<rect x="${L + k * bw}" y="${H - B + 1}" width="${(bw * x.on).toFixed(1)}" height="5" class="heat-on"><title>${hhTime(k)}: heating on ${Math.round(x.on * 30)} min</title></rect>`; });
   for (const [key, cls] of [['out', 'l-out'], ['in', 'l-in'], ['flow', 'l-flow']]) {
     let path = '', pen = false;
     hh.forEach((x, k) => {
@@ -1225,15 +1239,16 @@ function drawDays() {
         <td>${fmtDate(d.date)}</td><td class="num">${t1(d.outside)}</td><td class="num">${t1(d.inside)}</td>
         ${floors.length > 1 ? floors.map((_, k) => `<td class="num">${t1(((d.floors || [])[k] || {}).temp)}</td>`).join('') : ''}
         <td class="num">${d.dt == null ? '—' : num(d.dt, 1)}</td><td class="num">${t1(d.flow)}</td>
-        <td class="num"${d.manual ? ' title="Shared out from your meter readings: estimated (the fit uses the readings themselves)"' : ''}>${num(d.gas_kwh, 1)} kWh${d.manual ? '<sup>e</sup>' : ''}</td><td class="num">${d.dhw_kwh == null ? '—' : num(d.dhw_kwh, 1) + ' kWh'}</td>${anyOther ? `<td class="num" title="${esc((d.other || []).map((o) => `${o.name}: ${num(o.kwh, 1)} kWh × ${num(o.cop, 1)}`).join('\n'))}">${(d.other || []).length ? num(d.other.reduce((a, o) => a + o.heat_kwh, 0), 1) + ' kWh' : '—'}</td>` : ''}<td class="num">${d.efficiency ? Math.round(d.efficiency * 100) + '%' : '—'}</td>
+        <td class="num"${d.manual ? ' title="Shared out from your meter readings: estimated (the fit uses the readings themselves)"' : ''}>${num(d.gas_kwh, 1)} kWh${d.manual ? '<sup>e</sup>' : ''}</td><td class="num">${d.dhw_kwh == null ? '—' : num(d.dhw_kwh, 1) + ' kWh' + (d.dhw_from === 'usual' ? '<sup title="Not known for this day: the usual day\'s">u</sup>' : '')}</td>${anyOther ? `<td class="num" title="${esc((d.other || []).map((o) => `${o.name}: ${num(o.kwh, 1)} kWh × ${num(o.cop, 1)}`).join('\n'))}">${(d.other || []).length ? num(d.other.reduce((a, o) => a + o.heat_kwh, 0), 1) + ' kWh' : '—'}</td>` : ''}<td class="num">${d.efficiency ? Math.round(d.efficiency * 100) + '%' : '—'}</td>
         ${heat}<td>${why}</td></tr>`;
     }).join('');
   if ($('d-note')) {
+    const anyUsual = days.some((d) => d.dhw_from === 'usual');
     const anyManual = days.some((d) => d.manual);
     $('d-note').innerHTML = (anyPartial && !anyManual
       ? '<b>†</b> Today so far: the heat measured up to now. In the fit it is scaled to a whole day and counts as the part of the day that has passed, so a cold morning helps straight away without counting as a whole day.'
-      : '') + (anyManual ? ' <b>e</b> Estimated: the gas between your meter readings, shared out over the half hours by when your thermostats called for heat and how cold it was. The fit uses the stretches between the readings themselves (above), not these.' : '');
-    $('d-note').hidden = !(anyPartial || anyManual);
+      : '') + (anyManual ? ' <b>e</b> Estimated: the gas between your meter readings, shared out over the half hours by when your thermostats called for heat and how cold it was. The fit uses the stretches between the readings themselves (above), not these.' : '') + (anyUsual ? ' <b>u</b> Hot water not known for that day (your heating sensors didn\'t cover it): the usual day\'s is taken out, so it can sit beside the others.' : '');
+    $('d-note').hidden = !(anyPartial || anyManual || anyUsual);
   }
 }
 $('d-days').addEventListener('click', async (e) => {
@@ -1363,8 +1378,9 @@ function drawCalc() {
   $('s-dhw-row').hidden = s.hot_water !== 'fixed';
   setVal('s-dhw', s.hot_water_kwh);
   const latest = ((state && state.days) || []).find((d) => d.complete);
+  drawHeating(s, latest);
   $('s-dhw-note').textContent = s.hot_water === 'auto' ? (latest && latest.dhw_from === 'heating off'
-      ? (latest.calling_from === 'worked out' ? 'Your thermostats don\'t report when they call for heat, so it\'s worked out: on heat and under what they\'re set to. ' : 'Your thermostats report when they call for heat. ')
+      ? (latest.calling_from === 'sensors' ? 'By the sensors that report your heating (below). ' : latest.calling_from === 'worked out' ? 'Your thermostats don\'t report when they call for heat, so it\'s worked out: on heat and under what they\'re set to. ' : 'Your thermostats report when they call for heat. ')
         + `${fmtDate(latest.date)} had ${num(latest.dhw_kwh, 1)} kWh of hot water.`
       : latest ? 'Your thermostats don\'t say when they call for heat (no hvac_action, or set temperature), so it\'s left in: set an amount instead.'
       : 'From your thermostats: when none is calling for heat (on heat and under what it\'s set to).')
@@ -1408,6 +1424,22 @@ function drawExtra() {
     : '<div class="empty">None: only the boiler.</div>';
   drawPickers();
 }
+// What says the heating's on (heating_on): the ones chosen, a list to add from, and the ones found
+const heatFound = () => { const have = new Set((calc.data.settings.heating_on || [])); return sim.entities.filter((e) => e.entity_id.startsWith('binary_sensor.') && e.device_class === 'heat' && !have.has(e.entity_id)); };
+function drawHeating(s, latest) {
+  const ids = s.heating_on || [], now = (state && state.live && state.live.heating) || {}, by = new Set(now.by || []); $('s-heat').hidden = s.hot_water !== 'auto' && s.gas_source !== 'manual';
+  const html = ids.map((id) => { const e = sim.entities.find((x) => x.entity_id === id), n = e ? e.name : id; return `<span class="${by.has(n) ? 'on' : ''}" title="${esc(id)}">${esc(n)}<button type="button" data-heat="${esc(id)}" aria-label="Remove ${esc(n)}">×</button></span>`; }).join('');
+  if ($('s-heat-list').innerHTML !== html) $('s-heat-list').innerHTML = html;
+  const found = heatFound(); $('s-heat-find').hidden = !found.length; $('s-heat-find').textContent = `Add the ${found.length} found`; $('s-heat-find').title = found.map((e) => e.name).join(', ');
+  const gap = latest && latest.heating_gap_min, hw = latest && latest.dhw_kwh != null && latest.gas_kwh ? latest.dhw_kwh / latest.gas_kwh : 0;
+  $('s-heat-note').textContent = !ids.length ? '' : !latest || latest.calling_from !== 'sensors' && s.gas_source !== 'manual' ? 'Used from the first day they cover: until then your thermostats are gone by. Three whole days with them, and the usual hot water is taken out of the days before too.'
+    : (latest.heating_h != null ? `On for ${num(latest.heating_h, 1)} h on ${fmtDate(latest.date)}. ` : '')
+      + (gap ? `They only update about every ${gap} minutes, so the heating's taken as on up to that much sooner than they say. Updating more often would tell hot water apart better. ` : '')
+      + (hw > .5 ? 'Over half the gas looks like hot water, which is a lot: is a room missing from the list?' : '');
+}
+const saveHeat = (ids, msg) => saveCalc({heating_on: ids}, msg);
+$('s-heat-list').addEventListener('click', (e) => { const id = e.target.dataset.heat; if (id) saveHeat(calc.data.settings.heating_on.filter((x) => x !== id), 'Heating sensor removed'); });
+$('s-heat-find').addEventListener('click', () => { const f = heatFound(); if (f.length) saveHeat([...(calc.data.settings.heating_on || []), ...f.map((e) => e.entity_id)], `${f.length} heating sensor${f.length === 1 ? '' : 's'} added`); });
 const extraNow = () => (calc.data.settings.extra_heat || []).map((x) => ({...x}));
 $('s-extra-add').addEventListener('click', () => {
   const xs = extraNow(); xs.push({name: `Air con ${xs.length + 1}`, entity: '', cop: 3.5});
@@ -1500,6 +1532,7 @@ async function refreshSensors(force) {
   sim.edit = {...sim.edit, ...sim.data.settings};
   const typing = document.activeElement && document.activeElement.closest('.picker');
   if (force || !typing) drawPickers();
+  if (calc.data) drawHeating(calc.data.settings, ((state && state.days) || []).find((d) => d.complete));
   drawSensors();
 }
 // Settings save as soon as they change
@@ -1523,6 +1556,9 @@ function picked(key, value) {
     if (!f) return;
     f.entity = value;
     saveCalc({floors}, value ? 'Thermostat saved' : 'Thermostat removed');
+  } else if (key === 'heat_new') {
+    sim.edit.heat_new = '';
+    if (value) saveHeat([...new Set([...(calc.data.settings.heating_on || []), value])], 'Heating sensor added');
   } else if (key === 'sun') {
     sim.edit.sun = value;
     saveCalc({sun_entity: value}, value ? 'Sunshine sensor saved' : 'Sunshine sensor removed');
@@ -1539,6 +1575,10 @@ function drawPickers() {
     const fits = (e) => /^(climate|weather)\./.test(e.entity_id) || (!classes.length && !units.length) || classes.includes(e.device_class) || units.includes(e.unit || '');
     let list = sim.entities.filter((e) => domains.some((d) => e.entity_id.startsWith(d + '.')));
     if (!all) list = list.filter(fits);
+    if (key === 'heat_new') {  // (what says heat first; a % is only a heating power if it's called one)
+      const have = new Set((calc.data && calc.data.settings.heating_on) || []), rank = (e) => (e.device_class === 'heat' ? 0 : /heat|boiler|burner|flame/i.test(e.entity_id + e.name) ? 1 : e.entity_id.startsWith('climate.') ? 2 : 3);
+      list = list.filter((e) => !have.has(e.entity_id) && (all || rank(e) < 3)).sort((a, b) => rank(a) - rank(b));
+    }
     if (!sim.entities.length) {
       span.innerHTML = `<input type="text" data-key="${key}" value="${esc(value)}" placeholder="${domains[0]}.example" aria-label="${key}">`;
       return;
@@ -1860,7 +1900,7 @@ function setupRows() {
         : '<span class="chip warn">None yet</span>Add one for each thermostat';
     }},
     {t: 'Other heating', id: 'other', icon: 'snow', sum: () => { const x = (cs().extra_heat || []); return x.length ? esc(x.map((h) => `${h.name} (COP ${num(h.cop, 1)})`).join(', ')) : 'None: only the boiler'; }},
-    {t: 'Hot water', id: 'dhw', icon: 'water', sum: () => segOn('s-dhw-mode') + (cs().hot_water === 'fixed' ? esc(` · ${num(cs().hot_water_kwh, 1)} kWh a day`) : '')},
+    {t: 'Hot water', id: 'dhw', icon: 'water', sum: () => segOn('s-dhw-mode') + (cs().hot_water === 'fixed' ? esc(` · ${num(cs().hot_water_kwh, 1)} kWh a day`) : cs().hot_water === 'auto' && (cs().heating_on || []).length ? ` · by ${cs().heating_on.length} heating sensor${cs().heating_on.length === 1 ? '' : 's'}` : '')},
     {t: 'Design temperatures', id: 'design', icon: 'thermo', sum: () => esc(`${num(cs().design_in, 1)} °C inside, ${num(cs().design_out, 1)} °C outside`
       + ((calc.data || {}).area_m2 ? ` · ${num(calc.data.area_m2, 0)} m²` : ''))},
     {t: 'Your boiler', id: 'boiler', icon: 'fire', sum: () => cs().efficiency != null ? esc(`${Math.round(cs().efficiency * 100)}% efficient, set by you`) : esc($('s-eff-note').textContent || 'Efficiency from the flow temperature')},

@@ -23,6 +23,7 @@ KEEP_HALF_HOURS_DAYS = 45  # days keep their half hours this long (for the day c
 KEEP_DAYS = 800
 CALC_VERSION = 3  # days read by an older way of working them out are read again (3: part-days weigh into the fit)
 BEFORE_S = 6 * 3600  # history from this long before the day: the last readings before midnight
+USUAL_MIN_DAYS = 3  # days with the hot water known before it's taken as the usual for the others
 GAS_AFTER_S = 48 * 3600  # ...and the gas's until this long after it: half hours that arrive late
 
 
@@ -62,6 +63,7 @@ class Calculator:
             "gas": None if manual else (picked.get("gas") or None),
             "manual": manual,
             "sun": s.get("sun_entity") or None,
+            "heating": list(s.get("heating_on") or []),
             "outside": picked.get("outside") or None,
             "flow": (picked.get("flow") or None) if s["flow_mode"] == "sensor" else None,
             "floors": [(f["entity"], f.get("area"), f["name"]) for f in s["floors"] if f.get("entity")],
@@ -126,7 +128,7 @@ class Calculator:
         if start > now:
             return None  # not arrived yet
         ids = [e["outside"]] + ([e["flow"]] if e["flow"] else []) + [f[0] for f in e["floors"]] + [x[0] for x in e["extra"]] \
-            + ([e["sun"]] if e["sun"] else [])
+            + ([e["sun"]] if e["sun"] else []) + e["heating"]
         rows = await link.history(sorted(set(ids)), start - BEFORE_S, min(end + 60, now))
         if e["manual"]:
             gas_ids, gas_rows = [], {}
@@ -139,7 +141,8 @@ class Calculator:
         temp = lambda entity: heat_loss.series(rows.get(entity, []), heat_loss.temperature_attribute(entity),  # noqa: E731
                                                gaps=True)
         s = self.settings.data
-        return heat_loss.summarise_day(
+        on, calling, calling_from, gap = self._heating(rows, e, start, min(end, now))
+        summary = heat_loss.summarise_day(
             day, self.tz,
             gas=[] if e["manual"] else heat_loss.series([r for r in gas_rows.get(e["gas"], []) if heat_loss.parse_ts(r.get("last_changed")) is None
                                   or heat_loss.parse_ts(r.get("last_changed")) <= min(end + 3600, now)]),
@@ -149,11 +152,23 @@ class Calculator:
             flow=temp(e["flow"]) if e["flow"] else None,
             flow_fixed=s["flow_fixed"], efficiency_fixed=s["efficiency"],
             hot_water=s["hot_water"], hot_water_kwh=s["hot_water_kwh"],
-            calling=[heat_loss.heating_series(rows.get(entity, [])) for entity, _, _ in e["floors"]
-                     if entity.startswith("climate.")],
-            calling_from=self._calling_from(rows, e),
+            calling=calling, calling_from=calling_from, on=on,
             extra=[(heat_loss.energy_series(rows.get(entity, [])), cop, name) for entity, cop, name in e["extra"]],
             now=now, gas_source="manual" if e["manual"] else "sensor", sun=self._sun(rows.get(e["sun"], [])) if e["sun"] else None)
+        summary["heating_gap_min"] = round(gap / 60) if gap else None
+        return summary
+
+    def _heating(self, rows: dict, e: dict, start: float, end: float) -> tuple:
+        """(when the heating was on by its sensors, what to tell hot water by, where that's from, how long the
+        sensors go between updates when it's long). The sensors that report it, while they cover the day (they
+        may be new); else the floors' thermostats."""
+        on = [heat_loss.on_series(entity, rows.get(entity, [])) for entity in e["heating"]]
+        on = [p for p in on if p]
+        if on and heat_loss.known_share(on, start, end) >= 0.8:
+            gap = heat_loss.update_gap(on, start, end)
+            return on, [heat_loss.earlier(p, gap) for p in on] if gap else on, "sensors", gap
+        return [], [heat_loss.heating_series(rows.get(entity, [])) for entity, _, _ in e["floors"]
+                    if entity.startswith("climate.")], self._calling_from(rows, e), None
 
     @staticmethod
     def _sun(rows: list) -> Optional[tuple]:
@@ -173,7 +188,7 @@ class Calculator:
         else the days as they are."""
         s = self.settings.data
         if s.get("gas_source") != "manual":
-            self.view, self.shared = self.days, []
+            self.view, self.shared = self._usual(), []
             return
         tz = self.tz or ZoneInfo("UTC")
         gas, self.shared = meter.share_out(self.days, self.readings.items, tz, unit=s["meter_unit"], cv=s["calorific_value"],
@@ -181,6 +196,18 @@ class Calculator:
         self._gas = gas
         self.view = meter.apply(self.days, gas, flow_fixed=s["flow_fixed"] if s["flow_mode"] == "fixed" else None,
                                 efficiency_fixed=s["efficiency"], hot_water=s["hot_water"])
+
+    def _usual(self) -> dict:
+        """The days, with the hot water taken out of all of them alike: once a few have it by the heating sensors,
+        the ones from before those have the usual day's (heat_loss.usual_hot_water)."""
+        s = self.settings.data
+        if s["hot_water"] != "auto" or not s.get("heating_on"):
+            return self.days
+        sure = [d["dhw_kwh"] for d in self.days.values() if d.get("complete") and d.get("calling_from") == "sensors"]
+        if len(sure) < USUAL_MIN_DAYS:
+            return self.days
+        usual = sum(sure) / len(sure)
+        return {k: d if d.get("calling_from") == "sensors" else heat_loss.usual_hot_water(d, usual) for k, d in self.days.items()}
 
     def refit(self) -> dict:
         s = self.settings.data

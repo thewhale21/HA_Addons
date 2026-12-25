@@ -16,6 +16,8 @@ FLOOR_DOMAINS = ("climate", "sensor", "input_number")
 MAX_FLOORS = 8
 MAX_SURVEYS = 6
 MAX_EXTRA = 6
+HEATING_DOMAINS = ("binary_sensor", "sensor", "climate", "switch", "input_boolean")
+MAX_HEATING = 24
 
 DEFAULTS = {
     # Each: a name, a climate entity (its current temperature) or temperature sensor, and the
@@ -30,6 +32,9 @@ DEFAULTS = {
     # calling for heat (only if they follow the boiler closely)
     "hot_water": "none",
     "hot_water_kwh": 5.0,
+    # What says the heating's on, when something reports it (e.g. Tado X's "Heating" for each room): on, more
+    # than 0 (% or W) or hvac_action heating in any of them. Used instead of the floors' thermostats
+    "heating_on": [],
     "design_in": 21.0,  # °C, as heat pump surveys use
     "design_out": -3.0,  # °C, your area's design outside temperature
     "area_m2": None,  # None: the floors' areas added up
@@ -115,6 +120,15 @@ def validate(raw: dict, current: Optional[dict] = None) -> dict:
         out["hot_water"] = raw["hot_water"]
     if "hot_water_kwh" in raw:
         out["hot_water_kwh"] = _num(raw["hot_water_kwh"], "Hot water a day", 0, 100)
+    if "heating_on" in raw:
+        ids = raw["heating_on"]
+        if not isinstance(ids, list) or len(ids) > MAX_HEATING:
+            raise ValueError(f"heating_on must be a list of at most {MAX_HEATING}")
+        clean = [str(e or "").strip() for e in ids]
+        for e in clean:
+            if e.split(".", 1)[0] not in HEATING_DOMAINS or "." not in e:
+                raise ValueError(f"{e or 'An empty entity'} can't say when the heating's on: a heating sensor or a thermostat")
+        out["heating_on"] = list(dict.fromkeys(clean))
     if "efficiency" in raw:
         e = _num(raw["efficiency"], "Boiler efficiency", 0.5, 1.0, allow_none=True)
         out["efficiency"] = e

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0 — Sensors that report your heating
+
+- **Feature:** Settings › Hot water › When the heating's off › **What says your
+  heating's on**: pick sensors that report it, such as **Tado X**'s *Heating* for each
+  room. Gas burnt while none of them is on is hot water, so it's known instead of worked
+  out from your thermostats' temperatures. **Add the … found** adds them all at once.
+- **Feature:** the Overview shows whether the heating's on now and in which rooms, and
+  the day chart when it was on and for how long.
+- **Improvement:** days from before the sensors have the usual day's hot water taken
+  out once it's known, so they can sit beside the new ones in the fit.
+- **Improvement:** sensors that only update now and then (Tado X without a subscription:
+  every 45 minutes) are noticed, and the late start allowed for.
+- **Docs:** using Tado X's sensors.
+
 ## 0.8.1 — Drop-down lists in full
 
 - **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of

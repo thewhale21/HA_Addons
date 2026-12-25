@@ -51,8 +51,23 @@ def live_readings(link: HaLink, calc: Calculator) -> dict:
     inside = sum(t * a for t, a in pairs) / sum(a for _, a in pairs) if pairs else None
     flow = get(link.settings.get("flow")) if s["flow_mode"] == "sensor" else s["flow_fixed"]
     return {"outside": get(link.settings.get("outside")), "inside": None if inside is None else round(inside, 2),
-            "floors": floors, "flow": flow,
+            "floors": floors, "flow": flow, "heating": heating_now(link, s.get("heating_on") or []),
             "gas_today": None if s.get("gas_source") == "manual" else get(link.settings.get("gas"))}
+
+
+def heating_now(link: HaLink, ids: list) -> Optional[dict]:
+    """Whether the heating's on now, by the sensors that say so: {"on": True / False / None, "by": [their names]}."""
+    if not ids:
+        return None
+    by, known = [], False
+    for entity in ids:
+        st = link.states.get(entity)
+        points = heat_loss.on_series(entity, [{**st, "last_changed": "2000-01-01T00:00:00Z", "last_updated": "2000-01-01T00:00:00Z"}]) if st else []
+        if points and points[-1][1] is not None:
+            known = True
+            if points[-1][1]:
+                by.append((st.get("attributes") or {}).get("friendly_name") or entity)
+    return {"on": bool(by) if known else None, "by": by}
 
 
 def describe(state: SharedState, calc: Calculator) -> None:
@@ -131,9 +146,9 @@ async def run() -> None:
     def calc_changed(raw: dict) -> None:
         """Your home changed (src/calc_settings.py): the floors, flow temperature or hot water change the
         days themselves; the rest just the fit."""
-        if {"floors", "flow_mode", "flow_fixed", "efficiency", "hot_water", "hot_water_kwh", "extra_heat", "gas_source", "sun_entity"} & set(raw):
+        if {"floors", "flow_mode", "flow_fixed", "efficiency", "hot_water", "hot_water_kwh", "extra_heat", "gas_source", "sun_entity", "heating_on"} & set(raw):
             calc.redo = True
-        if "floors" in raw or "extra_heat" in raw:
+        if {"floors", "extra_heat", "heating_on"} & set(raw):
             link.watch_again()
         calc.refit()
         state.result = calc.result
@@ -150,7 +165,7 @@ async def run() -> None:
 
     link = HaLink(data_dir, state, on_entity_changed=entity_changed)
     link.extra_watched = lambda: [f["entity"] for f in calc_settings.data["floors"] if f.get("entity")] + \
-        [x["entity"] for x in calc_settings.data.get("extra_heat", []) if x.get("entity")]
+        [x["entity"] for x in calc_settings.data.get("extra_heat", []) if x.get("entity")] + list(calc_settings.data.get("heating_on") or [])
     original_update = link.update_settings
 
     async def update_settings(raw: dict) -> dict:
