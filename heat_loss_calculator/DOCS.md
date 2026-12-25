@@ -143,8 +143,12 @@ of its own: hot water is the gas burnt while no room is heating.
   45 minutes, so it can say the heating came on up to 45 minutes late. The add-on notices, says so,
   and takes it as on up to that much sooner. A shower in that time counts as heating, so hot water
   reads a little low; the heat loss is much less affected.
-- Keep your floors' thermostats as they are if they update more often: the temperatures come from
-  those.
+- **With the same thermostats through Matter too (best):** Matter ones are up to date, but only have
+  the temperature and what it's set to, not whether they're heating. The two are put together: what
+  Tado X says holds each time it looks, and in between the Matter ones say *when* it came on or went
+  off, and catch a short spell Tado X missed. If they want heat but Tado X says it's off, it's off.
+  Your **floors'** thermostats are used for this already, so keep the Matter ones there (the
+  temperatures are more up to date too). Add any others under **What says your heating's on**.
 - With meter readings, they decide how each stretch's gas is shared out over the day.
 - Its **maximum flow temperature** (OpenTherm boilers) can be picked as the flow temperature
   sensor, but it's the most the boiler may use, not what it's at: with weather compensation the

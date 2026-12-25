@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0 — Tado X and Matter together
+
+- **Feature:** heating sensors that only update now and then (Tado X's: every 45 minutes) are
+  put together with thermostats that are up to date (the same ones through **Matter**): Tado X
+  says whether the heating was on, Matter when it came on and went off in between. Your floors'
+  thermostats are used for it already; others can be added to the list.
+- **Improvement:** how often Tado X updates is found from its other sensors too, so it's noticed on
+  days the heating hardly changed.
+- **Improvement:** with the heating said to be off, the Overview shows which thermostats want heat.
+- **Docs:** Tado X and Matter together.
+
 ## 0.9.0 — Sensors that report your heating
 
 - **Feature:** Settings › Hot water › When the heating's off › **What says your

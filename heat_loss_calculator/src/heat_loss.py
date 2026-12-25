@@ -150,20 +150,20 @@ def gas_charges(rows: Iterable[dict]) -> dict[int, float]:
 CALL_BELOW = 0.3  # a thermostat without hvac_action calls for heat until this close to its set temperature (°C)
 
 
-def heating_series(rows: Iterable[dict]) -> list:
+def heating_series(rows: Iterable[dict], below: float = CALL_BELOW) -> list:
     """A climate entity's history to [(ts, 1.0 calling for heat / 0.0 not / None unknown)]:
     from its hvac_action attribute, or, when it doesn't have one, worked out: on heat and more
-    than CALL_BELOW under its set temperature (off: not calling)."""
+    than `below` under its set temperature (off: not calling)."""
     out = []
     for row in rows or []:
         ts = parse_ts(row.get("last_updated")) or parse_ts(row.get("last_changed"))
         if ts is not None:
-            out.append((ts, _calling(row)))
+            out.append((ts, _calling(row, below)))
     out.sort(key=lambda p: p[0])
     return out
 
 
-def _calling(row: dict) -> Optional[float]:
+def _calling(row: dict, below: float = CALL_BELOW) -> Optional[float]:
     attrs = row.get("attributes") or {}
     action = attrs.get("hvac_action")
     if action not in (None, "", "unavailable", "unknown"):
@@ -176,7 +176,7 @@ def _calling(row: dict) -> Optional[float]:
     current, target = value_of(row, "current_temperature"), value_of(row, "temperature")
     if current is None or target is None:
         return None
-    return 1.0 if current < target - CALL_BELOW else 0.0
+    return 1.0 if current < target - below else 0.0
 
 
 def calling_from(rows: Iterable[dict]) -> Optional[str]:
@@ -212,32 +212,102 @@ SLOW_MIN = 5  # ...going by this many times between changes, or more, that keep 
 SLOW_MAX_S = 60 * 60
 
 
+def looks(on: list, start: float, end: float) -> list[float]:
+    """When the sensors changed, those within 90 s of each other as one (they all change at one look)."""
+    out: list[float] = []
+    for ts in sorted({ts for points in on for ts, _ in points if start - 86400 <= ts <= end}):
+        if not out or ts - out[-1] > 90:
+            out.append(ts)
+    return out
+
+
 def update_gap(on: list, start: float, end: float) -> Optional[float]:
     """How long the heating sensors go between updates (s), when that's long enough to matter: the shortest
-    time between their changes, if the others are multiples of it (else they just don't change often). Some are read from the cloud (Tado X without a subscription: every 45
-    minutes), so they say it's on up to that much late. None: soon enough, or too few changes to tell."""
-    times = sorted({ts for points in on for ts, _ in points if start - 86400 <= ts <= end})
-    looks: list[float] = []
-    for ts in times:
-        if not looks or ts - looks[-1] > 90:  # (they all change at one look)
-            looks.append(ts)
-    if len(looks) < SLOW_MIN + 1:
+    time between their changes, if the others are multiples of it (else they just don't change often). Some
+    are read from the cloud (Tado X without a subscription: every 45 minutes), so they say it's on up to that
+    much late. None: soon enough, or too few changes to tell."""
+    seen = looks(on, start, end)
+    if len(seen) < SLOW_MIN + 1:
         return None
-    if sum(1 for t in looks if abs(t / 900 - round(t / 900)) * 900 <= 40) >= 0.8 * len(looks):
+    if sum(1 for t in seen if abs(t / 900 - round(t / 900)) * 900 <= 40) >= 0.8 * len(seen):
         return None  # (on the quarter hours: that's a heating schedule)
-    apart = [b - a for a, b in zip(looks, looks[1:])]
+    apart = [b - a for a, b in zip(seen, seen[1:])]
     gap = min(apart)
     on_beat = sum(1 for d in apart if abs(d / gap - round(d / gap)) < 0.1)
     return min(gap, SLOW_MAX_S) if gap >= SLOW_S and on_beat >= 0.8 * len(apart) else None
 
 
-def earlier(points: list, by: float) -> list:
-    """The same, each time it comes on taken as up to `by` seconds sooner (but not before the last change)."""
+def _at(points: list, ts: float) -> Optional[float]:
+    i = bisect.bisect_right([t for t, _ in points], ts) - 1
+    return points[i][1] if i >= 0 else None
+
+
+def _spells(series: list, start: float, end: float) -> list[tuple[float, float]]:
+    """When any of them was on, as (from, to), joined up."""
     out: list = []
-    for ts, value in points:
-        if value == 1.0 and out and out[-1][1] == 0.0:
-            ts = max(ts - by, out[-1][0])
-        out.append((ts, value))
+    for a, b in sorted((max(ts, start), min(points[n + 1][0] if n + 1 < len(points) else end, end))
+                       for points in series for n, (ts, value) in enumerate(points) if value == 1.0):
+        if b <= a:
+            continue
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def between_looks(said: list, live: list, clear: list, looked: list[float], gap: float, start: float, end: float) -> list:
+    """When the heating was on, from sensors that are right but only look every `gap` s (said) and thermostats that
+    are up to date but only show they'd want heat (e.g. Matter ones: heating_series, `live` until they reach what
+    they're set to, `clear` only while well under it), as one series.
+
+    What was said holds at each look. In between: when it came on, the thermostats' last change to wanting heat,
+    or without one the look before (so heating isn't taken for hot water); when it went off, their last change
+    to not wanting it, or the look that said so; and a spell of wanting heat that came and went between two looks
+    was heating too (going by `clear`: a reading that flickers about its set temperature isn't one). One that goes on through a look that said off wasn't."""
+    at = [looked[0]]
+    for t in looked[1:]:  # (looks where nothing changed aren't in the history)
+        n = max(1, round((t - at[-1]) / gap))
+        at += [at[-1] + (t - at[-1]) * k / n for k in range(1, n)] + [t]
+    while at[0] > start:
+        at.insert(0, at[0] - gap)
+    while at[-1] < end:
+        at.append(at[-1] + gap)
+    wants, sure = _spells(live, at[0], at[-1]), _spells(clear, at[0], at[-1])
+    out: list = []
+
+    def add(ts, value):
+        if not out or out[-1][1] != value:
+            if out and out[-1][0] >= ts:
+                out.pop()
+            if not out or out[-1][1] != value:
+                out.append((ts, value))
+    for a, b in zip(at, at[1:]):
+        if a > end:
+            break
+        def state(ts):
+            known = [v for v in (_at(p, ts + 90) for p in said) if v is not None]
+            return None if not known else max(known)
+        was, now = state(a), state(b)
+        starts = [x for x, _ in wants if a < x <= b]
+        stops = [y for _, y in wants if a < y <= b]
+        if was is None or now is None and was != 1.0:
+            add(a, was)
+        elif was == 1.0:
+            add(a, 1.0)
+            if now == 0.0 and stops:
+                add(stops[-1], 0.0)
+        elif now == 1.0:
+            begin = starts[-1] if starts else a
+            if begin > a:
+                add(a, 0.0)
+            add(begin, 1.0)
+        else:
+            add(a, 0.0)
+            for x, y in sure:
+                if a < x and y < b:
+                    add(x, 1.0)
+                    add(y, 0.0)
     return out
 
 

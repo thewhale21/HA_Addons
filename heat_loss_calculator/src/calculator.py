@@ -35,6 +35,13 @@ def companion_gas(entity_id: Optional[str]) -> Optional[str]:
     return None
 
 
+def companions(ids: list[str], kinds: tuple = ("heating_power", "temperature", "humidity")) -> list[str]:
+    """Tado X's other sensors of the same rooms: they change more often than its Heating, so they show how often
+    the integration looks. (One that doesn't exist, or is something else's, is no harm: no regular beat.)"""
+    rooms = [x[len("binary_sensor."):-len("_heating")] for x in ids if x.startswith("binary_sensor.") and x.endswith("_heating")]
+    return [f"sensor.{r}_{k}" for r in rooms for k in kinds]
+
+
 class Calculator:
     def __init__(self, data_dir: Optional[str], settings) -> None:
         self._path = os.path.join(data_dir, "days.json") if data_dir else None
@@ -128,7 +135,7 @@ class Calculator:
         if start > now:
             return None  # not arrived yet
         ids = [e["outside"]] + ([e["flow"]] if e["flow"] else []) + [f[0] for f in e["floors"]] + [x[0] for x in e["extra"]] \
-            + ([e["sun"]] if e["sun"] else []) + e["heating"]
+            + ([e["sun"]] if e["sun"] else []) + e["heating"] + companions(e["heating"])
         rows = await link.history(sorted(set(ids)), start - BEFORE_S, min(end + 60, now))
         if e["manual"]:
             gas_ids, gas_rows = [], {}
@@ -159,16 +166,36 @@ class Calculator:
         return summary
 
     def _heating(self, rows: dict, e: dict, start: float, end: float) -> tuple:
-        """(when the heating was on by its sensors, what to tell hot water by, where that's from, how long the
-        sensors go between updates when it's long). The sensors that report it, while they cover the day (they
-        may be new); else the floors' thermostats."""
-        on = [heat_loss.on_series(entity, rows.get(entity, [])) for entity in e["heating"]]
-        on = [p for p in on if p]
-        if on and heat_loss.known_share(on, start, end) >= 0.8:
-            gap = heat_loss.update_gap(on, start, end)
-            return on, [heat_loss.earlier(p, gap) for p in on] if gap else on, "sensors", gap
-        return [], [heat_loss.heating_series(rows.get(entity, [])) for entity, _, _ in e["floors"]
-                    if entity.startswith("climate.")], self._calling_from(rows, e), None
+        """(when the heating was on, what to tell hot water by, where that's from, how long the sensors go between
+        updates when it's long). The sensors that report it, while they cover the day (they may be new); else the
+        floors' thermostats. When the sensors are slow, thermostats that only show whether they'd want heat but are
+        up to date (e.g. the same ones through Matter) say when it changed in between."""
+        thermostats = [entity for entity, _, _ in e["floors"] if entity.startswith("climate.")]
+        how = {x: heat_loss.calling_from(rows.get(x, [])) for x in [*thermostats, *e["heating"]] if x.startswith("climate.")}
+        said_ids = [x for x in e["heating"] if how.get(x, "reported") == "reported"]
+        said = [p for p in (heat_loss.on_series(x, rows.get(x, [])) for x in said_ids) if p]
+        climates = list(dict.fromkeys([*thermostats, *(x for x in e["heating"] if x.startswith("climate."))]))
+        if not said or heat_loss.known_share(said, start, end) < 0.8:
+            return [], [heat_loss.heating_series(rows.get(x, [])) for x in climates], self._calling_from(rows, climates), None
+        said_beat, gap = said, None
+        for kinds in ((), ("heating_power",), ("heating_power", "temperature", "humidity")):
+            # (its other sensors change more often than its Heating: they show when it looks)
+            said_beat = said + [p for p in (heat_loss.series(rows.get(x, [])) for x in companions(said_ids, kinds)) if p]
+            gap = heat_loss.update_gap(said_beat, start, end)
+            if gap:
+                break
+        looked = heat_loss.looks(said_beat, start, end)
+        if gap is None and 0 < len(looked) <= heat_loss.SLOW_MIN:  # (too few changes to tell: as on the last day it could)
+            known = [d["heating_gap_min"] for _, d in sorted(self.days.items()) if d.get("heating_gap_min")]
+            gap = known[-1] * 60 if known else None
+        if gap is None:
+            return said, said, "sensors", None
+        worked_out = [rows.get(x, []) for x in climates if how.get(x) == "worked out"]
+        live = [heat_loss.heating_series(r, 0.0) for r in worked_out]
+        on = [heat_loss.between_looks(said, live, [heat_loss.heating_series(r) for r in worked_out],
+                                      looked, gap, start, end)]
+        on += [heat_loss.heating_series(rows.get(x, [])) for x in climates if how.get(x) == "reported" and x not in said_ids]
+        return on, on, "sensors and thermostats" if live else "sensors", gap
 
     @staticmethod
     def _sun(rows: list) -> Optional[tuple]:
@@ -179,8 +206,8 @@ class Calculator:
         return heat_loss.energy_series(rows), "energy"
 
     @staticmethod
-    def _calling_from(rows: dict, e: dict) -> Optional[str]:
-        found = {heat_loss.calling_from(rows.get(entity, [])) for entity, _, _ in e["floors"] if entity.startswith("climate.")}
+    def _calling_from(rows: dict, climates: list) -> Optional[str]:
+        found = {heat_loss.calling_from(rows.get(x, [])) for x in climates}
         return "reported" if "reported" in found else "worked out" if "worked out" in found else None
 
     def _share(self) -> None:
@@ -203,11 +230,11 @@ class Calculator:
         s = self.settings.data
         if s["hot_water"] != "auto" or not s.get("heating_on"):
             return self.days
-        sure = [d["dhw_kwh"] for d in self.days.values() if d.get("complete") and d.get("calling_from") == "sensors"]
+        sure = [d["dhw_kwh"] for d in self.days.values() if d.get("complete") and str(d.get("calling_from")).startswith("sensors")]
         if len(sure) < USUAL_MIN_DAYS:
             return self.days
         usual = sum(sure) / len(sure)
-        return {k: d if d.get("calling_from") == "sensors" else heat_loss.usual_hot_water(d, usual) for k, d in self.days.items()}
+        return {k: d if str(d.get("calling_from")).startswith("sensors") else heat_loss.usual_hot_water(d, usual) for k, d in self.days.items()}
 
     def refit(self) -> dict:
         s = self.settings.data

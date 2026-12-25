@@ -570,7 +570,7 @@
         <div class="note" id="s-dhw-note"></div>
         <div id="s-heat" hidden>
           <div class="label" style="margin-top:14px">What says your heating's on</div>
-          <div class="note" style="margin:0 0 8px">Sensors that report it, e.g. <b>Tado X</b>'s <i>Heating</i> for each room, your thermostats if they say <i>heating</i>, or a boiler's. The heating's on while any of them is, so add every room. With none, it's worked out from your floors' thermostats.</div>
+          <div class="note" style="margin:0 0 8px">Sensors that report it, e.g. <b>Tado X</b>'s <i>Heating</i> for each room, your thermostats if they say <i>heating</i>, or a boiler's. The heating's on while any of them is, so add every room. If those update slowly and you have the same thermostats another way (e.g. Tado X through <b>Matter</b>), add those too: your floors' thermostats are used already. With none, it's worked out from your floors' thermostats.</div>
           <div class="heat-list" id="s-heat-list"></div>
           <div class="row" style="margin-top:8px"><span class="picker grow" data-key="heat_new" data-domain="binary_sensor,climate,sensor,switch,input_boolean" data-class="heat,power" data-units="%,W,kW" data-none="Add a sensor…"></span><button class="btn small" id="s-heat-find" hidden></button></div>
           <div class="note" id="s-heat-note"></div>
@@ -932,7 +932,7 @@ function drawNow(l) {
   $('o-now').innerHTML = cell('Outside', t1(l.outside))
     + cell('Inside', t1(l.inside), floors.length > 1 ? 'by floor area' : '')
     + floors.map((f) => cell(f.name, t1(f.temp), f.area ? `${num(f.area, 0)} m²` : '')).join('')
-    + (l.heating ? cell('Heating', l.heating.on == null ? '—' : l.heating.on ? 'On' : 'Off', l.heating.on ? esc(l.heating.by.map((n) => n.replace(/ heating$/i, '')).join(', ')) : '') : '')
+    + (l.heating ? cell('Heating', l.heating.on == null ? '—' : l.heating.on ? 'On' : 'Off', l.heating.on ? esc(l.heating.by.map((n) => n.replace(/ heating$/i, '')).join(', ')) : (l.heating.wants || []).length ? `${esc(l.heating.wants.join(', '))} want${l.heating.wants.length === 1 ? 's' : ''} it` : '') : '')
     + cell('Flow', t1(l.flow), calc.data && calc.data.settings.flow_mode === 'fixed' ? 'set by you' : '')
     + wc
     + (cs && cs.gas_source === 'manual'
@@ -1087,7 +1087,7 @@ function drawAssumptions(r) {
       ? `${num(-r.baseline_kwh, 1)} kWh a day under: more free heat from the sun, people and appliances than hot water uses`
       : `${num(r.baseline_kwh, 1)} kWh a day: hot water and cooking, less the free heat`})`
       : dhwAvg != null ? `${num(dhwAvg, 1)} kWh of gas a day taken out (${s.hot_water === 'fixed' ? 'as you set it'
-        : (dhw.some((d) => d.calling_from === 'sensors') ? 'while your heating sensors said it was off' : 'while no thermostat was calling for heat') + (dhw.some((d) => d.calling_from === 'worked out') ? ', worked out from their temperature against what they\'re set to' : '')})`
+        : (dhw.some((d) => String(d.calling_from).startsWith('sensors')) ? 'while your heating sensors said it was off' : 'while no thermostat was calling for heat') + (dhw.some((d) => d.calling_from === 'worked out') ? ', worked out from their temperature against what they\'re set to' : '')})`
       : 'left in: your thermostats don\'t say when they call for heat'],
     ['Other heating', (s.extra_heat || []).filter((x) => x.entity).length
       ? s.extra_heat.filter((x) => x.entity).map((x) => {
@@ -1380,7 +1380,7 @@ function drawCalc() {
   const latest = ((state && state.days) || []).find((d) => d.complete);
   drawHeating(s, latest);
   $('s-dhw-note').textContent = s.hot_water === 'auto' ? (latest && latest.dhw_from === 'heating off'
-      ? (latest.calling_from === 'sensors' ? 'By the sensors that report your heating (below). ' : latest.calling_from === 'worked out' ? 'Your thermostats don\'t report when they call for heat, so it\'s worked out: on heat and under what they\'re set to. ' : 'Your thermostats report when they call for heat. ')
+      ? (String(latest.calling_from).startsWith('sensors') ? 'By the sensors that report your heating (below). ' : latest.calling_from === 'worked out' ? 'Your thermostats don\'t report when they call for heat, so it\'s worked out: on heat and under what they\'re set to. ' : 'Your thermostats report when they call for heat. ')
         + `${fmtDate(latest.date)} had ${num(latest.dhw_kwh, 1)} kWh of hot water.`
       : latest ? 'Your thermostats don\'t say when they call for heat (no hvac_action, or set temperature), so it\'s left in: set an amount instead.'
       : 'From your thermostats: when none is calling for heat (on heat and under what it\'s set to).')
@@ -1432,9 +1432,9 @@ function drawHeating(s, latest) {
   if ($('s-heat-list').innerHTML !== html) $('s-heat-list').innerHTML = html;
   const found = heatFound(); $('s-heat-find').hidden = !found.length; $('s-heat-find').textContent = `Add the ${found.length} found`; $('s-heat-find').title = found.map((e) => e.name).join(', ');
   const gap = latest && latest.heating_gap_min, hw = latest && latest.dhw_kwh != null && latest.gas_kwh ? latest.dhw_kwh / latest.gas_kwh : 0;
-  $('s-heat-note').textContent = !ids.length ? '' : !latest || latest.calling_from !== 'sensors' && s.gas_source !== 'manual' ? 'Used from the first day they cover: until then your thermostats are gone by. Three whole days with them, and the usual hot water is taken out of the days before too.'
+  $('s-heat-note').textContent = !ids.length ? '' : !latest || !String(latest.calling_from).startsWith('sensors') && s.gas_source !== 'manual' ? 'Used from the first day they cover: until then your thermostats are gone by. Three whole days with them, and the usual hot water is taken out of the days before too.'
     : (latest.heating_h != null ? `On for ${num(latest.heating_h, 1)} h on ${fmtDate(latest.date)}. ` : '')
-      + (gap ? `They only update about every ${gap} minutes, so the heating's taken as on up to that much sooner than they say. Updating more often would tell hot water apart better. ` : '')
+      + (gap && latest.calling_from === 'sensors and thermostats' ? `They only update about every ${gap} minutes, so in between your thermostats say when it went on and off. ` : gap ? `They only update about every ${gap} minutes, so the heating's taken as on up to that much sooner than they say. Updating more often would tell hot water apart better. ` : '')
       + (hw > .5 ? 'Over half the gas looks like hot water, which is a lot: is a room missing from the list?' : '');
 }
 const saveHeat = (ids, msg) => saveCalc({heating_on: ids}, msg);

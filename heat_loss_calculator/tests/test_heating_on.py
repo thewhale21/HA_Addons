@@ -8,7 +8,7 @@ import pytest
 
 from src.calc_settings import CalcSettings, validate
 from src.calculator import Calculator
-from src.heat_loss import earlier, known_share, on_series, update_gap, usual_hot_water
+from src.heat_loss import between_looks, known_share, on_series, update_gap, usual_hot_water
 
 TZ = ZoneInfo("Europe/London")
 TODAY = datetime.date(2026, 12, 25)
@@ -38,8 +38,27 @@ def test_sensors_only_read_now_and_then_are_noticed():
                         (22.6 * 3600, 0.0)]], 0, 86400) is None  # just heating that doesn't go on and off much
     assert update_gap([[(k * 400, float(k % 2)) for k in range(30)]], 0, 86400) is None  # soon enough
     assert update_gap([[(0, 0.0)]], 0, 86400) is None
-    assert earlier([(0, 0.0), (5000, 1.0), (9000, 0.0), (9500, 1.0)], 2700) == [(0, 0.0), (2300, 1.0), (9000, 0.0), (9000, 1.0)]
     assert known_share([[(43200, 0.0)]], 0, 86400) == 0.5
+
+
+def test_between_looks_the_thermostats_say_when():
+    H, looked = 3600.0, [k * 2700.0 for k in range(9)]
+
+    def on(said, live=(), clear=None):
+        live = list(live)
+        got = between_looks([said], [live], [live if clear is None else clear], looked, 2700, 0, 6 * H)
+        return [(a / 60, got[n + 1][0] / 60 if n + 1 < len(got) else None) for n, (a, v) in enumerate(got) if v == 1.0]
+    off = (0.0, 0.0)
+    # Said on at the look at 90 min, off at the one at 180: nothing else to go by, from the look before to the one that said off
+    said = [off, (5400.0, 1.0), (10800.0, 0.0)]
+    assert on(said) == [(45, 180)]
+    assert on(said, [off, (3600.0, 1.0), (9600.0, 0.0)]) == [(60, 160)]  # the thermostats: at 60, and done at 160
+    assert on(said, [off, (3600.0, 1.0)]) == [(60, 180)]  # still wanting heat: until it's said to be off
+    assert on([off], [off, (3000.0, 1.0), (4200.0, 0.0)]) == [(50, 70)]  # came and went between two looks
+    assert on([off], [off, (3000.0, 1.0), (4200.0, 0.0)], [off]) == []  # (only a flicker about what it's set to)
+    assert on([off], [off, (3000.0, 1.0), (9000.0, 0.0)]) == []  # said off right through it: they didn't get any
+    assert on([off, (5400.0, 1.0)], [(0.0, 1.0)]) == [(45, None)]  # wanting it all along says nothing about when
+    assert between_looks([[(5400.0, None)]], [], [], looked, 2700, 0, 6 * H) == [(0.0, None)]
 
 
 def test_a_day_it_is_not_known_for_has_the_usual():
@@ -64,8 +83,8 @@ class Home:
     """Home Assistant's history of a combi's gas: heating in two rooms at different times, and showers that differ a
     lot from day to day (more on the cold ones, when there are guests). `every`: how often the sensors are read."""
 
-    def __init__(self, since=None, every=30):
-        self.since, self.every = since, every
+    def __init__(self, since=None, every=30, matter=False):
+        self.since, self.every, self.matter = since, every, matter
 
     def _day(self, day):
         rnd, n = random.Random(day.toordinal()), (TODAY - day).days
@@ -98,10 +117,19 @@ class Home:
                         seen = -(-(t - 777) // self.every) * self.every + 777  # when it was next read
                         rows.append(row(seen, state))
                 out[name] = rows
-        return {k: [r for r in v if True] for k, v in out.items() if k in ids}
+        if self.matter:  # (up to date, but only the temperature and what it's set to)
+            for name, times in zip(("climate.hall", "climate.loft"), (hall, loft)):
+                out[name] = [row(before, "heat", current_temperature=19.0, temperature=16.0)]
+                for a, b in times:
+                    out[name] += [row(midnight + a * 1800 + 20, "heat", current_temperature=19.0, temperature=21.0),
+                                  row(midnight + b * 1800 - 1500, "heat", current_temperature=20.8, temperature=21.0),
+                                  row(midnight + b * 1800, "heat", current_temperature=21.0, temperature=21.0),
+                                  row(midnight + b * 1800 + 900, "heat", current_temperature=20.9, temperature=16.0)]
+        return {k: v for k, v in out.items() if k in ids}
 
 
 def _run(home, tmp_path, **settings):
+    tmp_path.mkdir(exist_ok=True)
     s = CalcSettings(str(tmp_path))
     s.update({"floors": [{"name": "Ground", "entity": "climate.hall", "area": 60}], "hot_water": "auto", **settings})
     calc = Calculator(str(tmp_path), s)
@@ -126,6 +154,24 @@ def test_sensors_read_every_45_minutes_still_do(tmp_path):
     assert calc.result["heat_loss_w_k"] == pytest.approx(LOSS, abs=6)
 
 
+def test_with_the_same_thermostats_through_matter_too(tmp_path):
+    """Tado's cloud says whether, 45 minutes late; Matter says when: together as good as up to date."""
+    floors = [{"name": "Ground", "entity": "climate.hall", "area": 60}, {"name": "Loft", "entity": "climate.loft", "area": 30}]
+    cloud = _run(Home(every=2700), tmp_path / "cloud", heating_on=ROOMS)
+    both = _run(Home(every=2700, matter=True), tmp_path / "both", heating_on=ROOMS, floors=floors)
+    day = datetime.date(2026, 12, 24)
+    true = sum(v for k, v in Home()._day(day)[4].items() if 20 <= k < 32)
+    d = both.days[day.isoformat()]
+    assert d["calling_from"] == "sensors and thermostats" and d["heating_gap_min"] == 45 and d["heating_h"] == pytest.approx(11, abs=0.1)
+    assert d["dhw_kwh"] == pytest.approx(true, abs=0.05)
+    errors = lambda calc: [abs(x["dhw_kwh"] - sum(v for k, v in Home()._day(datetime.date.fromisoformat(x["date"]))[4].items() if 20 <= k < 32))  # noqa: E731
+                           for x in calc.days.values() if x["complete"]]
+    assert max(errors(both)) < 0.1 < max(errors(cloud))
+    # Matter thermostats added to the list as well, not as a floor: used the same way, not taken at their word
+    added = _run(Home(every=2700, matter=True), tmp_path / "added", heating_on=[*ROOMS, "climate.loft"])
+    assert added.days[day.isoformat()]["dhw_kwh"] == pytest.approx(true, abs=0.05)
+
+
 def test_days_before_the_sensors_have_the_usual_hot_water(tmp_path):
     calc = _run(Home(since=datetime.date(2026, 12, 20)), tmp_path, heating_on=ROOMS)
     by = {d["date"]: d["dhw_from"] for d in calc.day_list()}
@@ -134,3 +180,29 @@ def test_days_before_the_sensors_have_the_usual_hot_water(tmp_path):
     assert calc.result["heat_loss_w_k"] == pytest.approx(LOSS, abs=25)
     few = _run(Home(since=datetime.date(2026, 12, 23)), tmp_path / "few", heating_on=ROOMS)
     assert "usual" not in {d["dhw_from"] for d in few.day_list()}
+
+
+def test_what_is_on_now():
+    import types
+
+    from src.__main__ import heating_now
+    st = lambda state, name, **a: {"state": state, "attributes": {"friendly_name": name, **a}}  # noqa: E731
+    states = {"binary_sensor.hall_heating": st("off", "Hall Heating"),
+              "climate.hall": st("heat", "Hall", current_temperature=18.0, temperature=21.0),
+              "climate.loft": st("heat", "Loft", current_temperature=21.0, temperature=16.0)}
+    now = lambda: heating_now(types.SimpleNamespace(states=states), ["binary_sensor.hall_heating"], ["climate.hall", "climate.loft", "sensor.x"])  # noqa: E731
+    assert now() == {"on": False, "by": [], "wants": ["Hall"]}
+    states["binary_sensor.hall_heating"]["state"] = "on"
+    assert now()["on"] and now()["by"] == ["Hall Heating"]
+    states["binary_sensor.hall_heating"]["state"] = "unavailable"
+    assert now()["on"] is None
+    assert heating_now(types.SimpleNamespace(states=states), []) is None
+
+
+def test_a_quiet_day_goes_by_how_often_it_updated_before(tmp_path):
+    calc = _run(Home(every=2700, matter=True), tmp_path, heating_on=ROOMS)
+    e = {"floors": [], "heating": ROOMS[:1]}
+    rows = {ROOMS[0]: [row(0, "off"), row(40_000, "on"), row(60_000, "off")]}
+    assert calc._heating(rows, e, 0, 86400)[3] == 45 * 60
+    calc.days = {}
+    assert calc._heating(rows, e, 0, 86400)[2:] == ("sensors", None)
