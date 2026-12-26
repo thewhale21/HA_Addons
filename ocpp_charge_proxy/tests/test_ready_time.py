@@ -185,7 +185,7 @@ def test_ha_link_supplier_plan():
     assert len(plan["slots"]) == 1
 
 
-def test_one_refusal_isnt_a_warning_two_are(caplog):
+def test_two_refusals_arent_a_warning_three_are(caplog):
     """2.145.2 (23 Dec): Octopus failed to take the ready time at 15:00:13 and took it at 15:01:14, but
     the first had already been sent to the phone as a warning."""
     import logging
@@ -203,4 +203,6 @@ def test_one_refusal_isnt_a_warning_two_are(caplog):
         _run(apply_ready_time(a, refuses))
         assert levels() == [logging.INFO] and a.ready_retry["tries"] == 1
         _run(apply_ready_time(a, refuses, retry=True))
-        assert levels() == [logging.INFO, logging.WARNING]
+        assert levels() == [logging.INFO] * 2 and a.ready_retry["tries"] == 2  # (2.146.0: on 25 Dec the third took)
+        _run(apply_ready_time(a, refuses, retry=True))
+        assert levels() == [logging.INFO, logging.INFO, logging.WARNING]

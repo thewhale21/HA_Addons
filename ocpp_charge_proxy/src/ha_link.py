@@ -46,6 +46,10 @@ logger = logging.getLogger(__name__)
 
 SUPERVISOR_WS = "ws://supervisor/core/websocket"
 SUPERVISOR_API = "http://supervisor/core/api"
+LINK_LOST_WARN_S = 5 * 60  # Home Assistant away this long is a warning (a restart is a minute or two)
+SETTLE_S = 3 * 60  # just back: its integrations are still starting
+READ_WARN_S = 10 * 60  # something that can't be read for this long is a warning, whatever the reason
+HELD_MAX, HELD_FOR_S = 10, 30 * 60  # notifications kept while it's away, and for how long they're worth sending
 RECONNECT_DELAYS = (2, 5, 10, 20, 30, 60)
 STEADY_S = 30  # a link that lasted this long was working: the next reconnection starts from the shortest wait
 DISPATCH_SEARCH_S = 600  # look for a supplier's dispatching sensor again this often
@@ -482,6 +486,9 @@ class HaLink:
         self.dispatch_searched_at: Optional[float] = None  # wall clock, for Diagnostics › Health
         self._states_read = False  # HA's states have been looked through for a supplier at least once
         self._call = None  # websocket request function while connected
+        self._lost_at: Optional[float] = None  # when the link was lost (monotonic), until it's back
+        self._up_at: Optional[float] = None  # ...and when it last came up
+        self._held: list = []  # notifications for when it's back: (when, title, message)
         # Saving sessions: the calendar read and how it went, for the page
         self.saving_past: list = []  # the calendar's sessions of the last week that are over
         self.saving_info: dict = {"entity": None, "auto": False, "supplier": None, "error": None,
@@ -775,7 +782,11 @@ class HaLink:
                         raise
                     except Exception as err:
                         self.error = str(err) or type(err).__name__
-                        logger.warning("Home Assistant link lost (%s); reconnecting", self.error)
+                        # (Home Assistant restarting takes a minute or two: a warning only if it's longer)
+                        now = time.monotonic()
+                        self._lost_at = now if self._lost_at is None else self._lost_at
+                        logger.log(logging.WARNING if now - self._lost_at >= LINK_LOST_WARN_S else logging.INFO,
+                                   "Home Assistant link lost (%s); reconnecting", self.error)
                     if self.connected and time.monotonic() - began >= STEADY_S:
                         attempt = 0  # it had been working: back soon (the waits only grow while it keeps failing)
                     self.connected = False
@@ -796,6 +807,7 @@ class HaLink:
             if msg.get("type") != "auth_ok":
                 raise RuntimeError("Home Assistant refused the add-on's token")
             self.connected, self.error = True, None
+            self._lost_at, self._up_at = None, time.monotonic()
             logger.info("Connected to Home Assistant")
 
             pending: dict[int, asyncio.Future] = {}
@@ -860,6 +872,7 @@ class HaLink:
                 self._changed.clear()
                 await subscribe()
                 self.publisher.reset()
+                await self._send_held()
                 while True:
                     if reader_task.done():
                         reader_task.result()  # raises why it ended
@@ -989,13 +1002,18 @@ class HaLink:
         names = sorted((result or {}).get("notify") or {})
         return [f"notify.{n}" for n in names if n != "send_message"]
 
-    async def notify(self, title: str, message: str, force: bool = False) -> Optional[str]:
+    async def notify(self, title: str, message: str, force: bool = False, hold: bool = True) -> Optional[str]:
         """Send a notification through the notify service picked (Settings ›
         Notifications), if they're on (or `force`, for the test button). Returns
-        an error, or None."""
+        an error, or None. While Home Assistant's away (restarting) it's kept and sent once
+        it's back (`hold`)."""
         service = self.settings.get("notify_service") or ""
         if not (force or self.settings.get("notify_on")) or not service:
             return None if not force else "Pick where to send notifications first"
+        if hold and self.available and self._call is None:
+            self._held = [*self._held, (time.time(), title, message)][-HELD_MAX:]
+            logger.info("Home Assistant's away: the notification is sent once it's back")
+            return None
         try:
             await self.query({"type": "call_service", "domain": "notify", "service": service.split(".", 1)[1],
                               "service_data": {"title": title, "message": message}})
@@ -1004,6 +1022,28 @@ class HaLink:
             return str(err) or type(err).__name__
         logger.info("Notification sent through %s: %s", service, message.replace("\n", "; "))
         return None
+
+    async def _send_held(self) -> None:
+        """The notifications kept while Home Assistant was away, unless they're old news by now."""
+        held, self._held = self._held, []
+        for at, title, message in held:
+            if time.time() - at <= HELD_FOR_S:
+                await self.notify(title, f"{message}\n(From {datetime.datetime.fromtimestamp(at):%H:%M}, while Home Assistant was away)",
+                                  force=True, hold=False)
+
+    def _couldnt_read(self, info: dict, what: str, err: Exception) -> None:
+        """Something in Home Assistant couldn't be read: a warning, once for each error, but not for the moment it's
+        restarting (away, just back, or answering 502), unless it goes on for READ_WARN_S."""
+        text, now = str(err) or type(err).__name__, time.time()
+        if not info.get("error"):
+            info["failing_since"], info["warned"] = now, None
+        blip = not self.connected or "502" in text or self._up_at is not None and time.monotonic() - self._up_at < SETTLE_S
+        if info.get("warned") != text and (not blip or now - (info.get("failing_since") or now) >= READ_WARN_S):
+            info["warned"] = text
+            logger.warning("%s: %s", what, text)
+        elif info.get("error") != text and info.get("warned") != text:
+            logger.info("%s for now: %s", what, text)
+        info["error"] = text
 
     async def all_states(self) -> list[dict]:
         """Every entity's state in HA (cached briefly)."""
@@ -1285,9 +1325,7 @@ class HaLink:
                                     for p in (x.get("parts") or [x])]  # (each as it ran)
             sessions = merge_sessions(sessions)
         except Exception as err:
-            if info.get("error") != str(err):
-                logger.warning("Couldn't read the saving sessions (%s): %s", entity or "no calendar", err)
-            info["error"] = str(err) or type(err).__name__
+            self._couldnt_read(info, f"Couldn't read the saving sessions ({entity or 'no calendar'})", err)
             return None
         info.update(error=None, read_at=time.time(), count=len(sessions))
         return sessions
@@ -1316,9 +1354,7 @@ class HaLink:
                 raise RuntimeError("Axle Energy's sensors are unavailable: its events can't be read for now")
             events = [{**x, **({"kind": "free"} if kinds.get(x.get("type")) == "free" else {})} for x in found]
         except Exception as err:
-            if info.get("error") != str(err):
-                logger.warning("Couldn't read Axle Energy's events: %s", err)
-            info["error"] = str(err) or type(err).__name__
+            self._couldnt_read(info, "Couldn't read Axle Energy's events", err)
             return None
         if info.get("error") and "unavailable" in info["error"]:
             logger.info("Axle Energy's sensors are back: its events are read again")
@@ -1351,9 +1387,7 @@ class HaLink:
             })
             sessions = parse_events((result or {}).get("response"), entity, now, name="Free electricity session")
         except Exception as err:
-            if info.get("error") != str(err):
-                logger.warning("Couldn't read the free electricity sessions (%s): %s", entity or "calendar", err)
-            info["error"] = str(err) or type(err).__name__
+            self._couldnt_read(info, f"Couldn't read the free electricity sessions ({entity or 'calendar'})", err)
             return None
         info.update(error=None, read_at=time.time(), count=len(sessions))
         return sessions

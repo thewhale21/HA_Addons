@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.146.0 — Fewer false alarms
+
+- **Improvement:** your supplier stopping a session within 5 minutes of the end of its plan, or
+  of the unplug, is just the end of the session now: no warning, and the ready time isn't moved.
+  (Octopus stopped at 06:27 with its plan and the schedule to 06:30, and the ready time was moved
+  to 07:00, which then led to "RemoteStart rejected … not plugged in" too.) A stop with more of
+  its plan to come still warns, including one just before a slot that the next follows on from.
+- **Improvement:** Home Assistant restarting is no longer a warning, and neither is what can't be
+  read while it does (saving sessions, Axle Energy, free electricity). It warns if it's away for
+  5 minutes, or something still can't be read after 10.
+- **Fix:** notifications that came up while Home Assistant was away were lost. They're sent
+  once it's back, if that's within 30 minutes.
+- **Improvement:** your supplier's server closing the connection is only a warning if the add-on
+  isn't back within a minute, it's the fifth time in an hour, or the server refused it.
+- **Improvement:** the ready time being refused is a warning from the third time in a row, not
+  the second: Octopus has always taken it by the second or third try.
+
 ## 2.145.3 — Drop-down lists in full
 
 - **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of

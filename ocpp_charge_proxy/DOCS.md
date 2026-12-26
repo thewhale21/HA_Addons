@@ -858,9 +858,10 @@ with what was known then: the session (how long, how much), your supplier's
 plan slot by slot as its integration lists them, the schedule (plugged in
 since, the next unplug, the ready time it set) and the charger's state.
 
-If your supplier's own plan was still charging (it runs on for more than two
-minutes after the stop) and the schedule still has the car plugged in, it's
-a **mid-plan stop**: logged as a warning with the plan, and watched. If your
+If your supplier's own plan was still charging (there's more than 5 minutes
+left of it, counting slots that follow on from each other) and the schedule
+has the car plugged in for more than 5 minutes yet, it's a **mid-plan stop**
+(a stop nearer the end than that is just the end of the session): logged as a warning with the plan, and watched. If your
 supplier starts a new session, that's logged and recorded; if not, there's a
 warning 5 and 15 minutes after the stop, and how it ended (its plan ended,
 or it was unplugged). While the car's plugged in, any change to your
@@ -943,6 +944,14 @@ to five, then "…and N more"), and the same problem (numbers aside) isn't
 sent again for an hour, so one that keeps coming back doesn't flood your
 phone. The web server's request lines and a notification that couldn't be
 sent aren't. The whole log is under Diagnostics › Debug.
+
+What sorts itself out isn't sent: Home Assistant restarting (a warning only
+once it's been away 5 minutes), your supplier's server closing the connection
+and the add-on being back within a minute (a warning if it's longer, or the
+fifth time in an hour), and the ready time being refused once or twice (a
+warning at the third in a row, about 3 minutes on). They're still in the log.
+Notifications that come up while Home Assistant is away are sent once it's
+back, if that's within 30 minutes.
 
 ### Predbat
 

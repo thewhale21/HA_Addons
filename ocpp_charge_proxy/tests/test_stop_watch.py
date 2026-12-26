@@ -84,6 +84,20 @@ def test_a_stop_at_the_end_of_the_plan_or_the_schedule_isnt_a_warning(caplog):
     assert StopWatch(None, clock=clock, snapshot=lambda: snap(SPLIT, unplug=(11, 0))).supplier_stopped({})["kind"] == "stop"
 
 
+def test_a_stop_just_before_the_end_is_just_the_end():
+    """2.146.0: Octopus stopped at 06:27:27 with its plan and the schedule to 06:30, and the ready time was moved."""
+    at = lambda h, m, s=0: Clock(datetime.datetime(2026, 12, 2, h, m, s, tzinfo=UTC).timestamp())  # noqa: E731
+    half = [{"start": iso(6), "end": iso(6, 30), "charge_kwh": -0.69, "source": "SMART"}]
+    kind = lambda clock, slots, unplug: StopWatch(None, clock=clock, snapshot=lambda: snap(slots, unplug=unplug)).supplier_stopped({})["kind"]  # noqa: E731
+    assert kind(at(6, 27, 27), half, (6, 30)) == "stop"
+    assert kind(at(6, 27, 27), half, (9, 0)) == "stop"  # (its plan's over, whenever the unplug is)
+    assert kind(at(6, 24), half, (6, 30)) == "mid-plan"  # 6 minutes lost
+    # Just before one slot ends with the next to follow: there's an hour of its plan left
+    assert kind(at(10, 57, 30), SPLIT, (12, 0)) == "mid-plan"
+    assert kind(at(10, 57, 30), SPLIT, (11, 0)) == "stop"
+    assert kind(at(10, 57, 30), [SPLIT[0], SPLIT[2]], (12, 0)) == "stop"  # (the rest is half an hour away: not lost)
+
+
 def test_plan_changes_are_logged_while_plugged_in(caplog):
     clock = Clock(T0 - 3600)
     state = {"snap": snap([{"start": iso(10, 1), "end": iso(12), "charge_kwh": -2.69, "source": "SMART"}], state="Charging")}

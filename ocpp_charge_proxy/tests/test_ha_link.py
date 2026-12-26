@@ -286,6 +286,7 @@ def test_notify_settings_are_checked_and_sent():
     link.query = query
     assert _run(link.notify_services()) == ["notify.mobile_app_pixel", "notify.persistent_notification"]
     assert _run(link.notify("t", "m")) is None and len(sent) == 1  # off: nothing sent
+    link._call = query  # (connected)
     link.settings.update(notify_on=True, notify_service="notify.mobile_app_pixel")
     assert _run(link.notify("Charging schedule changed", "Today: …")) is None
     assert sent[-1] == {"type": "call_service", "domain": "notify", "service": "mobile_app_pixel",
@@ -326,6 +327,7 @@ def test_saving_sessions_read_from_the_found_calendar():
 
 def test_axle_energy_events_read_from_its_sensors(caplog):
     link, _ = _link()
+    link.connected = True
     asked = []
     start = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)).replace(
         hour=19, minute=0, second=0, microsecond=0)

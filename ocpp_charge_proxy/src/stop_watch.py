@@ -27,7 +27,8 @@ logger = logging.getLogger(__name__)
 
 STOPS_KEPT = 30
 PLAN_KEPT = 60
-MARGIN_S = 120  # a plan running on this long after the stop counts as "still charging"
+MARGIN_S = 120  # slots this close together are one stretch of the plan
+NEAR_END_S = 5 * 60  # a stop with no more than this of its plan (or before the unplug) left is just the end of it
 WARN_AFTER_MIN = (5, 15)  # still no session this long after a mid-plan stop: a warning
 WATCH_MAX_S = 2 * 3600
 
@@ -93,10 +94,21 @@ class StopWatch:
                 if (_ts(s.get("end")) or 0) > later and (_ts(s.get("start")) or later + 1) <= later]
 
     @staticmethod
+    def _charging_until(running: list, snap: dict) -> Optional[float]:
+        """When the stretch of its plan going on now ends: from the slots `running`, on through those that follow."""
+        until = max((_ts(s.get("end")) or 0 for s in running), default=None)
+        if until is None:
+            return None
+        for s in sorted((snap.get("supplier") or {}).get("slots") or [], key=lambda s: _ts(s.get("start")) or 0):
+            if (_ts(s.get("start")) or until + MARGIN_S + 1) <= until + MARGIN_S:
+                until = max(until, _ts(s.get("end")) or 0)
+        return until
+
+    @staticmethod
     def _plugged_on(snap: dict, t: float) -> bool:
         sched = snap.get("schedule") or {}
         unplug = _ts(sched.get("next_unplug"))
-        return bool(sched.get("plugged_in_since")) and (unplug is None or unplug > t + MARGIN_S)
+        return bool(sched.get("plugged_in_since")) and (unplug is None or unplug > t + NEAR_END_S)
 
     # --- events from the charger ---------------------------------------------
 
@@ -106,7 +118,8 @@ class StopWatch:
         snap = self._snap()
         session = session or {}
         running = self._running_on(snap, now)
-        mid = bool(running) and self._plugged_on(snap, now)
+        until = self._charging_until(running, snap)
+        mid = until is not None and until > now + NEAR_END_S and self._plugged_on(snap, now)
         started = _ts(session.get("started"))
         ev = {"at": _iso(now), "kind": "mid-plan" if mid else "stop",
               "session": {"started": session.get("started"), "energy_kwh": session.get("energy_kwh"),
@@ -118,7 +131,6 @@ class StopWatch:
         what = (f" after {ev['session']['minutes']:.0f} min" if ev["session"]["minutes"] is not None else "") \
             + (f", {energy:.2f} kWh" if isinstance(energy, (int, float)) else "")
         if mid:
-            until = max(_ts(s.get("end")) or 0 for s in running)
             unplug = _ts((snap.get("schedule") or {}).get("next_unplug"))
             logger.warning("Supplier stopped the session at %s%s, with its own plan still charging until %s "
                            "(its plan now: %s); the schedule has the car plugged in until %s. Watching for a new "

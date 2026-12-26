@@ -937,6 +937,7 @@ async def run() -> None:
     logger.info("API server started on port 8099")
 
     attempt = 0
+    drops = Drops()
     try:
       if config.missing:
           await stop_task  # nothing to connect to: the page says what to enter
@@ -958,6 +959,7 @@ async def run() -> None:
                 finally:
                     if cp.is_online:  # (accepted, not just connected: a server closing each one is left longer)
                         attempt = 0
+                        drops.back()
                     cp.detach()
                 if stop_event.is_set():
                     notified_server = True
@@ -978,9 +980,11 @@ async def run() -> None:
             health.disconnected(str(e) or type(e).__name__)
             backoff = BACKOFF_STEPS[min(attempt, len(BACKOFF_STEPS) - 1)]
             backoff = max(backoff, round(offline_hold["until"] - loop.time()))  # Debug: drop for N s
-            logger.warning(
-                "Connection lost (%s), reconnecting in %ds...", str(e) or type(e).__name__, backoff,
-            )
+            # (its server closes a connection now and then, and it's back in seconds: only a warning when it isn't,
+            # when it keeps happening, or when it refuses it)
+            drops.lost(loop.time())
+            logger.log(logging.WARNING if refused_status(e) or drops.serious(loop.time()) else logging.INFO,
+                       "Connection lost (%s), reconnecting in %ds...", str(e) or type(e).__name__, backoff)
             attempt += 1
             # Sleep for the backoff, but wake immediately on shutdown
             try:
@@ -1002,6 +1006,28 @@ async def run() -> None:
         await runner.cleanup()
         await asyncio.to_thread(jsonfile.stop_background)  # everything queued, on disk
         logger.info("OCPP Charge Proxy stopped")
+
+
+class Drops:
+    """Whether losing the connection to your supplier's server is worth a warning: it's been away a minute, or
+    it's the fifth time within an hour."""
+
+    AWAY_S, OFTEN, WITHIN_S = 60, 5, 3600
+
+    def __init__(self) -> None:
+        self.since: Optional[float] = None  # when it was lost, while it's away
+        self.times: list = []  # each time it was lost
+
+    def lost(self, now: float) -> None:
+        if self.since is None:
+            self.since = now
+            self.times = [t for t in self.times if now - t < self.WITHIN_S] + [now]
+
+    def back(self) -> None:
+        self.since = None
+
+    def serious(self, now: float) -> bool:
+        return self.since is not None and now - self.since >= self.AWAY_S or len(self.times) >= self.OFTEN
 
 
 class _BootCancelled(Exception):

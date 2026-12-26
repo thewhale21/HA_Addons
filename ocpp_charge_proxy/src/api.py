@@ -771,7 +771,7 @@ async def handle_notify_test(request: web.Request) -> web.Response:
     link = request.app["ha_link"]
     if link is None:
         return _gui_unavailable()
-    error = await link.notify("OCPP Charge Proxy", "Test: notifications about your charging schedule come here.",
+    error = await link.notify("OCPP Charge Proxy", "Test: notifications about your charging schedule come here.", hold=False,
                               force=True)
     return _error(error, 502) if error else web.json_response({"status": "ok"})
 

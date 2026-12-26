@@ -87,3 +87,108 @@ def test_the_details_still_to_enter(monkeypatch):
     monkeypatch.setenv("IO_SERVER_HOSTNAME", "ocpp.example.com")
     monkeypatch.setenv("IO_CHARGEPOINT_ID", "C1")
     assert load_config().missing == []
+
+
+def test_home_assistant_restarting_is_not_a_warning(monkeypatch, caplog):
+    import asyncio
+    import logging
+    import sys
+    import types
+
+    from src import ha_link as mod
+    clock = [0.0]
+
+    class Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+    async def connection(self, session):
+        if clock[0] > 400:
+            raise asyncio.CancelledError
+        raise ConnectionError("gone")
+
+    async def sleep(s):
+        clock[0] += s
+    monkeypatch.setitem(sys.modules, "aiohttp", types.SimpleNamespace(ClientSession=Session))
+    monkeypatch.setattr(mod.HaLink, "_connection", connection)
+    monkeypatch.setattr(mod, "time", types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0]))
+    monkeypatch.setattr(mod.asyncio, "sleep", sleep)
+    with caplog.at_level(logging.INFO):
+        try:
+            asyncio.new_event_loop().run_until_complete(make_link().run())
+        except asyncio.CancelledError:
+            pass
+    lost = [r.levelno for r in caplog.records if "link lost" in r.getMessage()]
+    assert lost[0] == logging.INFO and lost[-1] == logging.WARNING and lost.count(logging.WARNING) == 2  # (at 5 minutes and on)
+
+
+def test_notifications_wait_for_home_assistant():
+    import asyncio
+
+    link, sent = make_link(), []
+    link.settings["notify_service"] = "notify.phone"
+
+    async def call(payload, timeout=30):
+        sent.append(payload["service_data"]["message"])
+
+    async def go():
+        assert await link.notify("T", "one", force=True) is None and sent == []
+        assert await link.notify("T", "test", force=True, hold=False)  # (the test button says it couldn't)
+        link._held.insert(0, (0, "T", "years old"))
+        link._call = call
+        await link._send_held()
+        await link.notify("T", "two", force=True)
+    asyncio.new_event_loop().run_until_complete(go())
+    assert len(sent) == 2 and sent[0].startswith("one\n(From ") and sent[1] == "two" and link._held == []
+
+
+def test_what_cannot_be_read_while_it_restarts(monkeypatch, caplog):
+    import logging
+    import time
+    import types
+
+    from src import ha_link as mod
+    clock = [1000.0]
+    monkeypatch.setattr(mod, "time", types.SimpleNamespace(monotonic=lambda: clock[0], time=lambda: clock[0], strftime=time.strftime))
+    link, info = make_link(), {}
+    levels = lambda: [r.levelno for r in caplog.records]  # noqa: E731
+    with caplog.at_level(logging.INFO):
+        link.connected, link._up_at = True, 990.0
+        link._couldnt_read(info, "Couldn't read it", RuntimeError("unavailable"))
+        link._couldnt_read(info, "Couldn't read it", RuntimeError("unavailable"))
+        assert levels() == [logging.INFO]
+        clock[0] += 700  # it goes on: now it's a warning, once
+        link._couldnt_read(info, "Couldn't read it", RuntimeError("unavailable"))
+        link._couldnt_read(info, "Couldn't read it", RuntimeError("unavailable"))
+        assert levels() == [logging.INFO, logging.WARNING]
+        info["error"] = None  # read again, and later something else is wrong
+        link._couldnt_read(info, "Couldn't read it", RuntimeError("no such calendar"))
+        assert levels()[2:] == [logging.WARNING]
+        info["error"] = None
+        link._couldnt_read(info, "Couldn't read it", RuntimeError("502, message='Bad Gateway'"))
+        assert levels()[3:] == [logging.INFO]
+
+
+def test_the_suppliers_server_closing_now_and_then_is_not_a_warning():
+    from src.__main__ import Drops
+    d = Drops()
+    d.lost(0)
+    assert not d.serious(0)  # back in seconds
+    d.back()
+    d.lost(4000)
+    d.lost(4030)
+    assert not d.serious(4030)
+    d.lost(4070)
+    assert d.serious(4070)  # away over a minute
+    d = Drops()
+    for n in range(5):
+        d.back()
+        d.lost(n * 300)
+    assert d.serious(1200)  # five times within the hour
+    d.back()
+    d.lost(9000)
+    assert not d.serious(9000)
+
