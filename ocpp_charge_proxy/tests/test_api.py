@@ -320,7 +320,7 @@ async def test_notify_services_and_test(aiohttp_client, shared_state, mock_comma
         async def notify_services(self):
             return ["notify.mobile_app_phone"]
 
-        async def notify(self, title, message, force=False):
+        async def notify(self, title, message, force=False, hold=True):
             sent.append((title, message, force))
             return None
 

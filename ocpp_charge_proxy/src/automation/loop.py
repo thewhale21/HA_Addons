@@ -184,6 +184,7 @@ async def automation_loop(
                                     since.strftime("%a %H:%M"))
                         if automation.ready_time and set_ready_time is not None:
                             await apply_ready_time(automation, set_ready_time)  # the charge's own end
+            automation.mend_runaway(MEND_WAIT_S)
             due = automation.due()
             # Where two slots meet it carries on: no random delay for the plug-in there
             meets = {e["time"] for e in due if e.get("back_to_back") or e.get("carry_on")}

@@ -1742,6 +1742,8 @@ class ChargePoint(BaseChargePoint):
             # and it can't tell the car is still plugged in and idle.
             try:
                 await self.send_status()
+            except ChargePointOffline:  # (every status is sent again once it's back)
+                logger.info("Status after stop not sent: the connection was lost")
             except Exception:
                 logger.warning("Status after stop not sent", exc_info=True)
 
@@ -1790,6 +1792,8 @@ class ChargePoint(BaseChargePoint):
         self._shared_state.state = self.state
         try:
             await self.send_status()
+        except ChargePointOffline:  # (every status is sent again once it's back)
+            logger.info("Preparing status not sent: the connection was lost")
         except Exception:
             logger.warning("Preparing status not sent", exc_info=True)
         await self._authorize_then_start(id_tag)
@@ -2182,6 +2186,8 @@ class ChargePoint(BaseChargePoint):
                     and response.interval and response.interval > 0
                 ):
                     self._set_heartbeat_interval(response.interval)
+        except ChargePointOffline:  # (every status is sent again once it's back)
+            logger.info("Triggered %s not sent: the connection was lost", message)
         except Exception:
             logger.warning("Failed to send triggered %s", message, exc_info=True)
 
@@ -2275,6 +2281,8 @@ class ChargePoint(BaseChargePoint):
     async def _send_status_quietly(self) -> None:
         try:
             await self.send_status()
+        except ChargePointOffline:  # (every status is sent again once it's back)
+            logger.info("Status not sent: the connection was lost")
         except Exception:
             logger.warning("Status not sent", exc_info=True)
 

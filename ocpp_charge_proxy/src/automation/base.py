@@ -80,6 +80,7 @@ class AutomationBase:
         # When it was last turned off, and what had run by then (counted if it's turned on again the same
         # day): {"until", "charge": its own [[start, end]], "ran": all of the schedule's [[start, end]]}
         self.auto_done: Optional[dict] = None
+        self._runaway: Optional[tuple] = None  # (a stretch with nothing to end it, and since when: mend_runaway)
         self.override_guards = False  # Diagnostics › Debug: no daily limit (Octopus: 6 hours)
         # A charge (auto plug-in, Charge now...) that takes a day over the daily limit takes the time
         # from the later slots: "start" (their first half hours) or "end" (their last)
@@ -248,7 +249,7 @@ class AutomationBase:
         override_guards = None if override_guards is None else _flag(override_guards, "override_guards", False)
         # (put back as it was if turning the schedule on is refused, below)
         undo = (copy.deepcopy(self.entries), list(self.skips), copy.deepcopy(self.blocks))
-        was_in = self.in_plug_window()  # (a slot going before the change: see _note_started)
+        was_in = self._in_now()  # (a slot going before the change: see _note_started)
         wait = None if unplug_wait_s is None else self._valid_wait(unplug_wait_s)
         if start_delay is not None:
             if not isinstance(start_delay, dict):
@@ -327,20 +328,22 @@ class AutomationBase:
                     kept.add(e["id"])
             # A slot of yours a charge made start later (for the daily limit), moved by you: that
             # later start is out of date (e.g. after the slot's new end, with nothing to end it): it
-            # goes, and the slot's own plug-in comes back (its unplugs the charge joined stay)
+            # goes, and the slot's own times come back (an unplug that comes during the charge now is skipped
+            # again: _yours_changed)
             old_times = {e["id"]: (e["time"], tuple(e.get("days") or []), e.get("date")) for e in self.entries}
-            moved_plugs = {e["id"] for e in new_entries if e["id"] in old_times and not e.get("source")
-                           and e["action"] == "plug"
+            moved_times = {e["id"] for e in new_entries if e["id"] in old_times and not e.get("source")
                            and old_times[e["id"]] != (e["time"], tuple(e.get("days") or []), e.get("date"))}
-            for c in new_entries if moved_plugs else []:
+            for c in new_entries if moved_times else []:
                 tr = c.get("trims")
-                keys = [k for k in (tr or {}).get("skips") or [] if k["entry_id"] in moved_plugs]
+                keys = [k for k in (tr or {}).get("skips") or [] if k["entry_id"] in moved_times]
                 if not keys:
                     continue
                 later = {x["id"] for x in new_entries if x["id"] in set(tr.get("added") or []) and x["action"] == "plug"
                          and not x.get("source") and x.get("date") in {k["date"] for k in keys}}
                 new_entries = [x for x in new_entries if x["id"] not in later]
-                others = self._skip_owners(tr)
+                # (the charge as it was here, not the page's copy of it: it's this one letting them go)
+                was = next((e.get("trims") for e in self.entries if e["id"] == c["id"]), None)
+                others = self._skip_owners(was or tr)
                 new_skips = [k for k in new_skips if k not in keys or (k["entry_id"], k["date"]) in others]
                 c["trims"] = {"skips": [k for k in tr["skips"] if k not in keys],
                               "added": [i for i in tr.get("added") or [] if i not in later]}
@@ -472,6 +475,11 @@ class AutomationBase:
         if entries is not None or blocks is not None:
             self.check_blocks(run_new(new_entries), new_blocks, new_skips)
         self.blocks = new_blocks
+        # (one of your slots added or changed can end a charge it's in: see _yours_changed)
+        yours_were = {(e["id"], e["time"], str(e.get("days")), e.get("date"), e["enabled"]) for e in self.entries if not e.get("source")}
+        had = {e["id"]: (e["time"], e.get("days"), e.get("date"), e["enabled"]) for e in self.entries}
+        changed = [e for e in new_entries if entries is not None and not e.get("source")
+                   and had.get(e["id"]) != (e["time"], e.get("days"), e.get("date"), e["enabled"])]
         self.entries = new_entries
         for r in pre_gone:
             r["pre"] = {"hours": (r.get("pre") or {}).get("hours"), "changes": {"skips": [], "added": []}, "deleted": True}
@@ -482,6 +490,9 @@ class AutomationBase:
         self.skips = [k for k in new_skips if k["entry_id"] in ids]
         if pre_gone:
             self._auto_mend(was_end)
+        yours = lambda es: {(e["id"], e["time"], str(e.get("days")), e.get("date"), e["enabled"]) for e in es if not e.get("source")}  # noqa: E731
+        if entries is not None and yours(new_entries) != yours_were:
+            self._yours_changed(changed)
         self._prune()
         turned_on = False
         if enabled is not None:
@@ -510,7 +521,7 @@ class AutomationBase:
                             self.schedule_enabled = False
                             raise
                 self.turned_on = True  # the loop plugs in if it's inside a slot now (see automation_loop)
-        if not turned_on:  # (turned on: the loop plugs in for a slot going, turned_on)
+        if not turned_on and enabled is not False:  # (turned on or off: the loop sees to it, turned_on and turned_off)
             self._note_started(was_in)
         if ready_time is not None:
             self.ready_time = bool(ready_time)

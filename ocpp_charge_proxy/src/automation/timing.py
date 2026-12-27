@@ -14,7 +14,7 @@ class TimingMixin:
         day over it is refused, as when saving the schedule (unless allow_over)."""
         if not isinstance(times, list) or not times:
             raise ValueError("Say which times to skip")
-        was_in = self.in_plug_window()  # (a slot going before the change: see _note_started)
+        was_in = self._in_now()  # (a slot going before the change: see _note_started)
         keys = []
         for t in times:
             if not isinstance(t, dict):
@@ -60,18 +60,22 @@ class TimingMixin:
         self._prune()
         self._save()
 
-    def _note_started(self, was_in: Optional[datetime.datetime]) -> None:
+    def _in_now(self) -> Optional[datetime.datetime]:
+        """When what has the car plugged in now started: a slot, or with the schedule off a car slot (a
+        charge, the automatic schedule's block), which runs all the same; None: nothing has."""
+        return self.in_plug_window() if self.schedule_enabled else self.in_charge_window()
+
+    def _note_started(self, was_in: Optional[datetime.datetime], yours: bool = True) -> None:
         """After you change the schedule: the slot going ended by it (ended_now: the loop unplugs). Or
         a slot that now has the car plugged in, which it didn't
         before (its plug-in moved to before now, a slot added that's already started, or one going
         now un-skipped), is plugged in for straight away (automation_loop, as when the schedule's
         turned on inside a slot), and the automatic schedule leaves it to run (as one you
         un-skipped). Not for a change to a slot already going (e.g. its end moved), so one you
-        unplugged by hand stays unplugged."""
-        if not self.schedule_enabled:
-            return
+        unplugged by hand stays unplugged. (yours False: not a slot you changed, but one put back by
+        something turned off, e.g. saving sessions.)"""
         now = self._now()
-        since = self.in_plug_window(now)
+        since = self._in_now()
         if since is None and was_in is not None:
             # The slot going has ended with the change (its end moved to before now, it was skipped
             # or deleted): unplugged now, not left plugged in to the next unplug (automation_loop;
@@ -79,12 +83,12 @@ class TimingMixin:
             self.ended_now = True
             logger.info("Schedule: the change ends the slot from %s, going now", was_in.strftime("%a %H:%M"))
             return
-        if since is None or since == was_in:
+        if since is None or since == was_in or not self.schedule_enabled:
             return
         self.started_now = True
         logger.info("Schedule: the change has the car plugged in from %s, already started", since.strftime("%a %H:%M"))
         last = self.last_event(now)
-        if last and last[1]["action"] == "plug" and self.auto_plan is not None:
+        if yours and last and last[1]["action"] == "plug" and self.auto_plan is not None:
             key = {"entry_id": last[1]["id"], "date": last[0].date().isoformat()}
             yours = self.auto_plan.setdefault("yours", [])
             if key not in yours:
@@ -306,6 +310,67 @@ class TimingMixin:
             if occ <= at and not skipped:
                 best = (occ, entry)
         return best[0] if best and best[1]["action"] == "plug" else None
+
+    def mend_runaway(self, wait_s: float = 0) -> bool:
+        """The last word on a car never left plugged in: things that skip each other's unplugs (a charge joined to
+        a slot, a saving session, the automatic schedule) can, changed in an odd enough order, leave a stretch
+        with nothing to end it, on to some other slot's unplug hours later. One longer than MEND_OVER, still
+        going or to come, with MEND_GAP or more in it that none of its slots, charges or blocks were for gets an
+        unplug where that begins. Looked at each cycle, and only once it's been so for `wait_s`: something just
+        changed may be about to be planned again. Returns whether one did."""
+        now = self._now()
+        entries = self._active_entries()
+        timeline = self.timeline(now.date() - datetime.timedelta(days=2), 7, entries)
+        far = now + datetime.timedelta(days=1)  # (what starts within a day: the rest is looked at nearer the time)
+        long = [(a, b) for a, b in plugged_windows([(t, e["action"] == "plug") for t, e, skipped in timeline if not skipped],
+                                                   now + datetime.timedelta(days=5))
+                if b > now and a < far and b - a > MEND_OVER]
+        if not long:
+            self._runaway = None
+            return False
+        # What each is for: every slot, charge and block from its plug-in to its own unplug, whatever skips them
+        # (but one skipped whole), and an unplug on its own the time from the one it's there instead of
+        spans = []
+        every = timeline if not self.schedule_enabled else self.timeline(now.date() - datetime.timedelta(days=2), 7, self.entries)
+        # (not where one's split at the daily limit's reset: straight off and on again)
+        at = lambda action: {(t, e.get("source")) for t, e, _ in every if e["action"] == action}  # noqa: E731
+        reset = _fixed(self.limit_reset)
+        splits = {x for x in at("plug") & at("unplug") if x[0].strftime("%H:%M") == reset}
+        every = [x for x in every if (x[0], x[1].get("source")) not in splits]
+        for group in {e.get("source") for _, e, _ in every}:
+            on = None
+            for t, e, skipped in [*every, (None, None, None)]:
+                if t is None or e.get("source") != group:
+                    if t is None and on and not on[1]:  # (no unplug of its own: to the next there is, if that's soon)
+                        after = min((x for x, y, _ in every if x > on[0] and y["action"] == "unplug"), default=on[0] + MEND_ALONE)
+                        spans.append((on[0], min(after, on[0] + MEND_ALONE)))
+                    continue
+                if e["action"] == "plug":
+                    on = (t, skipped) if not on or on[1] and not skipped else on
+                elif on:
+                    if not (on[1] and skipped):
+                        spans.append((on[0], t))
+                    on = None
+                elif not skipped:
+                    spans.append((max([x for x, y, _ in every if x < t and y["action"] == "unplug"], default=t), t))
+        for a, b in long:
+            gap = max(minus([(a, b)], spans), key=lambda x: x[1] - x[0], default=None)
+            if gap is None or gap[1] - gap[0] < MEND_GAP:
+                continue
+            if self._runaway is None or self._runaway[0] != (a, b):
+                self._runaway = ((a, b), self._clock())
+            if self._clock() - self._runaway[1] < wait_s:
+                return False
+            later = datetime.timedelta(minutes=1 if any(t == gap[0] and e["action"] == "plug" for t, e, _ in timeline) else 0)
+            stop = max(gap[0] + later, now + datetime.timedelta(minutes=1)).replace(second=0, microsecond=0)
+            src = next((e.get("source") for t, e, skipped in timeline if t == a and e["action"] == "plug" and not skipped), None)
+            self.entries = self.entries + [validate_entry({"time": stop.strftime("%H:%M"), "date": stop.date().isoformat(), "action": "unplug",
+                                                           **({"source": src} if src else {})})]
+            logger.warning("Schedule: plugged in from %s had nothing to end it until %s: it unplugs at %s, where what it was for ends",
+                           a.strftime("%a %H:%M"), b.strftime("%a %H:%M"), stop.strftime("%a %H:%M"))
+            self._save()
+            return True
+        return False
 
     def carry_ons(self, timeline: list) -> set:
         """The times in `timeline` where one slot ends as the next starts and it

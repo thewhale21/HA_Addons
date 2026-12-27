@@ -334,10 +334,14 @@ class ScheduleMixin:
         theirs = {(k["entry_id"], k["date"]) for e in auto for k in (e.get("trims") or {}).get("skips") or []
                   if k["entry_id"] in unplugs}
         slots = [x for x in self._stretches(start_day, days, own, [k for k in self.skips
-                                                                   if (k["entry_id"], k["date"]) not in theirs])
-                 if x["end"] > now]
+                                                                   if (k["entry_id"], k["date"]) not in theirs])]
+        # (and a charge ends at its own unplug here too where the automatic schedule's block had joined on to it,
+        # skipping that: the block isn't among them, so one that's over looked as if it ran on for days)
+        blocks = {(k["entry_id"], k["date"]) for k in ((self.auto_plan or {}).get("changes") or {}).get("skips") or []}
+        # (slots that are over are looked at too: one ending after a charge going now began would seem to end it)
         joins = 0
-        for c in [x for x in self._stretches(start_day, days, auto, self.skips) if x["end"] > now]:
+        for c in [x for x in self._stretches(start_day, days, auto, [k for k in self.skips if (k["entry_id"], k["date"]) not in blocks])
+                  if x["end"] > now]:
             lo, hi, joined, grew = c["start"], c["end"], [], True
             while grew:
                 grew = False
@@ -374,6 +378,44 @@ class ScheduleMixin:
                         SOURCE_NAMES.get(c["plug"].get("source"), "charge"), c["start"].strftime("%a %H:%M"),
                         hi.strftime("%a %H:%M"))
         return joins
+
+    def _yours_changed(self, changed: list) -> None:
+        """Slots of yours were added, moved or deleted. A charge (auto plug-in, Charge now, the car plugged in
+        sensor) going or still to come runs on through an unplug of theirs that comes during it, to its own end,
+        as when it's planned over a slot; or to the slot's, if one runs past that. changed: the times added or
+        changed. Recorded with the charge, so what it skips is put back if it's deleted."""
+        now = self._now()
+        first = (AUTO_SOURCE, CHARGE_NOW_SOURCE, CAR_PLUGGED_SOURCE)
+        charges = [e for e in self.entries if e.get("source") in first and e.get("date")]
+        if not charges or not self.schedule_enabled:
+            return
+        ids, ends = {e["id"] for e in changed}, [e for e in changed if e["action"] == "unplug"]
+        for tr in [e["trims"] for e in charges if e.get("trims")]:
+            keys = [k for k in tr.get("skips") or [] if k["entry_id"] in ids]
+            if keys:  # (skipped where it was before: not where it is now)
+                self._release_skips(keys, tr)
+                tr["skips"] = [k for k in tr["skips"] if k not in keys]
+        start_day = now.date() - datetime.timedelta(days=1)
+        yours = [e for e in self.entries if not e.get("source")]
+        # (as they are without the charges: not the unplugs one skipped; a slot it skipped whole stays so)
+        unplugs = {e["id"] for e in yours if e["action"] == "unplug"}
+        theirs = {(k["entry_id"], k["date"]) for e in charges for k in (e.get("trims") or {}).get("skips") or [] if k["entry_id"] in unplugs}
+        # (one looking longer than a day has its unplug skipped by something else, e.g. a saving session)
+        slots = [x for x in self._stretches(start_day, 4, yours, [k for k in self.skips if (k["entry_id"], k["date"]) not in theirs])
+                 if x["end"] - x["start"] <= datetime.timedelta(days=1)]
+        for c in self._stretches(start_day, 4, charges, self.skips):
+            if c["end"] <= now or c["end"] - c["start"] > datetime.timedelta(days=1):
+                continue
+            past = any(x["start"] <= c["end"] < x["end"] for x in slots)  # (a slot of yours goes on after it: joined)
+            if past:
+                c["unplug"]["only_off"] = True
+            elif not any(x["start"] <= c["end"] == x["end"] for x in slots):
+                c["unplug"].pop("only_off", None)
+            keys = [{"entry_id": e["id"], "date": e.get("date") or t.date().isoformat()} for e in ends if e["enabled"]
+                    for t in self._occurrences(e, c["start"].date(), 3) if c["start"] < t < c["end"]]
+            if keys:
+                trims = c["plug"].setdefault("trims", {"skips": [], "added": []})
+                trims["skips"] = (trims.get("skips") or []) + [k for k in self._claim_skips(keys, trims) if k not in (trims.get("skips") or [])]
 
     def same_as_yours(self, weekly: list) -> bool:
         """Your slots are already just these weekly times (the plan hasn't changed)."""
@@ -541,10 +583,28 @@ class ScheduleMixin:
         are taken out: this charge comes first (they're planned again around it). A Charge now
         replaces one already in the schedule (stacked, deleting one left the other with no end;
         auto plug-in and the car plugged in sensor only plug in when it isn't plugged in)."""
+        if source == CHARGE_NOW_SOURCE and dry_run and any(e.get("source") == source and e.get("date") for e in self.entries):
+            # (what it asks about first is the same: worked out with that one gone, and put back)
+            plain = (list, dict, set, tuple, str, int, float, bool, type(None))
+            saved = {k: copy.deepcopy(v) for k, v in vars(self).items() if isinstance(v, plain)}
+            self._save, was, logger.disabled = lambda *a, **k: None, logger.disabled, True
+            try:
+                if self.cancel_charge(source):
+                    return self._plan_over_auto(minutes, ready_times, cap_min, provider, source, True)
+            finally:
+                logger.disabled = was
+                for k, v in saved.items():
+                    setattr(self, k, v)
+                self.__dict__.pop("_save", None)
         if source == CHARGE_NOW_SOURCE and not dry_run and any(
                 e.get("source") == source and e.get("date") for e in self.entries):
             if self.cancel_charge(source):
                 logger.info("%s: replaces the one already in the schedule", SOURCE_NAMES.get(source, source))
+        return self._plan_over_auto(minutes, ready_times, cap_min, provider, source, dry_run)
+
+    def _plan_over_auto(self, minutes: int, ready_times: Optional[list], cap_min: Optional[int], provider: str,
+                        source: str, dry_run: bool) -> dict:
+        """The charge planned with the automatic schedule's blocks still to come taken out."""
         if not (self.auto_plan and (self.auto_plan["changes"].get("added") or self.auto_plan["changes"].get("skips"))):
             return self._plan_auto_plug(minutes, ready_times, cap_min, provider, source, dry_run)
         if dry_run:

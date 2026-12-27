@@ -28,7 +28,7 @@ class SessionsMixin:
         Returns whether anything changed (it's saved then)."""
         now = self._now()
         changed = False
-        was_end = self._running_end()
+        was_end, was_in = self._running_end(), self._in_now()
         new = None if sessions is None else {_sid(x): x for x in sessions}
         keep = []
         for r in self.saving_sessions:
@@ -96,6 +96,7 @@ class SessionsMixin:
         changed = self._apply_sessions(ready_times, cap_min, provider, plug_hours) or changed
         if changed:
             self._auto_mend(was_end)
+            self._note_started(was_in, yours=False)
         if changed and self.auto_plan:
             self.auto_plan["key"] = None  # (planned again around them, they come first)
             self.auto_plan["replan_why"] = "a saving session (or the charge before one) changed"
@@ -157,12 +158,13 @@ class SessionsMixin:
         """Saving sessions turned off: put back everything they changed and forget them."""
         if not self.saving_sessions and not self.saving_block:
             return False
-        was_end = self._running_end()
+        was_end, was_in = self._running_end(), self._in_now()
         for r in self.saving_sessions:
             self._undo_session(r)
             self._undo_pre(r)
         self.saving_sessions, self.saving_block = [], False
         self._auto_mend(was_end)
+        self._note_started(was_in, yours=False)  # (its charge before one going now ended: unplugged)
         self._save()
         logger.info("Saving sessions off: anything they changed in the schedule is put back")
         return True
@@ -227,7 +229,7 @@ class SessionsMixin:
         if it now runs past that, it gets an unplug of its own at the block's planned end (or at
         `was`, if that's sooner), as its own change."""
         cur = self.auto_plan or {}
-        if not cur or not self.schedule_enabled or was is None:
+        if not cur or was is None:  # (with the schedule off too: its blocks run all the same)
             return
         now = self._now()
         end = self._running_end()
@@ -327,6 +329,10 @@ class SessionsMixin:
             if hit is None:
                 break
             src = hit["plug"].get("source")
+            if src is None and hit["unplug"].get("source") in (AUTO_SOURCE, CHARGE_NOW_SOURCE, CAR_PLUGGED_SOURCE):
+                # (a slot of yours a charge joined and ends: what's moved is the charge's, so it runs, and
+                # ends, with the schedule turned off too)
+                src = hit["unplug"]["source"]
 
             def one_off(t, action):
                 return validate_entry({"time": t.strftime("%H:%M"), "date": t.date().isoformat(),

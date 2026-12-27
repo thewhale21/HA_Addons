@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.147.0 — Settings changed in any order
+
+Thousands of made-up days, with settings changed at random through each, were run against the schedule
+to find these.
+
+- **Fix:** Charge now, auto plug-in or a car plugged in charge could be cut short by a slot of yours
+  added, or moved, into the middle of it. It runs on to its own end.
+- **Fix:** a slot moved after a charge had joined it could be left out that day, or have the car stay
+  plugged in until the next day.
+- **Fix:** turning the schedule on could join a charge that was already over to every slot since, or
+  take one that was going as ended.
+- **Fix:** turning off saving sessions during the charge before one, or the automatic schedule during a
+  block while the schedule itself was off, left the car plugged in. It's unplugged straight away.
+- **Improvement:** as a last check, a stretch over 12½ hours with nothing to end it is given an unplug
+  where what it was for ends, with a warning.
+- **Fix:** Charge now, with one already going, asked about something other than what it then did.
+- **Fix:** the day before the clocks change, tomorrow's estimated rates were an hour out.
+- **Fix:** a notification sent just as Home Assistant went away was lost. It's sent once it's back.
+- **Improvement:** a status that can't be sent because the connection to your supplier has just gone
+  is no longer a warning (they're sent again when it's back).
+
 ## 2.146.1 — Turning the automatic schedule off and on
 
 - **Fix:** turning the automatic schedule off and on again partway through a day planned a whole

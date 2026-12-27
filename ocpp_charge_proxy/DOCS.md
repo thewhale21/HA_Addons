@@ -740,7 +740,11 @@ Turning the card off puts back anything its events changed.
   has ended (its end moved to before now, or skipped or deleted) and it
   unplugs straight away, rather than staying plugged in to the next unplug.
   A charge going (auto plug-in, Charge now, the car plugged in sensor)
-  carries on to its own end, as when the schedule's turned off.
+  carries on to its own end, as when the schedule's turned off, also through
+  a slot of yours added or moved into the middle of it.
+- **Never left plugged in:** if a stretch over 12½ hours ends up with nothing
+  to end it (things that change the schedule in an odd order), it's given an
+  unplug where what it was for ends, and that's a warning in the log.
 - **Force schedule on supplier** (**Automations** tab, off by default):
   when the schedule plugs in, the add-on sets your supplier's smart
   charging ready-by time to the schedule's next unplug, for example plug in

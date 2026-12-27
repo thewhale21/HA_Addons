@@ -142,6 +142,13 @@ def test_notifications_wait_for_home_assistant():
         await link._send_held()
         await link.notify("T", "two", force=True)
     asyncio.new_event_loop().run_until_complete(go())
+
+    async def lost(payload, timeout=30):
+        raise ConnectionResetError("Cannot write to closing transport")
+    link._call = lost
+    assert asyncio.new_event_loop().run_until_complete(link.notify("T", "three", force=True)) is None
+    assert [m for _, _, m in link._held] == ["three"]
+    link._held = []
     assert len(sent) == 2 and sent[0].startswith("one\n(From ") and sent[1] == "two" and link._held == []
 
 

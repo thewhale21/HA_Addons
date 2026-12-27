@@ -1018,6 +1018,10 @@ class HaLink:
             await self.query({"type": "call_service", "domain": "notify", "service": service.split(".", 1)[1],
                               "service_data": {"title": title, "message": message}})
         except Exception as err:
+            if hold and isinstance(err, ConnectionError):  # (the link went just as it was sent)
+                self._held = [*self._held, (time.time(), title, message)][-HELD_MAX:]
+                logger.info("Home Assistant's gone away: the notification is sent once it's back")
+                return None
             logger.warning("Couldn't send a notification through %s: %s", service, err)
             return str(err) or type(err).__name__
         logger.info("Notification sent through %s: %s", service, message.replace("\n", "; "))

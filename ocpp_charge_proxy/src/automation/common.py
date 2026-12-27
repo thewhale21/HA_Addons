@@ -161,6 +161,9 @@ def validate_block(raw: dict) -> dict:
             "end": f"{h2:02d}:{m2:02d}", "days": sorted(set(days))}
 
 
+# (see mend_runaway)
+MEND_OVER, MEND_GAP, MEND_ALONE = (datetime.timedelta(minutes=m) for m in (750, 90, 360))
+MEND_WAIT_S = 120
 AUTO_DONE_KEEP = datetime.timedelta(days=3)  # what ran before the automatic schedule was turned off: kept this long back
 
 

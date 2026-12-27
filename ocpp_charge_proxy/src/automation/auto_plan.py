@@ -194,14 +194,20 @@ class AutoPlanMixin:
         past = lambda wins: [[_iso_local(max(a, since)), _iso_local(min(b, now))] for a, b in sorted(set(wins)) if a < now and b > since]
         mine = [(a, b) for a, b in ((_parse_iso(x), _parse_iso(y)) for x, y in self.auto_plan.get("charge") or []) if a and b]
         self.auto_done = {"until": _iso_local(now), "charge": past(mine + self._done_before("charge")), "ran": past(self._as_if_on()[0])}
-        was_in = self.in_plug_window(now)
+        was_in = self._in_now()
         self._undo_auto(save=False)
         self.auto_plan = None
+        # (and any of its times that have been, that nothing kept track of, e.g. where one was split at the daily
+        # limit's reset: a plug-in left on its own looks as if it's still going)
+        owned = self._owned_ids()
+        self._remove_entries({e["id"] for e in self.entries if e.get("source") == AUTO_SCHED_SOURCE and e["id"] not in owned})
         if not self._relayer_sessions() and self._sessions_stale and self._saving_args:
             self._apply_sessions(*self._saving_args)  # (as they'd be without it: e.g. its off-peak times gone)
         self._sessions_stale = False
         self._charges_keep_their_ends()
         self._note_started(was_in)  # (its block going ended: unplugged now, unless something else has it plugged in)
+        if was_in is None and any(b <= now < b + datetime.timedelta(minutes=2) for _, b in mine):
+            self.ended_now = True  # (one that's just ended: its unplug, gone with it, may not have run yet)
         self._save()
         logger.info("Automatic schedule off: its blocks are taken out of the schedule")
         return True
@@ -408,7 +414,7 @@ class AutoPlanMixin:
                            ran=self._as_it_ran(self.windows(None, now)) if self.schedule_enabled else
                            self.windows([e for e in without_fallbacks(self.entries) if e.get("source") in AUTO_SOURCES], now))
         notes += res["notes"]
-        charge = [(a, b) for a, b in res["charge"] if b > now]
+        charge = [(self._to_local(a), self._to_local(b)) for a, b in res["charge"] if b > now]
         self._apply_auto(charge, changes)
         if cap_min and fixed and self.ready_time:
             self._auto_reset_splits(cap_min, changes)
@@ -585,9 +591,11 @@ class AutoPlanMixin:
         half hours came from the wholesale prices)."""
         from src import auto_schedule as planner
         until = self._estimate_until(now)
+        est, fit, used = planner.estimate(known_exp, until, self._rates_seen), None, 0
         if self.wholesale:
-            return planner.estimate_wholesale(known_exp, self.wholesale, until, self._rates_seen)
-        return planner.estimate(known_exp, until, self._rates_seen), None, 0
+            est, fit, used = planner.estimate_wholesale(known_exp, self.wholesale, until, self._rates_seen)
+        # (in local time as it is then: tomorrow's an hour out, else, the day before the clocks change)
+        return self._rates_local(est), fit, used
 
     def _estimate_until(self, now: datetime.datetime) -> datetime.datetime:
         """How far ahead the export rates are estimated while they aren't out: to the end of tomorrow
@@ -856,6 +864,8 @@ class AutoPlanMixin:
         for x, y in minus(list(charge), [(s["start"], s["end"]) for s in stretches]):
             if (y - x).total_seconds() < 60:
                 continue
+            if (x.date(), x.time()) >= (y.date(), y.time()):
+                continue  # (01:30 to 01:30 as the clocks go back: times can't say that, so it'd never be unplugged)
             before = next((s for s in stretches if s["end"] == x), None)
             after = next((s for s in stretches if s["start"] == y), None)
             if before is not None:
