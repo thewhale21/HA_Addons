@@ -404,7 +404,10 @@ House use only show for the modes that use them.
   number of half hours, the daily limit or the rest of the schedule change,
   but not while one of its blocks is charging (straight after it ends). What
   it's already done stays as it was and counts in the day. Turning it off
-  takes its charging out and puts back what it changed.
+  takes its charging out and puts back what it changed; if one of its blocks
+  is going the car's unplugged then, unless a slot of yours or another charge
+  has it plugged in. What it had charged by then still counts if you turn it
+  on again the same day, towards the half hours a day and the daily limit.
 - **Rates:** found automatically from Octopus Energy's or EDF Energy's
   integration (the `event.…_current_day_rates` and `…_next_day_rates`
   entities, import and `…_export_…`), else Predbat's `predbat.rates` and

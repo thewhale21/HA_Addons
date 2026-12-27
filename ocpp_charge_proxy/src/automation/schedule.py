@@ -183,7 +183,7 @@ class ScheduleMixin:
         running = without_fallbacks(self.entries)
         start, days = now.date() - datetime.timedelta(days=1), self._horizon_days(running) + 2
         if self.schedule_enabled:
-            return (self.windows(running, now, skips, open_ended=True),
+            return (self._as_it_ran(self.windows(running, now, skips, open_ended=True)),
                     self._stretches(start, days, running, skips))
         cars = [e for e in running if e.get("source") in AUTO_SOURCES]
         mine = [e for e in running if e.get("source") not in AUTO_SOURCES]
@@ -195,7 +195,7 @@ class ScheduleMixin:
                 merged.append((a, b))
         stretches = sorted(self._stretches(start, days, cars, skips) + self._stretches(start, days, mine, skips),
                            key=lambda x: x["start"])
-        return merged, stretches
+        return self._as_it_ran(merged), stretches
 
     def _reset_splits(self, entries: list, skips: list, cap_min: int, one_off: bool = False,
                       until: Optional[datetime.datetime] = None) -> list:

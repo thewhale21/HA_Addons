@@ -77,6 +77,9 @@ class AutomationBase:
         self._sessions_stale = False  # (taken out with the automatic schedule's blocks: put in again)
         # Its blocks that had run when it was turned off, for the Sessions tab: [{"start", "end", "source"}]
         self.auto_history: list = []
+        # When it was last turned off, and what had run by then (counted if it's turned on again the same
+        # day): {"until", "charge": its own [[start, end]], "ran": all of the schedule's [[start, end]]}
+        self.auto_done: Optional[dict] = None
         self.override_guards = False  # Diagnostics › Debug: no daily limit (Octopus: 6 hours)
         # A charge (auto plug-in, Charge now...) that takes a day over the daily limit takes the time
         # from the later slots: "start" (their first half hours) or "end" (their last)
@@ -150,6 +153,8 @@ class AutomationBase:
         hist = data.get("auto_history")
         self.auto_history = [r for r in hist if isinstance(r, dict) and _parse_iso(r.get("start"))
                              and _parse_iso(r.get("end"))] if isinstance(hist, list) else []
+        done = data.get("auto_done")
+        self.auto_done = done if isinstance(done, dict) and _parse_iso(done.get("until")) else None
         last = data.get("populate_last")
         self.populate_last = last if isinstance(last, dict) else None
         lr = data.get("last_run")
@@ -205,6 +210,7 @@ class AutomationBase:
             "rates_seen": self._rates_seen_saved(),
             "populate_last": self.populate_last,
             "auto_history": self.auto_history,
+            "auto_done": self.auto_done,
             # (what the schedule last did: after a restart, a slot it already unplugged for isn't
             # plugged in for again: see startup_plug_ok)
             "last_run": self.last_run,

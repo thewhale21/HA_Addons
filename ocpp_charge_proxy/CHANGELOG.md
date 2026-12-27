@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.146.1 — Turning the automatic schedule off and on
+
+- **Fix:** turning the automatic schedule off and on again partway through a day planned a whole
+  day's charging on top of what it had already done (e.g. 2.5 hours done, then 6 more, over
+  Octopus's 6 hours). What it did before now counts, for the half hours a day and the daily limit.
+- **Fix:** turning it off while one of its blocks was charging could leave the car plugged in until
+  the schedule's next unplug. It's unplugged straight away now, unless a slot of yours or another
+  charge has it plugged in.
+
 ## 2.146.0 — Fewer false alarms
 
 - **Improvement:** your supplier stopping a session within 5 minutes of the end of its plan, or

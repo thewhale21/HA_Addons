@@ -161,6 +161,9 @@ def validate_block(raw: dict) -> dict:
             "end": f"{h2:02d}:{m2:02d}", "days": sorted(set(days))}
 
 
+AUTO_DONE_KEEP = datetime.timedelta(days=3)  # what ran before the automatic schedule was turned off: kept this long back
+
+
 def minus(windows: list, cuts: list) -> list:
     """`windows` [(a, b)] with the `cuts` [(a, b)] taken out."""
     out = list(windows)

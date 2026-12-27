@@ -1697,3 +1697,70 @@ def test_a_plan_held_for_a_block_says_so():
     clock.dt = A._when(a.auto_plan["charge"][0][1]) + datetime.timedelta(minutes=1)
     a.sync_auto_schedule([], user_exp(days=2), 12)
     assert "came in" in seen[-1] and "it waited for its block going to end (" in seen[-1]
+
+
+def test_turned_off_and_on_again_the_day_so_far_still_counts(tmp_path):
+    """2.146.1: turned off and on again, it planned a whole day's charging on top of what it had done."""
+    a, clock = _auto(at(12, 25))
+    a.limit_reset = "12:00"
+    _users_schedule(a)
+    a.sync_auto_schedule(iog_import(1), user_exp(), 12, cap_min=360)
+    clock.dt = at(16)  # (12:30-15:00 done; your 15:30 slot gave way)
+    a.clear_auto_schedule()
+    assert a.sync_auto_schedule(iog_import(1), user_exp(), 12, cap_min=360)
+    todays = lambda: [(A._when(x), A._when(y)) for x, y in a.auto_plan["charge"]]
+    minutes = lambda: sum((y - x).seconds // 60 for x, y in todays())
+    assert todays()[0] == (at(12, 30), at(15)) and minutes() <= 360
+    assert _day_minutes(a, at(16), at(12, 0, 1)) <= 360 - 150
+    # Again, and with fewer hours: nothing more than was asked for
+    clock.dt = at(16, 5)
+    a.clear_auto_schedule()
+    a.sync_auto_schedule(iog_import(1), user_exp(), 6, cap_min=360)
+    assert minutes() == 180
+    # The next limit day starts afresh
+    clock.dt = at(12, 5, 1)
+    a.clear_auto_schedule()
+    later = [(x + datetime.timedelta(days=1), y + datetime.timedelta(days=1), p, d) for x, y, p, d in user_exp()]
+    a.sync_auto_schedule([], later, 12, cap_min=360)
+    assert sum((y - x).seconds // 60 for x, y in todays() if x >= at(12, 0, 1)) == 240  # (as fresh: the off-peak from 23:30)
+
+
+def test_what_was_done_is_kept_over_a_restart(tmp_path):
+    clock = Clock(at(12, 25))
+    make = lambda: Automation(str(tmp_path), ReplugOptions(), now=clock.now, clock=clock.epoch,
+                              localize=lambda naive: naive.replace(tzinfo=TZ))
+    a = make()
+    a.estimate_ahead = False
+    a.sync_auto_schedule([], user_exp(), 12, cap_min=360)
+    clock.dt = at(16)
+    a.clear_auto_schedule()
+    from src import jsonfile
+    if hasattr(jsonfile, "flush"):
+        jsonfile.flush()
+    b = make()
+    assert b.auto_done == a.auto_done and b.auto_done["charge"]
+
+
+def test_turned_off_during_a_block_the_car_is_unplugged():
+    a, clock = _auto(at(12, 25))
+    a.set_schedule(enabled=True, ready_time=True, entries=[], blocks=[])
+    a.sync_auto_schedule([], user_exp(), 12)
+    clock.dt = at(13)
+    a.ended_now = False
+    a.clear_auto_schedule()
+    assert a.ended_now and a.in_plug_window() is None  # (automation_loop unplugs)
+    # Not between its blocks
+    b, clock = _auto(at(12, 25))
+    b.set_schedule(enabled=True, ready_time=True, entries=[], blocks=[])
+    b.sync_auto_schedule([], user_exp(), 12)
+    clock.dt = at(16)
+    b.clear_auto_schedule()
+    assert not b.ended_now and not b.started_now
+    # Nor with a slot of yours going too: it carries on to its own end
+    c, clock = _auto(at(12, 25))
+    c.set_schedule(enabled=True, ready_time=True, blocks=[],
+                   entries=[{"time": "12:30", "action": "plug", "days": WEEK}, {"time": "14:00", "action": "unplug", "days": WEEK}])
+    c.sync_auto_schedule([], user_exp(), 12)
+    clock.dt = at(13)
+    c.clear_auto_schedule()
+    assert not c.ended_now and c.next_unplug(at(13)) == at(14)

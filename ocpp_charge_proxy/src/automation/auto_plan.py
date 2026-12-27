@@ -163,6 +163,21 @@ class AutoPlanMixin:
             trims["skips"] = (trims.get("skips") or []) + [k for k in self._claim_skips(keys, trims)
                                                             if k not in (trims.get("skips") or [])]
 
+    def _done_before(self, what: str) -> list:
+        """What had run when it was last turned off (auto_done): its own charging ("charge") or all the
+        schedule had plugged in ("ran"): [(a, b)]."""
+        wins = [(_parse_iso(x), _parse_iso(y)) for x, y in (self.auto_done or {}).get(what) or []]
+        return [(a, b) for a, b in wins if a and b]
+
+    def _as_it_ran(self, wins: list) -> list:
+        """The plugged-in windows `wins`, up to when it was last turned off as they really were: turning it
+        off takes its blocks out of the schedule, and puts back slots of yours that didn't run."""
+        until = _parse_iso((self.auto_done or {}).get("until"))
+        if until is None:
+            return wins
+        since = until - AUTO_DONE_KEEP
+        return sorted(minus(wins, [(since, until)]) + self._done_before("ran"))
+
     def clear_auto_schedule(self) -> bool:
         """The automatic schedule turned off: put back what it changed."""
         if self.auto_plan is None:
@@ -174,12 +189,19 @@ class AutoPlanMixin:
         for r in runs:
             r["end"] = _iso_local(min(_parse_iso(r["end"]), now))
         self.auto_history = [r for r in self.auto_history if r not in runs] + runs
+        # (and counted in its day, if it's turned on again: the hours a day and the daily limit)
+        since = now - AUTO_DONE_KEEP
+        past = lambda wins: [[_iso_local(max(a, since)), _iso_local(min(b, now))] for a, b in sorted(set(wins)) if a < now and b > since]
+        mine = [(a, b) for a, b in ((_parse_iso(x), _parse_iso(y)) for x, y in self.auto_plan.get("charge") or []) if a and b]
+        self.auto_done = {"until": _iso_local(now), "charge": past(mine + self._done_before("charge")), "ran": past(self._as_if_on()[0])}
+        was_in = self.in_plug_window(now)
         self._undo_auto(save=False)
         self.auto_plan = None
         if not self._relayer_sessions() and self._sessions_stale and self._saving_args:
             self._apply_sessions(*self._saving_args)  # (as they'd be without it: e.g. its off-peak times gone)
         self._sessions_stale = False
         self._charges_keep_their_ends()
+        self._note_started(was_in)  # (its block going ended: unplugged now, unless something else has it plugged in)
         self._save()
         logger.info("Automatic schedule off: its blocks are taken out of the schedule")
         return True
@@ -269,8 +291,9 @@ class AutoPlanMixin:
         # day, or a day could go over) and the changes it made to the schedule before now
         # (the days counted in: the limit's, or any 24/48 hours of a rolling one, or midnight's)
         lo = now - limit_length(self.limit_reset) if (cap_min and not fixed) else period_start(now, fixed or "00:00", loc)
-        done = [(a, b) for a, b in ((_parse_iso(x), _parse_iso(y)) for x, y in cur.get("charge") or [])
-                if a and b and b <= now and b > lo]
+        # (with what it did before it was last turned off, if it was)
+        done = sorted({(a, b) for a, b in [(_parse_iso(x), _parse_iso(y)) for x, y in cur.get("charge") or []]
+                       + self._done_before("charge") if a and b and b <= now and b > lo})
         past_skips = [k for k in (cur.get("changes") or {}).get("skips") or [] if k in self.skips
                       and (self._skip_time(k) or now + datetime.timedelta(1)) <= now]
         # (times you un-skipped that it had skipped: not skipped by it again, for a day after)
@@ -382,9 +405,8 @@ class AutoPlanMixin:
                            drain=self.load_drain,
                            # (what's really been plugged in, for how full the battery is: with the schedule off,
                            # your slots didn't run, only the charges that run anyway)
-                           ran=self.windows(None if self.schedule_enabled else
-                                            [e for e in without_fallbacks(self.entries) if e.get("source") in AUTO_SOURCES],
-                                            now))
+                           ran=self._as_it_ran(self.windows(None, now)) if self.schedule_enabled else
+                           self.windows([e for e in without_fallbacks(self.entries) if e.get("source") in AUTO_SOURCES], now))
         notes += res["notes"]
         charge = [(a, b) for a, b in res["charge"] if b > now]
         self._apply_auto(charge, changes)
