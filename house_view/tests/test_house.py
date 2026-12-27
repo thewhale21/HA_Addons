@@ -206,3 +206,16 @@ def test_a_file_can_say_which_version_it_needs():
     for needs, have in (("0.8.0", "0.8.0"), ("0.8.0", "0.10.0"), ("0.8.0", "dev"), ("0.8.0", None), ("soon", "0.1.0"), (None, "0.1.0")):
         assert too_new({"needs": needs}, have) is None
     assert too_new([], "0.1.0") is None
+
+@pytest.mark.parametrize("spoil", [
+    lambda h: h["site"].__setitem__("fences", [None]),
+    lambda h: h["site"].__setitem__("items", ["tree"]),
+    lambda h: h["floors"][0]["items"].append({"t": ["tv"], "x": 1, "y": 1}),
+])
+def test_a_house_it_couldnt_use_isnt_saved(sample, spoil, tmp_path):
+    """0.22.1: a mistake deep in a hand-edited file was saved, and then the page and the card couldn't open."""
+    store, bad = HouseStore(str(tmp_path)), copy.deepcopy(sample)
+    spoil(bad)
+    with pytest.raises(ValueError):
+        store.save(bad)
+    assert store.sample

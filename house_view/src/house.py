@@ -164,6 +164,12 @@ def check(data) -> dict:
     _building(data, seen, rooms)
     for o in _list(data, "outbuildings", ""):
         _building(o, seen, rooms)
+    site = data.get("site")
+    if site is not None:
+        if not isinstance(site, dict):
+            raise ValueError("site must be an object")
+        _list(site, "items", "site: ")
+        _list(site, "fences", "site: ")
     lights: set = set()  # (those on one switch share an id)
     for it in _outside(data):
         if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in rooms:
@@ -177,10 +183,7 @@ def check(data) -> dict:
     rooms |= lights
     if len(rooms) > MAX_ROOMS or len(seen) > MAX_FLOORS:
         raise ValueError(f"Up to {MAX_ROOMS} rooms (with outside lights) and {MAX_FLOORS} floors")
-    site = data.get("site")
     if site is not None:
-        if not isinstance(site, dict):
-            raise ValueError("site must be an object")
         _rect(site.get("rect"), "site")
         ids: set = set()
         for it in _list(site, "items", "site: "):
@@ -191,7 +194,18 @@ def check(data) -> dict:
                     raise ValueError(f"Car id {it['id']!r}: each needs its own, in a-z, 0-9 and _")
                 if it.get("t") not in LIGHTS + DECORATIONS:
                     ids.add(it["id"])
+    _usable(data)
     return data
+
+
+def _usable(data: dict) -> None:
+    """Everything the add-on works out from a house worked out once, so a file it couldn't use (e.g. a
+    mistake made editing it by hand) is refused with a message, not saved and then in the way."""
+    from src import links
+    try:
+        places(data), cameras(data), cars(data), decorated(data), links._find_parts(data), links.aircon(data)
+    except Exception as err:
+        raise ValueError(f"Something in the file isn't as it should be ({type(err).__name__}: {err})") from None
 
 
 def too_new(data, version: Optional[str]) -> Optional[str]:

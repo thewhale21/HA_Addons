@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.1 — A house file with a mistake in it
+
+- **Fix:** a mistake deep in a house file edited by hand (e.g. an empty fence or a misspelt item) could
+  be saved, and then the page and the card couldn't open. It's refused now, with a message, and the
+  house you have stays.
+
 ## 0.22.0 — Much lighter on slow devices
 
 - **Fix:** the whole house was drawn again each time any connected sensor changed, a power
