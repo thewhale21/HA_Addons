@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3 — Back sooner after a restart
+
+- **Fix:** after Home Assistant had restarted a few times, the add-on took up to a minute to reconnect
+  each time. It's back within a few seconds again, however often that's happened.
+
 ## 0.3.2 — Each tab from the top
 
 - **Change:** switching tab goes back to the top of the page, instead of
