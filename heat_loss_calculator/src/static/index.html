@@ -1385,9 +1385,11 @@ function drawCalc() {
       : latest ? 'Your thermostats don\'t say when they call for heat (no hvac_action, or set temperature), so it\'s left in: set an amount instead.'
       : 'From your thermostats: when none is calling for heat (on heat and under what it\'s set to).')
     : s.hot_water === 'fixed' ? 'Taken off each day\'s gas, e.g. about 1.5 kWh for a shower.' : 'Left in: the heat loss is the same either way; the Overview shows hot water and cooking as where the line crosses ΔT 0.';
-  if (!document.activeElement || !document.activeElement.closest('#s-floors')) drawFloors();
-  if (!document.activeElement || !document.activeElement.closest('#s-surveys')) drawSurveys();
-  if (!document.activeElement || !document.activeElement.closest('#s-extra')) drawExtra();
+  // (not while you're typing in one, unless one was added or removed: a row left there would be the next one's)
+  const typing = (box, n) => { const a = document.activeElement; return !!a && a.tagName === 'INPUT' && !!a.closest(box) && document.querySelectorAll(box + ' [data-k]').length === n; };
+  if (!typing('#s-floors', s.floors.length)) drawFloors();
+  if (!typing('#s-surveys', s.surveys.length)) drawSurveys();
+  if (!typing('#s-extra', (s.extra_heat || []).length)) drawExtra();
   $('s-extra-add').hidden = (s.extra_heat || []).length >= 6;
   const total = s.floors.reduce((a, f) => a + (f.area || 0), 0);
   $('s-area-total').textContent = total ? `${num(total, 0)} m² in all` : '';
@@ -1447,7 +1449,7 @@ $('s-extra-add').addEventListener('click', () => {
 });
 $('s-extra').addEventListener('change', (e) => {
   const row = e.target.closest('.xh'); if (!row) return;
-  const xs = extraNow(), x = xs[+row.dataset.k];
+  const xs = extraNow(), x = xs[+row.dataset.k]; if (!x) return;
   if (e.target.classList.contains('xh-name')) x.name = e.target.value;
   else if (e.target.classList.contains('xh-cop')) x.cop = Number(e.target.value);
   else return;
@@ -1466,7 +1468,7 @@ $('s-floor-add').addEventListener('click', () => {
 });
 $('s-floors').addEventListener('change', (e) => {
   const row = e.target.closest('.fl'); if (!row) return;
-  const floors = floorsNow(), f = floors[+row.dataset.k];
+  const floors = floorsNow(), f = floors[+row.dataset.k]; if (!f) return;
   if (e.target.classList.contains('fl-name')) f.name = e.target.value;
   else if (e.target.classList.contains('fl-area')) f.area = e.target.value === '' ? null : Number(e.target.value);
   else return;
@@ -1484,7 +1486,7 @@ $('s-survey-add').addEventListener('click', () => {
 });
 $('s-surveys').addEventListener('change', (e) => {
   const row = e.target.closest('.sv'); if (!row) return;
-  const surveys = calc.data.settings.surveys.map((x) => ({...x})), sv = surveys[+row.dataset.k];
+  const surveys = calc.data.settings.surveys.map((x) => ({...x})), sv = surveys[+row.dataset.k]; if (!sv) return;
   if (e.target.classList.contains('sv-name')) sv.name = e.target.value;
   else if (e.target.classList.contains('sv-kw')) sv.kw = Number(e.target.value);
   saveCalc({surveys}, 'Survey saved');
@@ -1620,7 +1622,7 @@ function setupCombo(box, key, opts) {
   const setActive = (i) => {
     active = i;
     ul.querySelectorAll('li[role="option"]').forEach((li, n) => li.classList.toggle('active', n === i));
-    const li = ul.querySelector(`#co-${key}-${i}`);
+    const li = ul.querySelector('#' + CSS.escape(`co-${key}-${i}`));
     if (li) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({block: 'nearest'}); }
   };
   const draw = (q) => {

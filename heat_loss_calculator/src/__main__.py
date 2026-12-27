@@ -119,7 +119,11 @@ async def calculation(state: SharedState, link: HaLink, calc: Calculator, wake: 
                 state.last_run = _iso_now()
             except Exception as err:
                 state.error = calc.error = str(err) or type(err).__name__
-                logger.warning("Couldn't bring the days up to date: %s", state.error, exc_info=True)
+                if isinstance(err, ConnectionError) or not link.connected:
+                    # (Home Assistant restarting: done again as soon as it's back)
+                    logger.info("The days wait for Home Assistant: %s", state.error)
+                else:
+                    logger.warning("Couldn't bring the days up to date: %s", state.error, exc_info=True)
         state.result, state.days = calc.result, calc.day_list()
         state.live = live_readings(link, calc)
         describe(state, calc)

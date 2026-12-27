@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.1 — Removing floors and surveys
+
+- **Fix:** removing a floor, a survey or other heating left it on the page, and pressing × again
+  removed the next one instead.
+- **Fix:** after Home Assistant had restarted a few times, the add-on took up to a minute to reconnect
+  each time. It's back within a few seconds again, however often that's happened.
+- **Improvement:** Home Assistant restarting while the days are read is no longer a warning with
+  a page of details in the log.
+
 ## 0.10.0 — Tado X and Matter together
 
 - **Feature:** heating sensors that only update now and then (Tado X's: every 45 minutes) are
