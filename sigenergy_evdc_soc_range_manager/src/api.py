@@ -290,6 +290,8 @@ async def _schedule_call(request: web.Request, apply) -> web.Response:
         return _unavailable()
     try:
         body = await request.json() if request.can_read_body else {}
+        if not isinstance(body, dict):
+            raise ValueError("Send a JSON object")
         apply(schedule, body)
     except KeyError:
         return web.json_response({"status": "error", "message": "No such entry"}, status=404)

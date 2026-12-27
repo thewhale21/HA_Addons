@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.74.5 — Picking sensors for the power flow's devices
+
+- **Fix:** in the power flow's car charger, heat pump and other devices, the list of sensors didn't
+  work with the arrow keys, or mark the one that's chosen.
+
 ## 0.74.4 — Drop-down lists in full
 
 - **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of

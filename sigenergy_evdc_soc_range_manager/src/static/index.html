@@ -2470,7 +2470,7 @@ function setupCombo(box, key, opts) {
   const setActive = (i) => {
     active = i;
     ul.querySelectorAll('li[role="option"]').forEach((li, n) => li.classList.toggle('active', n === i));
-    const li = ul.querySelector(`#co-${key}-${i}`);
+    const li = ul.querySelector('#' + CSS.escape(`co-${key}-${i}`));
     if (li) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({block: 'nearest'}); }
   };
   const draw = (q) => {
