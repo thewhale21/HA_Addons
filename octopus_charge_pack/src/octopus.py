@@ -59,6 +59,7 @@ class OctopusClient:
         self._session = session  # an aiohttp.ClientSession (made on first use if not given)
         self._token: Optional[str] = None
         self._token_at = 0.0
+        self._partial: Optional[str] = None  # what the last reply said was wrong, when it had some data too
 
     async def _post(self, query: str, variables: Optional[dict] = None, token: Optional[str] = None) -> dict:
         import aiohttp
@@ -105,12 +106,20 @@ class OctopusClient:
                 continue
             if message and not (body or {}).get("data"):
                 raise OctopusError(message)
+            self._partial = message
             return (body or {}).get("data") or {}
         raise AuthError("Octopus refused the token")
 
     async def planned_dispatches(self, device_id: str) -> list:
-        data = await self.query(DISPATCHES_QUERY, {"deviceId": device_id})
-        return list(data.get("flexPlannedDispatches") or [])
+        return self._dispatches(await self.query(DISPATCHES_QUERY, {"deviceId": device_id}))
+
+    def _dispatches(self, data: dict) -> list:
+        """The plan in a reply. Left out because of an error (the rest of the reply came), it isn't an
+        empty plan: raised, so the last one stays until it's read again."""
+        plan = data.get("flexPlannedDispatches")
+        if plan is None and self._partial:
+            raise OctopusError(self._partial)
+        return [d for d in plan or [] if isinstance(d, dict) and isinstance(d.get("start"), str) and isinstance(d.get("end"), str)]
 
     async def read_device(self, device_id: str, account: Optional[str]) -> tuple[list, Optional[dict]]:
         """The planned dispatches and the device itself ({id, status, telemetry, details}, None if not
@@ -119,7 +128,7 @@ class OctopusClient:
             return await self.planned_dispatches(device_id), None
         data = await self.query(DEVICE_QUERY, {"deviceId": device_id, "accountNumber": account})
         device = next((d for d in data.get("devices") or [] if isinstance(d, dict) and d.get("id") == device_id), None)
-        return list(data.get("flexPlannedDispatches") or []), device
+        return self._dispatches(data), device
 
     async def find_devices(self) -> list:
         """The devices on the account(s) the API key is for: [{id, name, deviceType, provider, account}]."""

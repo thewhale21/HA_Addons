@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.10 — When Octopus has a problem
+
+- **Fix:** a reply from Octopus with an error where the plan should be was taken as an empty plan,
+  so the planned dispatches disappeared until the next read. The last plan stays now.
+- **Fix:** while Octopus couldn't be read, a dispatch that had ended was still shown as going (and as
+  the next one). The last plan moves on with the clock.
+- **Fix:** after Home Assistant had restarted a few times, the add-on took up to a minute to reconnect
+  each time. It's back within a few seconds again, however often that's happened.
+
 ## 0.10.9 — Drop-down lists in full
 
 - **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of

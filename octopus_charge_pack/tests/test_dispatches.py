@@ -473,3 +473,31 @@ def test_the_readings_sensors():
     assert sent["sensor.octopus_charge_pack_battery_state"][0] == "SMART_CONTROL_CAPABLE"
     assert sent["sensor.octopus_charge_pack_battery_power"][1]["friendly_name"] == "Octopus Charge Pack Battery Power"
     assert all(e in SENSORS[k][0] for k, e in [("export_power", "export_power"), ("home_consumption", "home_consumption")])
+
+
+def test_a_plan_left_out_by_an_error_isnt_an_empty_plan():
+    """0.10.10: a reply with an error and no plan (the rest of it came) cleared the planned dispatches."""
+    import pytest
+    from src.octopus import OctopusError
+    broken = {"errors": [{"message": "Something went wrong"}], "data": {"flexPlannedDispatches": None, "devices": []}}
+    c = FakeOctopus("sk_live_good", [])
+    _run(c.token())
+    c.replies = [broken]
+    with pytest.raises(OctopusError):
+        _run(c.read_device("dev-1", "A-1"))
+    c.replies = [{"data": {"flexPlannedDispatches": None, "devices": []}}]  # (no error: there's none planned)
+    assert _run(c.read_device("dev-1", "A-1")) == ([], None)
+
+
+def test_while_octopus_cant_be_read_the_last_plan_moves_on():
+    import datetime
+    from src.reader import keep_up
+    from src.shared_state import SharedState
+    now = datetime.datetime.now(datetime.timezone.utc)
+    at = lambda m: (now + datetime.timedelta(minutes=m)).isoformat()
+    plan = [{"start": at(-60), "end": at(-1), "type": "SMART", "energyAddedKwh": -3},
+            {"start": at(60), "end": at(90), "type": "SMART", "energyAddedKwh": -1}]
+    state = SharedState()
+    state.summary = {"now": "charging", "charge_start": plan[0]["start"], "dispatches": plan}
+    keep_up(state, {})
+    assert state.summary["now"] == "none" and state.summary["charge_start"] == plan[1]["start"]

@@ -87,6 +87,13 @@ async def read_once(state: SharedState, client: OctopusClient, kept: dict, wante
     state.last_update = stamp
 
 
+def keep_up(state: SharedState, kept: dict) -> None:
+    """While Octopus can't be read: the last plan it sent, as it is now (one that's ended isn't still shown
+    as going, or as the next one)."""
+    now = datetime.datetime.now(datetime.timezone.utc)
+    state.summary = summarise(state.summary.get("dispatches") or [], now, None, kept)
+
+
 async def worker(state: SharedState, config, data_dir: Optional[str], settings=None,
                  wake: Optional[asyncio.Event] = None, after_read=None) -> None:
     """Every poll_seconds (or when the device or interval picked on the page changes): read the planned
@@ -134,6 +141,8 @@ async def worker(state: SharedState, config, data_dir: Optional[str], settings=N
                 if state.error != message:
                     logger.warning("Couldn't read the dispatches: %s", message)
                 state.status, state.error = "Error", message
+            if state.error and state.summary:
+                keep_up(state, kept)
             try:
                 await asyncio.wait_for(wake.wait(), state.poll_seconds)
             except asyncio.TimeoutError:
