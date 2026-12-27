@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.29 — Back sooner after a restart
+
+- **Fix:** after Home Assistant had restarted a few times, the add-on took up to a minute to reconnect
+  each time. It's back within a few seconds again, however often that's happened.
+- **Fix:** an entity list's chosen one is marked whatever its setting is called.
+
 ## 0.1.28 — Drop-down lists in full
 
 - **Fix:** drop-down lists of entities in Settings could be cut off at the bottom of
