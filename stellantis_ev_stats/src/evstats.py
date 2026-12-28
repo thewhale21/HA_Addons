@@ -198,6 +198,7 @@ class EvStats:
         self.parks: list[dict] = []  # spells parked unplugged: {"from", "to", "hours", "soc_from", "soc_to", "temp_c"}
         self.backfilled = False
         self.dirty = False
+        self._broken = False  # the saved file can't be read: not kept as the backup
         self._load()
 
     # --- saved -------------------------------------------------------------------------
@@ -205,22 +206,24 @@ class EvStats:
     def _load(self) -> None:
         if not self._path:
             return
-        try:
-            with open(self._path, encoding="utf-8") as f:
-                data = json.load(f)
-            self.trips = list(data.get("trips") or [])
-            self.ranges = list(data.get("ranges") or [])
-            self.health = list(data.get("health") or [])
-            self.temps = list(data.get("temps") or [])
-            self.socs = list(data.get("socs") or [])
-            self.usable = list(data.get("usable") or [])
-            self.plugs = list(data.get("plugs") or [])
-            self.parks = list(data.get("parks") or [])
+        for path in (self._path, self._path + ".bak"):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                read = {k: list(data.get(k) or []) for k in
+                        ("trips", "ranges", "health", "temps", "socs", "usable", "plugs", "parks")}
+            except FileNotFoundError:
+                continue
+            except Exception:
+                logger.warning("Statistics %s are unreadable", path)
+                self._broken = self._broken or path == self._path
+                continue
+            for k, v in read.items():
+                setattr(self, k, v)
             self.backfilled = bool(data.get("backfilled"))
-        except FileNotFoundError:
-            pass
-        except Exception:
-            logger.warning("Statistics %s are unreadable: starting afresh", self._path)
+            if path != self._path:
+                logger.warning("The statistics were read from their backup, %s", path)
+            return
 
     def save(self) -> None:
         self.dirty = False
@@ -232,7 +235,12 @@ class EvStats:
                 json.dump({"trips": self.trips, "ranges": self.ranges, "health": self.health, "temps": self.temps,
                            "socs": self.socs, "usable": self.usable, "plugs": self.plugs, "parks": self.parks,
                            "backfilled": self.backfilled}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            if os.path.exists(self._path) and not self._broken:
+                os.replace(self._path, self._path + ".bak")  # (used if this one's ever damaged)
             os.replace(tmp, self._path)
+            self._broken = False
         except Exception:
             logger.warning("Could not save the statistics", exc_info=True)
 

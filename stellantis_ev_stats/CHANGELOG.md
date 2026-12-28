@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.4 — Statistics kept safer
+
+- **Improvement:** your trips and statistics are kept twice, so if the file is ever damaged (a power cut, a
+  failing SD card) they're read from the copy, not started again.
+
 ## 0.3.3 — Back sooner after a restart
 
 - **Fix:** after Home Assistant had restarted a few times, the add-on took up to a minute to reconnect

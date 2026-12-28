@@ -111,7 +111,7 @@ The add-on posts these to Home Assistant (unavailable while it's stopped):
 ## Where things are
 
 Everything recorded is in `/data/evstats.json` (kept when the add-on is
-updated), settings in `/data/settings.json` and the sensors picked in
+updated, with a copy beside it in case it's ever damaged), settings in `/data/settings.json` and the sensors picked in
 `/data/sensors.json`. **Diagnostics** has the health, the log and a
 diagnostics bundle.
 
