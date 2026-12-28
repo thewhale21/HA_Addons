@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.11 — One calendar event for a charge under way
+
+- **Fix:** if Octopus changed a charge or discharge while it was under way (its energy, its end, or only
+  what's left of it listed), a second event was added to the calendar on top of the first. It stays one
+  event, with its end put right if it's moved.
+
 ## 0.10.10 — When Octopus has a problem
 
 - **Fix:** a reply from Octopus with an error where the plan should be was taken as an empty plan,

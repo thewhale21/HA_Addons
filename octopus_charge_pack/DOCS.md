@@ -68,7 +68,8 @@ and its sensors. In short: enter your Octopus API key on the
   and Octopus Charge Pack Discharge (`calendar.octopus_charge_pack_discharge`),
   then after each read adds the charges (or discharges) still to come and
   removes any of its own that Octopus dropped before they started (ones that
-  have started stay, as a history). Idle dispatches aren't added; events it
+  have started stay, as a history; one planned again while it's under way
+  stays one event, with its end put right). Idle dispatches aren't added; events it
   didn't add are never touched. Checked against the calendars when the plan
   changes, and every 10 minutes.
 - `src/soc_check.py`: with a SoC sensor picked, each completed session's

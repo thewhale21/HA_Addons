@@ -55,7 +55,7 @@ def wanted(dispatches: list, now: datetime.datetime, kind: Optional[str] = None)
         if not isinstance(d, dict) or kind_of(d) == "idle" or (kind and kind_of(d) != kind):
             continue
         end = parse_time(d.get("end"))
-        if end is None or end <= now:
+        if end is None or end <= now or parse_time(d.get("start")) is None:
             continue
         out[(_utc(d.get("start")), _utc(d.get("end")), summary(d))] = d
     return out
@@ -63,7 +63,7 @@ def wanted(dispatches: list, now: datetime.datetime, kind: Optional[str] = None)
 
 def plan(events: list, dispatches: list, now: datetime.datetime, kind: Optional[str] = None) -> tuple[list, list]:
     """What to do to a calendar: (events to delete (theirs, by uid), dispatches to add).
-    Only the add-on's own events, and only ones that haven't started, are deleted."""
+    Only the add-on's own events, and only ones that haven't started (or whose end has moved), are deleted."""
     want = wanted(dispatches, now, kind)
     have = {}
     delete = []
@@ -76,7 +76,21 @@ def plan(events: list, dispatches: list, now: datetime.datetime, kind: Optional[
             have[key] = e
         elif start is not None and start > now:
             delete.append(e)  # off the plan (or there twice) and not started
-    add = [d for key, d in want.items() if key not in have]
+    add = []
+    for key, d in want.items():
+        if key in have:
+            continue
+        if parse_time(d.get("start")) <= now:
+            # Under way, and planned again as it goes (its energy or its end changed, or only what's left of
+            # it listed): still the one already in the calendar, with its end put right if it's moved
+            going = [e for e in events or [] if MARK in (e.get("description") or "") and e not in delete
+                     and (_utc(e.get("start")) or "~") <= key[0] < (_utc(e.get("end")) or "")]
+            same = next((e for e in going if _utc(e.get("start")) == key[0]), None)
+            if same is not None and _utc(same.get("end")) != key[1]:
+                delete.append(same)
+            elif same is not None or any(_utc(e.get("end")) >= key[1] for e in going):
+                continue
+        add.append(d)
     return delete, add
 
 
