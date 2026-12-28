@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.74.6 — Statistics kept safer
+
+- **Fix:** energy used while the charger's energy counters had no reading for a moment (such as when the
+  Sigenergy integration reloads) was left out of the statistics and costs. It counts once they're back.
+- **Improvement:** the statistics are kept twice, so if the file is ever damaged (a power cut, a failing SD
+  card) they're read from the copy, not started again.
+
 ## 0.74.5 — Picking sensors for the power flow's devices
 
 - **Fix:** in the power flow's car charger, heat pump and other devices, the list of sensors didn't

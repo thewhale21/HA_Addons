@@ -31,7 +31,7 @@ import logging
 import math
 import os
 import statistics
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -121,6 +121,7 @@ class StatsRecorder:
         self.backfilled = False
         self.spans_filled = False  # sessions recorded before 0.17.0 given their kWh per SoC step from history
         self._saved_at = 0.0
+        self._broken = False  # the saved file can't be read: not kept as the backup
         self._load()
 
     # --- saved between restarts -----------------------------------------------------
@@ -128,18 +129,24 @@ class StatsRecorder:
     def _load(self) -> None:
         if not self._path:
             return
-        try:
-            with open(self._path, encoding="utf-8") as f:
-                data = json.load(f)
-            self.sessions = list(data.get("sessions") or [])
-            self.days = {k: _upgrade(v) for k, v in dict(data.get("days") or {}).items() if isinstance(v, dict)}
-            self.started = data.get("started")
+        for path in (self._path, self._path + ".bak"):
+            try:
+                with open(path, encoding="utf-8") as f:
+                    data = json.load(f)
+                sessions = [s for s in data.get("sessions") or [] if isinstance(s, dict)]
+                self.days = {k: _upgrade(v) for k, v in dict(data.get("days") or {}).items() if isinstance(v, dict)}
+            except FileNotFoundError:
+                continue
+            except Exception:
+                logger.warning("Statistics %s are unreadable", path)
+                self._broken = self._broken or path == self._path
+                continue
+            self.sessions, self.started = sessions, data.get("started")
             self.backfilled = bool(data.get("backfilled"))
             self.spans_filled = bool(data.get("spans_filled"))
-        except FileNotFoundError:
-            pass
-        except Exception:
-            logger.warning("Statistics %s are unreadable: starting afresh", self._path)
+            if path != self._path:
+                logger.warning("The statistics were read from their backup, %s", path)
+            return
 
     def save(self, now: Optional[float] = None) -> None:
         self._saved_at = now or self._saved_at
@@ -150,7 +157,12 @@ class StatsRecorder:
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump({"sessions": self.sessions[-MAX_SESSIONS:], "days": self.days, "started": self.started,
                            "backfilled": self.backfilled, "spans_filled": self.spans_filled}, f)
+                f.flush()
+                os.fsync(f.fileno())
+            if os.path.exists(self._path) and not self._broken:
+                os.replace(self._path, self._path + ".bak")  # (used if this one's ever damaged)
             os.replace(tmp, self._path)
+            self._broken = False
         except Exception:
             logger.warning("Could not save the statistics", exc_info=True)
 
@@ -180,7 +192,9 @@ class StatsRecorder:
             if s.now - last.now <= MAX_GAP_S:
                 self._integrate(last, s.now - last.now, bool(t["flip_inverter_power"]))
         self._sessions(s, t)
-        self.last = s
+        # (a counter with no reading for now keeps its last one, so the energy meanwhile counts once it's back)
+        self.last = s if last is None else replace(
+            s, e_in=last.e_in if s.e_in is None else s.e_in, e_out=last.e_out if s.e_out is None else s.e_out)
         if live and s.now - self._saved_at >= SAVE_EVERY_S:
             self.save(s.now)
 
