@@ -18,6 +18,7 @@ The Tigo portal (ei.tigoenergy.com) answers in its own shapes:
 """
 from __future__ import annotations
 
+import math
 from typing import Any, Optional
 
 PANEL, STRING, INVERTER, SYSTEM, GATEWAY = 2, 3, 4, 1, 44
@@ -26,9 +27,10 @@ SERIES = ("solar_total", "solar_base", "solar_reclaimed")
 
 def _num(value) -> Optional[float]:
     try:
-        return None if value is None else float(value)
+        number = float(value) if value is not None else math.nan
     except (TypeError, ValueError):
         return None
+    return number if math.isfinite(number) else None
 
 
 def parse_config(config: Any) -> dict:

@@ -22,6 +22,7 @@ latest reading whatever the time), it stops and the charts estimate each panel i
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime
 import logging
 import time
@@ -36,6 +37,7 @@ POLL_PREMIUM_S = 60
 CONFIG_EVERY_S = 6 * 3600
 LIFETIME_EVERY_S = 1800
 BACKFILL_GAP_S = 3.0  # between history requests: gentle on Tigo
+HISTORY_TRIES = 3  # a past day (or month) that keeps failing is left out after this many
 BACKFILL_YEARS = 5  # looked back this far for the first month with production
 ERROR_BACKOFF_S = (60, 120, 300, 600)
 PANEL_SLOT_MIN = 15  # Tigo keeps each panel's readings this often
@@ -90,6 +92,7 @@ class Collector:
         self._panel_bad = 0  # ... and that didn't, before it was trusted
         self._panel_off = False  # Tigo doesn't keep it: not asked again until a restart
         self._tried: set = set()  # slots asked for (once each)
+        self._failed: dict = {}  # a past month or day -> how often reading it failed (see HISTORY_TRIES)
 
     # --- time ------------------------------------------------------------------------
 
@@ -237,19 +240,33 @@ class Collector:
         # Each earlier month's days (one request a month; this month's come with each poll)
         months = sorted({d[:7] for d in days if d[:7] < today[:7]})
         for month in reversed(months):
-            if not self.store.is_done(month, "month"):
-                rows = tigo_data.echart_rows(await self.client.aggregate("day", month + "-01", _month_end(month)))
+            if not self.store.is_done(month, "month") and self._failed.get(month, 0) < HISTORY_TRIES:
+                with self._counting(month):
+                    rows = tigo_data.echart_rows(await self.client.aggregate("day", month + "-01", _month_end(month)))
                 self.store.put_system_energy((t[:10], tot, b, r) for t, tot, b, r in rows)
                 self.store.mark_done(month, "month")
                 self._history(start, days)
                 return True
         for day in reversed(days):
-            if not self.store.is_done(day, "day"):
-                await self.read_day(day)
+            if not self.store.is_done(day, "day") and self._failed.get(day, 0) < HISTORY_TRIES:
+                with self._counting(day):
+                    await self.read_day(day)
                 self._history(start, days)
                 return True
         self._history(start, days, running=False)
         return False
+
+    @contextlib.contextmanager
+    def _counting(self, what: str):
+        """One Tigo keeps failing to send is left out (until the add-on's next start), so it doesn't
+        hold up the rest."""
+        try:
+            yield
+        except Exception:
+            self._failed[what] = self._failed.get(what, 0) + 1
+            if self._failed[what] == HISTORY_TRIES:
+                logger.info("Tigo couldn't send %s after %d tries: carrying on without it", what, HISTORY_TRIES)
+            raise
 
     # --- each panel through each day -------------------------------------------------
 
@@ -349,14 +366,19 @@ class Collector:
                     next_poll = self._clock() + (POLL_PREMIUM_S if self.state.premium else POLL_S)
                     history_left = True  # (a new day may have one more)
                     panels_left = True
-                if history_left:
-                    history_left = await self.backfill_step()
-                    await self._sleep(BACKFILL_GAP_S)
-                    continue
-                if panels_left:
-                    panels_left = await self.panel_history_step()
-                    await self._sleep(BACKFILL_GAP_S)
-                    continue
+                if history_left or panels_left:
+                    try:
+                        if history_left:
+                            history_left = await self.backfill_step()
+                        else:
+                            panels_left = await self.panel_history_step()
+                        await self._sleep(BACKFILL_GAP_S)
+                        continue
+                    except Exception as err:
+                        # (only the past: today's readings carry on, and it's tried again after the next)
+                        logger.info("Reading the history from Tigo failed (%s): trying again after the next reading",
+                                    str(err) or type(err).__name__)
+                        history_left = panels_left = False
             except asyncio.CancelledError:
                 raise
             except Exception as err:

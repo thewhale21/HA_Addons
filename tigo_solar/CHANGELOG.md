@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 — When the history or one of its days is damaged
+
+- **Fix:** a damaged history file (a failing SD card, say) stopped the add-on starting at all. The damaged one
+  is kept to one side as `tigo.db.damaged`, and the history is read from Tigo again.
+- **Fix:** one past day that Tigo couldn't send held up all the days before it, and was asked for again every
+  minute. After 3 tries it's left out until the add-on next starts, and today's readings carry on meanwhile.
+
 ## 0.7.2 — Back sooner after a restart
 
 - **Fix:** after Home Assistant had restarted a few times, the add-on took up to a minute to reconnect

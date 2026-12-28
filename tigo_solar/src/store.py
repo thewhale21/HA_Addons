@@ -14,10 +14,13 @@ Times are the system's own local time as Tigo gives them ("YYYY-MM-DD HH:MM", da
 """
 from __future__ import annotations
 
+import logging
 import os
 import sqlite3
 import threading
 from typing import Iterable, Optional
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS system_power (ts TEXT PRIMARY KEY, total REAL, base REAL, reclaimed REAL);
@@ -34,11 +37,35 @@ class Store:
         self.path = path
         if path:
             os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
-        self._db = sqlite3.connect(path or ":memory:", check_same_thread=False)
         self._lock = threading.Lock()
-        with self._lock:
-            self._db.executescript(SCHEMA)
-            self._db.commit()
+        try:
+            self._db = self._open()
+        except sqlite3.DatabaseError as err:
+            if not path or isinstance(err, sqlite3.OperationalError):
+                raise  # (not damage: e.g. the disk's full or it can't be written)
+            # Damaged (e.g. a failing SD card): kept to one side, and a new one started, or the add-on
+            # could never start again. The history's read from Tigo again.
+            aside = path + ".damaged"
+            logger.warning("The history (%s) is damaged (%s): kept as %s and started again; it's read from Tigo again",
+                           path, err, os.path.basename(aside))
+            os.replace(path, aside)
+            for extra in ("-journal", "-wal", "-shm"):
+                if os.path.exists(path + extra):
+                    os.remove(path + extra)
+            self._db = self._open()
+
+    def _open(self) -> sqlite3.Connection:
+        db = sqlite3.connect(self.path or ":memory:", check_same_thread=False)
+        try:
+            db.executescript(SCHEMA)
+            found = db.execute("PRAGMA quick_check(1)").fetchone()
+            if found and found[0] != "ok":
+                raise sqlite3.DatabaseError(str(found[0]).splitlines()[0])
+            db.commit()
+        except Exception:
+            db.close()
+            raise
+        return db
 
     def close(self) -> None:
         with self._lock:

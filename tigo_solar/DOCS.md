@@ -131,7 +131,10 @@ options and only sent to Tigo.
   to ei.tigoenergy.com with them.
 - **"Can't reach Tigo":** Tigo's servers often fail for a minute; the
   add-on tries again after 1, 2, 5 and then 10 minutes, and the history
-  carries on where it stopped.
+  carries on where it stopped. A past day it fails on 3 times is left out
+  until the add-on next starts.
+- **A damaged history** (a failing SD card, say) is kept as
+  `tigo.db.damaged` and read from Tigo again.
 - **A panel shows —:** Tigo hasn't sent a reading for it yet (e.g. before
   sunrise).
 - **Asking for help:** **Diagnostics › Debug** has the log level, recent log
