@@ -91,16 +91,30 @@ class SessionsMixin:
                         self._undo_session(r)
                 logger.info("%s: slots in them now move %s them", name, value)
                 changed = True
+        for r in keep:
+            # A slot of yours it moved was changed or deleted since: moved again from what it is now, or
+            # that day would keep the old slot's times
+            if r.get("of") and r["of"] != self._moved_from(r, r["of"]) and self._all_to_come(r):
+                logger.info("%s %s: a slot moved for it was changed, so it's worked out again", session_name(r),
+                            _parse_iso(r["start"]).strftime("%a %H:%M"))
+                self._undo_session(r)
+                if not (r.get("pre") or {}).get("deleted"):
+                    self._undo_pre(r)
+                changed = True
         # (kept for the automatic schedule, which puts them in again under its own plan)
         self._saving_args = (ready_times, cap_min, provider, plug_hours)
-        changed = self._apply_sessions(ready_times, cap_min, provider, plug_hours) or changed
+        changed, noted = self._apply_sessions(ready_times, cap_min, provider, plug_hours) or changed, False
+        for r in keep:
+            of = self._moved_from(r)
+            if r.get("of", {}) != of:
+                r["of"], noted = of, True
         if changed:
             self._auto_mend(was_end)
             self._note_started(was_in, yours=False)
         if changed and self.auto_plan:
             self.auto_plan["key"] = None  # (planned again around them, they come first)
             self.auto_plan["replan_why"] = "a saving session (or the charge before one) changed"
-        if changed:
+        if changed or noted:
             self._save()
         return changed
 
@@ -158,13 +172,15 @@ class SessionsMixin:
         """Saving sessions turned off: put back everything they changed and forget them."""
         if not self.saving_sessions and not self.saving_block:
             return False
-        was_end, was_in = self._running_end(), self._in_now()
+        was_end, was_in, just_over = self._running_end(), self._in_now(), self._just_over()
         for r in self.saving_sessions:
             self._undo_session(r)
             self._undo_pre(r)
         self.saving_sessions, self.saving_block = [], False
         self._auto_mend(was_end)
         self._note_started(was_in, yours=False)  # (its charge before one going now ended: unplugged)
+        if just_over and self._in_now() is None:
+            self.ended_now = True  # (one that's just ended: its unplug, gone with it, may not have run yet)
         self._save()
         logger.info("Saving sessions off: anything they changed in the schedule is put back")
         return True
@@ -195,11 +211,41 @@ class SessionsMixin:
         """Something a charge may have been joined to was taken out (another charge, the automatic
         schedule's block): each charge's own unplug, kept for the schedule off while joined, ends
         it again, and it joins what's still there to join (e.g. your slot), or it'd run on."""
+        now = self._now()
         for e in self.entries:
-            if e.get("only_off") and e.get("source") in FIRST_SOURCES:
+            # (one that's been: see _settle_past_ends)
+            if e.get("only_off") and e.get("source") in FIRST_SOURCES and \
+                    (self._skip_time({"entry_id": e["id"], "date": e.get("date")}) or now) >= now:
                 e.pop("only_off")
+        self._settle_past_ends()
         if self.schedule_enabled:
             self._join_charges()
+
+    def _join_skips(self) -> set:
+        """The skips made by charges (and the charge before a saving session) to join or trim something."""
+        owners = [e["trims"] for e in self.entries if e.get("trims")]
+        owners += [(r.get("pre") or {}).get("changes") or {} for r in self.saving_sessions]
+        return {(k["entry_id"], k["date"]) for ch in owners for k in ch.get("skips") or []}
+
+    def _settle_past_ends(self) -> None:
+        """A charge's own unplug that's been, left out as the charge had joined something that ran on: what
+        ended it instead may since have gone (your slot edited, the automatic schedule turned off), and
+        the charge would look as if it's still going. Then it ended at its own unplug."""
+        now = self._now()
+        gone = [(t, e) for t, e in ((self._skip_time({"entry_id": e["id"], "date": e.get("date")}), e) for e in self.entries
+                                    if e.get("only_off") and e.get("source") in AUTO_SOURCES and e.get("date"))
+                if t is not None and t <= now]
+        if not gone:
+            return
+        joins = self._join_skips()
+        skips = [k for k in self.skips if (k["entry_id"], k["date"]) not in joins]
+        kept = without_fallbacks(self.entries)
+        for t, e in gone:
+            # (what had the car plugged in then besides it: your slots, and each other kind of charge or block)
+            others = [x for source in {x.get("source") for x in kept} - {e["source"]}
+                      for x in self._stretches(t.date() - datetime.timedelta(days=1), 4, [y for y in kept if y.get("source") == source], skips)]
+            if not any(x["start"] <= t < x["end"] and x["end"] - x["start"] <= MEND_OVER for x in others):
+                e.pop("only_off")
 
     def _remove_entries(self, ids: set) -> None:
         """Take the add-on's own entries out (e.g. the automatic schedule's blocks when it plans
@@ -251,6 +297,28 @@ class SessionsMixin:
         """Its skips taken out, but not one something else still needs."""
         others = self._skip_owners(mine)
         self.skips = [k for k in self.skips if k not in keys or (k["entry_id"], k["date"]) in others]
+
+    def _moved_from(self, r: dict, was: Optional[dict] = None) -> dict:
+        """Your weekly slots' times session `r` (and the charge before it) skipped, as they are now:
+        {"id date": "HH:MM", "" if it isn't on that day now}. `was`: those it had, as they are now."""
+        by = {e["id"]: e for e in self.entries}
+        keys = list(was) if was is not None else sorted(
+            k["entry_id"] + " " + k["date"] for ch in (r.get("changes"), (r.get("pre") or {}).get("changes"))
+            for k in (ch or {}).get("skips") or [] if not (by.get(k["entry_id"]) or {}).get("date"))
+        out = {}
+        for key in keys:
+            eid, _, day = key.rpartition(" ")
+            e = by.get(eid)
+            on = e and (e.get("date") or next(self._occurrences(e, _parse_date(day), 1), None))
+            out[key] = e["time"] if on else ""
+        return out
+
+    def _all_to_come(self, r: dict) -> bool:
+        """Has nothing of session `r`'s (its moved slots, the charge before it) started yet?"""
+        now = self._now()
+        ids = {i for ch in (r.get("changes"), (r.get("pre") or {}).get("changes")) for i in (ch or {}).get("added") or []}
+        times = [self._skip_time({"entry_id": e["id"], "date": e["date"]}) for e in self.entries if e["id"] in ids and e.get("date")]
+        return _parse_iso(r["start"]) > now and all(t is None or t > now for t in times)
 
     def _undo_session(self, r: dict) -> None:
         added = set(r["changes"].get("added") or [])
@@ -461,7 +529,7 @@ class SessionsMixin:
         now = self._now().replace(second=0, microsecond=0)
         soon = now + datetime.timedelta(minutes=1)
         r["pre"] = pre = {"hours": hours, "changes": {"skips": [], "added": []}}
-        start = max(sa - datetime.timedelta(minutes=int(round(hours * 60))), soon)
+        start = max(self._to_local(sa - datetime.timedelta(minutes=int(round(hours * 60)))), soon)
 
         def note(text):
             r["notes"] = [n for n in r.get("notes") or [] if not n.startswith("charge before")] + [
@@ -500,8 +568,9 @@ class SessionsMixin:
             if after is not None:
                 skips.append(key(after["plug"], y))
                 joined.append(after)
-            elif not self._unplug_at(y):
-                added.append(one_off(y, "unplug"))
+            # (its own end kept too where one of yours ends it: used if the schedule's turned off during it)
+            added.append(one_off(y, "unplug") if after is None and not self._unplug_at(y) else
+                         dict(one_off(y, "unplug"), only_off=True))
         # An unplug that would run during it (e.g. a slot's whose plug-in is skipped) is skipped too,
         # or it'd stop the charge part way: claimed even if something else (the automatic schedule)
         # skips it already, so it stays skipped when that's planned again

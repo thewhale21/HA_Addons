@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.148.0 — Restarts, edits and messages at awkward times
+
+Found by running more made-up days, this time with restarts in them, and your supplier's messages
+arriving in any order.
+
+- **Fix:** restarting the add-on (an update too) hours after a charge that had ended with one of your
+  slots, such as the charge before a saving session, could plug the car in, and leave it plugged in until
+  the schedule's next unplug.
+- **Fix:** deleting or moving a slot later in the day, after a charge had joined it and ended with it, could
+  plug the car straight back in.
+- **Fix:** turning the schedule off during a charge or a block that had joined one of your slots could
+  leave the car plugged in for hours. It ends when it was due to.
+- **Fix:** a slot changed or deleted after a saving session had moved it kept its old times on that day.
+  It's moved again from what it is now.
+- **Fix:** if the car was unplugged just as your supplier started a session, the session went ahead. It
+  isn't started, or is stopped straight away.
+- **Fix:** if your supplier paused or resumed a session with a charging profile, its message was answered
+  up to 30 seconds late.
+- **Fix:** if your supplier took the charger out of service and put it back with the car plugged in, it
+  showed as Available, and wouldn't start a session until the car was plugged in again.
+- **Fix:** two starts from your supplier close together, or its stop just as you unplugged, are one
+  start, or one stop.
+- **Fix:** on the night the clocks go forward, Charge now's unplug was an hour early, and the charge before a
+  saving session could change the wrong day's slot.
+- **Fix:** with the schedule off, a slot of yours that a block had joined could count as days on end in the
+  daily limit, leaving no room for the automatic schedule.
+- **Fix:** adding a charge could take away the end of a charge planned before a saving session.
+- **Fix:** a charge crossing the daily limit's reset time could, when the automatic schedule planned
+  again right then, be taken as running on for a whole day.
+- **Fix:** the check for a stretch with nothing to end it (2.147.0) could take a charge, a block and the
+  charge before a saving session, one after another, for one.
+
 ## 2.147.0 — Settings changed in any order
 
 Thousands of made-up days, with settings changed at random through each, were run against the schedule

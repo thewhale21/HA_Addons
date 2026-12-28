@@ -81,6 +81,7 @@ class AutomationBase:
         # day): {"until", "charge": its own [[start, end]], "ran": all of the schedule's [[start, end]]}
         self.auto_done: Optional[dict] = None
         self._runaway: Optional[tuple] = None  # (a stretch with nothing to end it, and since when: mend_runaway)
+        self._mended: list = []  # (those given an unplug)
         self.override_guards = False  # Diagnostics › Debug: no daily limit (Octopus: 6 hours)
         # A charge (auto plug-in, Charge now...) that takes a day over the daily limit takes the time
         # from the later slots: "start" (their first half hours) or "end" (their last)
@@ -249,7 +250,7 @@ class AutomationBase:
         override_guards = None if override_guards is None else _flag(override_guards, "override_guards", False)
         # (put back as it was if turning the schedule on is refused, below)
         undo = (copy.deepcopy(self.entries), list(self.skips), copy.deepcopy(self.blocks))
-        was_in = self._in_now()  # (a slot going before the change: see _note_started)
+        was_in, just_over = self._in_now(), self._just_over()  # (a slot going before the change: see _note_started)
         wait = None if unplug_wait_s is None else self._valid_wait(unplug_wait_s)
         if start_delay is not None:
             if not isinstance(start_delay, dict):
@@ -523,6 +524,8 @@ class AutomationBase:
                 self.turned_on = True  # the loop plugs in if it's inside a slot now (see automation_loop)
         if not turned_on and enabled is not False:  # (turned on or off: the loop sees to it, turned_on and turned_off)
             self._note_started(was_in)
+            if just_over and entries is not None and self._in_now() is None:
+                self.ended_now = True
         if ready_time is not None:
             self.ready_time = bool(ready_time)
         if wait is not None:

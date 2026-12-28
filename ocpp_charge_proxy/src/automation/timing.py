@@ -65,6 +65,13 @@ class TimingMixin:
         charge, the automatic schedule's block), which runs all the same; None: nothing has."""
         return self.in_plug_window() if self.schedule_enabled else self.in_charge_window()
 
+    def _just_over(self) -> bool:
+        """Has what had the car plugged in ended within the last couple of minutes? Its unplug may not have run
+        yet, and goes with it if it's taken out now."""
+        now = self._now()
+        lately = now - datetime.timedelta(minutes=2)
+        return self._in_now() is None and any(b <= now for a, b in self.windows(None, lately) if a <= lately < b)
+
     def _note_started(self, was_in: Optional[datetime.datetime], yours: bool = True) -> None:
         """After you change the schedule: the slot going ended by it (ended_now: the loop unplugs). Or
         a slot that now has the car plugged in, which it didn't
@@ -75,6 +82,7 @@ class TimingMixin:
         unplugged by hand stays unplugged. (yours False: not a slot you changed, but one put back by
         something turned off, e.g. saving sessions.)"""
         now = self._now()
+        self._settle_past_ends()
         since = self._in_now()
         if since is None and was_in is not None:
             # The slot going has ended with the change (its end moved to before now, it was skipped
@@ -305,11 +313,21 @@ class TimingMixin:
         schedule off: its own end, not a slot it joined); else None."""
         at = at or self._now()
         charges = [e for e in self.entries if e.get("source") in AUTO_SOURCES]
-        best = None
+        best = after = None
         for occ, entry, skipped in self.timeline(at.date() - datetime.timedelta(days=7), 9, charges):
             if occ <= at and not skipped:
                 best = (occ, entry)
-        return best[0] if best and best[1]["action"] == "plug" else None
+            elif not skipped and after is None:
+                after = entry
+        if not best or best[1]["action"] != "plug":
+            return None
+        if after is None or after["action"] == "plug":
+            # It has no unplug of its own: it was joined to a slot of yours, whose unplug ends it (or it'd
+            # look as if it's still going days later, and a restart would plug in for it)
+            for occ, entry, skipped in self.timeline(best[0].date(), (at.date() - best[0].date()).days + 1):
+                if best[0] < occ <= at and entry["action"] == "unplug" and not skipped:
+                    return None
+        return best[0]
 
     def mend_runaway(self, wait_s: float = 0) -> bool:
         """The last word on a car never left plugged in: things that skip each other's unplugs (a charge joined to
@@ -348,19 +366,23 @@ class TimingMixin:
                 if e["action"] == "plug":
                     on = (t, skipped) if not on or on[1] and not skipped else on
                 elif on:
-                    if not (on[1] and skipped):
+                    if group or not (on[1] and skipped):  # (a session's charge skipped whole is one joined at both ends)
                         spans.append((on[0], t))
                     on = None
                 elif not skipped:
                     spans.append((max([x for x, y, _ in every if x < t and y["action"] == "unplug"], default=t), t))
+        # (the automatic schedule's blocks and the charge before a session, whatever they joined at either end)
+        mine = ((self.auto_plan or {}).get("charge") or []) + [self._pre_window(r) for r in self.saving_sessions if self._pre_window(r)]
+        spans += [(a, b) for a, b in ((_parse_iso(x), _parse_iso(y)) for x, y in mine) if a and b]
         for a, b in long:
             gap = max(minus([(a, b)], spans), key=lambda x: x[1] - x[0], default=None)
             if gap is None or gap[1] - gap[0] < MEND_GAP:
                 continue
             if self._runaway is None or self._runaway[0] != (a, b):
                 self._runaway = ((a, b), self._clock())
-            if self._clock() - self._runaway[1] < wait_s:
-                return False
+            if self._clock() - self._runaway[1] < wait_s or self._mended.count((a, b)) >= MEND_TRIES:
+                return False  # (planning again keeps taking the unplug out: it isn't fought over)
+            self._mended = [*self._mended[-9:], (a, b)]
             later = datetime.timedelta(minutes=1 if any(t == gap[0] and e["action"] == "plug" for t, e, _ in timeline) else 0)
             stop = max(gap[0] + later, now + datetime.timedelta(minutes=1)).replace(second=0, microsecond=0)
             src = next((e.get("source") for t, e, skipped in timeline if t == a and e["action"] == "plug" and not skipped), None)

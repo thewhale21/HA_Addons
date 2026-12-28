@@ -293,7 +293,8 @@ async def run() -> None:
             await cp._do_stop_transaction(
                 final_state=CPS.available, reason=Reason.ev_disconnected,
             )
-        cp.state = CPS.available
+        # (plugged in again while it was stopping: that stands)
+        cp.state = CPS.preparing if cp._plugged_in else CPS.available
         shared_state.state = cp.state
         try:
             await cp.send_status()

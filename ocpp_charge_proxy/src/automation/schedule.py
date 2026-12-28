@@ -187,13 +187,17 @@ class ScheduleMixin:
                     self._stretches(start, days, running, skips))
         cars = [e for e in running if e.get("source") in AUTO_SOURCES]
         mine = [e for e in running if e.get("source") not in AUTO_SOURCES]
+        # (yours with their own ends: one a charge or a block skipped to join it would look as if it ran on for days)
+        ends = {e["id"] for e in mine if e["action"] == "unplug"}
+        joins = self._join_skips() | {(k["entry_id"], k["date"]) for k in ((self.auto_plan or {}).get("changes") or {}).get("skips") or []}
+        yours = [k for k in skips if k["entry_id"] not in ends or (k["entry_id"], k["date"]) not in joins]
         merged = []
-        for a, b in sorted(self.windows(cars, now, skips, open_ended=True) + self.windows(mine, now, skips, open_ended=True)):
+        for a, b in sorted(self.windows(cars, now, skips, open_ended=True) + self.windows(mine, now, yours, open_ended=True)):
             if merged and a <= merged[-1][1]:
                 merged[-1] = (merged[-1][0], max(merged[-1][1], b))
             else:
                 merged.append((a, b))
-        stretches = sorted(self._stretches(start, days, cars, skips) + self._stretches(start, days, mine, skips),
+        stretches = sorted(self._stretches(start, days, cars, skips) + self._stretches(start, days, mine, yours),
                            key=lambda x: x["start"])
         return self._as_it_ran(merged), stretches
 
@@ -331,10 +335,11 @@ class ScheduleMixin:
         # which would make it look as if it ran on to its next unplug, and join everything between)
         # (only the unplugs they skipped: a plug-in skipped to shorten a slot for the limit stays)
         unplugs = {e["id"] for e in running if e["action"] == "unplug"}
-        theirs = {(k["entry_id"], k["date"]) for e in auto for k in (e.get("trims") or {}).get("skips") or []
-                  if k["entry_id"] in unplugs}
+        theirs = {k for k in self._join_skips() if k[0] in unplugs}
         slots = [x for x in self._stretches(start_day, days, own, [k for k in self.skips
-                                                                   if (k["entry_id"], k["date"]) not in theirs])]
+                                                                   if (k["entry_id"], k["date"]) not in theirs])
+                 # (not a block's plug-in back after the limit's reset with nothing left to end it, being planned again)
+                 if not (x["plug"].get("source") == AUTO_SCHED_SOURCE and x["end"] - x["start"] > MEND_OVER)]
         # (and a charge ends at its own unplug here too where the automatic schedule's block had joined on to it,
         # skipping that: the block isn't among them, so one that's over looked as if it ran on for days)
         blocks = {(k["entry_id"], k["date"]) for k in ((self.auto_plan or {}).get("changes") or {}).get("skips") or []}
@@ -700,6 +705,8 @@ class ScheduleMixin:
                 shortened = (f"shortened to {_hours(cap_min)} hours, {provider}'s daily limit" if not fixed
                              else f"shortened to {_hours(kept)} hours, {provider}'s daily limit of "
                                   f"{_hours(cap_min)} hours (resets at {fixed})")
+        # (as the clock shows them, where the clocks change during the charge: its unplug would be an hour out)
+        segments = [(self._to_local(x), self._to_local(y)) for x, y in segments]
         if not segments:
             plan = {"at": _iso_local(now), "minutes": 0, "ready_for": None, "end": None, "combined": False,
                     "moved": None, "notes": blocked_notes or ["nothing to schedule"], "source": source,
@@ -750,7 +757,7 @@ class ScheduleMixin:
                 if not cut:
                     continue
                 if from_end:  # its last half hours come off: it unplugs earlier
-                    new_end = s["end"] - datetime.timedelta(minutes=cut)
+                    new_end = self._to_local(s["end"] - datetime.timedelta(minutes=cut))
                     skips.append({"entry_id": s["unplug"]["id"], "date": s["end"].date().isoformat()})
                     if new_end > s["start"]:
                         added.append(one_off(new_end, "unplug", s["unplug"].get("source")))  # still that slot's own kind
@@ -760,7 +767,7 @@ class ScheduleMixin:
                         notes.append(f"the {s['start'].strftime('%H:%M')}–{s['end'].strftime('%H:%M')} slot is skipped"
                                      + (f" ({s['start'].strftime('%a')})" if s["start"].date() != now.date() else ""))
                     continue
-                new_start = s["start"] + datetime.timedelta(minutes=cut)
+                new_start = self._to_local(s["start"] + datetime.timedelta(minutes=cut))
                 skips.append({"entry_id": s["plug"]["id"], "date": s["start"].date().isoformat()})
                 if new_start < s["end"]:
                     plug_later = one_off(new_start, "plug", s["plug"].get("source"))  # still that slot's own kind

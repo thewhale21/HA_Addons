@@ -304,6 +304,8 @@ class ChargePoint(BaseChargePoint):
         self._inflight_calls: set[asyncio.Future] = set()
         self._last_call_error: Optional[str] = None  # the code of the last CALLERROR received
         self._drain_lock = asyncio.Lock()
+        self._starting = False  # (a start the supplier asked for is on its way)
+        self._stop_lock = asyncio.Lock()  # (one stop at a time)
         loaded = persistence.load_offline_queue()
         self._offline_queue: list[dict] = [
             e for e in (loaded if isinstance(loaded, list) else [])
@@ -1167,8 +1169,9 @@ class ChargePoint(BaseChargePoint):
             return None
         return self._soc
 
-    async def _apply_profile_state(self) -> None:
-        """Set Charging / SuspendedEVSE / SuspendedEV for an open transaction.
+    async def _apply_profile_state(self, answering: bool = False) -> None:
+        """Set Charging / SuspendedEVSE / SuspendedEV for an open transaction. `answering`: called while
+        answering your supplier, so the status goes after (its reply can't be read until then).
 
         SuspendedEVSE: the charging profile allows 0 kW (charger not offering).
         SuspendedEV:   the car is full (SoC entity at 100%) and stops drawing,
@@ -1217,7 +1220,10 @@ class ChargePoint(BaseChargePoint):
             self._zero_power_state()
         self.state = target
         self._shared_state.state = self.state
-        await self.send_status()
+        if answering:
+            asyncio.create_task(self._send_status_quietly())
+        else:
+            await self.send_status()
 
     def _checkpoint_energy(self) -> None:
         """Close the current energy interval at a charging state change.
@@ -1553,6 +1559,18 @@ class ChargePoint(BaseChargePoint):
         return False
 
     async def _authorize_then_start(self, id_tag: str) -> None:
+        """_authorise_and_start(), with nothing left charging if the car was unplugged meanwhile
+        (e.g. your slot's unplug as your supplier starts it)."""
+        try:
+            await self._authorise_and_start(id_tag)
+            if self._transaction_id is not None and not self._plugged_in:
+                logger.info("The car was unplugged while the session was starting: stopping it")
+                await self._do_stop_transaction(
+                    final_state=ChargePointStatus.available, reason=Reason.ev_disconnected, announce=True)
+        finally:
+            self._starting = False
+
+    async def _authorise_and_start(self, id_tag: str) -> None:
         """A start the server asked for (RemoteStartTransaction), as a charger does it:
         - Wallbox's AuthEnabled off, or AuthorizeRemoteTxRequests off: no check, it starts
         - LocalPreAuthorize on and the tag Accepted in the local list or cache: it
@@ -1587,7 +1605,12 @@ class ChargePoint(BaseChargePoint):
                     return
                 if status == "Accepted":
                     logger.info("ID tag accepted (Authorize)")
-        await self._do_start_transaction()
+        if not self._plugged_in:
+            logger.info("The car was unplugged before the session started: not starting it")
+            self._pending_id_tag = None
+            return
+        if self._transaction_id is None:
+            await self._do_start_transaction()
 
     async def _do_start_transaction(self) -> None:
         """Start a charging transaction."""
@@ -1674,13 +1697,30 @@ class ChargePoint(BaseChargePoint):
         reason: Reason = Reason.remote,
         announce: bool = False,
     ) -> None:
+        """_stop_transaction(), one at a time: a stop asked for while one's on its way (your supplier's
+        as you unplug) only settles where the connector ends up, not a second StopTransaction."""
+        waited = self._stop_lock.locked()
+        async with self._stop_lock:
+            if final_state == ChargePointStatus.preparing and reason != Reason.reboot and waited and not self._plugged_in:
+                final_state = ChargePointStatus.available
+            if not waited or self._transaction_id is not None:
+                await self._stop_transaction(final_state, reason, announce)
+                return
+            if self.state == final_state:
+                return
+            self.state = final_state
+            self._shared_state.state = self.state
+        if announce:
+            await self._send_status_quietly()
+
+    async def _stop_transaction(self, final_state: ChargePointStatus, reason: Reason, announce: bool) -> None:
         """Stop the active transaction. final_state controls where we end up.
 
         announce: also send a StatusNotification for final_state once
         StopTransaction is done. Callers that send their own status
         afterwards (unplug, reset) or are shutting down leave it off."""
         request = None
-        handled = False
+        handled, was_plugged = False, self._plugged_in
         try:
             # Still Charging here: count energy up to now so meterStop is complete
             self._checkpoint_energy()
@@ -1734,7 +1774,9 @@ class ChargePoint(BaseChargePoint):
                 logger.warning("Transaction left open on disk; will be closed on next start")
             self._shared_state.transaction_id = None
             self._zero_power_state()
-            # Where the caller wants the connector to end up
+            # Where the caller wants the connector to end up (unplugged while it was stopping: Available)
+            if final_state == ChargePointStatus.preparing and not self._plugged_in and was_plugged:
+                final_state = ChargePointStatus.available
             self.state = final_state
             self._shared_state.state = self.state
         if announce:
@@ -1756,6 +1798,9 @@ class ChargePoint(BaseChargePoint):
                            "stopping that one first", self._transaction_id)
             asyncio.create_task(self._replace_resumed_transaction(id_tag, charging_profile))
             return call_result.RemoteStartTransactionPayload(status=RemoteStartStopStatus.accepted)
+        if self._starting:
+            logger.info("RemoteStart while a session's already starting: that one carries on")
+            return call_result.RemoteStartTransactionPayload(status=RemoteStartStopStatus.accepted)
         # Only when the car is plugged in (Preparing / suspended, or Finishing: still plugged in
         # after a session your supplier stopped)
         if self.state not in (ChargePointStatus.preparing, ChargePointStatus.suspended_ev, ChargePointStatus.suspended_evse,
@@ -1775,7 +1820,7 @@ class ChargePoint(BaseChargePoint):
             except Exception:
                 logger.debug("Supplier stops: start not recorded", exc_info=True)
         self.set_plugged_in(True, "supplier")
-        self._pending_id_tag = id_tag
+        self._pending_id_tag, self._starting = id_tag, True
         if self.state == ChargePointStatus.finishing:
             # (OCPP 1.6: Finishing -> Preparing for a new session, then Charging)
             logger.info("RemoteStart while Finishing (the car still plugged in): starting a new session")
@@ -2094,7 +2139,7 @@ class ChargePoint(BaseChargePoint):
             self._tx_profile = profile
             self._save_active_transaction()
         self._apply_current()
-        await self._apply_profile_state()
+        await self._apply_profile_state(answering=True)
         return call_result.SetChargingProfilePayload(status="Accepted")
 
     @on(Action.ClearChargingProfile)
@@ -2110,7 +2155,7 @@ class ChargePoint(BaseChargePoint):
             self._tx_profile = None
             self._save_active_transaction()
         self._apply_current()
-        await self._apply_profile_state()
+        await self._apply_profile_state(answering=True)
         return call_result.ClearChargingProfilePayload(status="Accepted" if cleared else "Unknown")
 
     @on(Action.GetCompositeSchedule)
@@ -2208,7 +2253,8 @@ class ChargePoint(BaseChargePoint):
             asyncio.create_task(self._send_status_quietly())
         else:
             if self.state == ChargePointStatus.unavailable:
-                self.state = ChargePointStatus.available
+                # (with the car plugged in it's Preparing, or your supplier wouldn't start it again)
+                self.state = ChargePointStatus.preparing if self._plugged_in else ChargePointStatus.available
                 self._shared_state.state = self.state
                 asyncio.create_task(self._send_status_quietly())
 

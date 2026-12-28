@@ -1,0 +1,175 @@
+"""2.148.0: restarts, edits and the clocks changing at awkward times."""
+import datetime
+import zoneinfo
+
+from src.automation import CHARGE_NOW_SOURCE, Automation, ReplugOptions
+
+LONDON = zoneinfo.ZoneInfo("Europe/London")
+DAILY = list(range(7))
+
+
+def _at(day, h, m=0, month=11):
+    t = datetime.datetime(2026, month, day, h, m, tzinfo=LONDON)
+    return t.replace(tzinfo=datetime.timezone(t.utcoffset()))
+
+
+class _Clock:
+    def __init__(self, t):
+        self.t = t
+
+
+def _automation(t, slots, path=None, **schedule):
+    clock = _Clock(t)
+
+    def localize(naive):
+        x = naive.replace(tzinfo=LONDON)
+        return x.replace(tzinfo=datetime.timezone(x.utcoffset()))
+
+    def now():
+        x = clock.t.astimezone(LONDON)
+        return x.replace(tzinfo=datetime.timezone(x.utcoffset()))
+    a = Automation(path, ReplugOptions(), now=now, clock=lambda: clock.t.timestamp(), localize=localize)
+    if slots is not None:
+        a.set_schedule(enabled=True, entries=[{"time": x, "action": act, "days": DAILY} for s in slots
+                                              for x, act in zip(s, ("plug", "unplug"))], **schedule)
+    return a, clock
+
+
+def _windows(a, day):
+    return [(x.strftime("%H:%M"), y.strftime("%H:%M")) for x, y in a.windows() if x.day == day]
+
+
+def _session(day, h, m=0, mins=60):
+    s = _at(day, h, m)
+    return [{"start": s, "end": s + datetime.timedelta(minutes=mins), "summary": "S"}]
+
+
+def test_a_restart_after_a_charge_that_ended_with_your_slot_doesnt_plug_in(tmp_path):
+    """The charge before a saving session, joined to your slot, has no unplug of its own: hours later it
+    still looked as if it was going, so a restart plugged the car in."""
+    a, clock = _automation(_at(5, 8), [("11:00", "14:00")], str(tmp_path))
+    a.sync_saving_sessions(_session(5, 11), False, None, None, "Octopus", 2.0)
+    assert _windows(a, 5) == [("09:00", "14:00")]
+    clock.t = _at(5, 10)
+    assert a.in_charge_window() == _at(5, 9)
+    clock.t = _at(5, 17)
+    again, _ = _automation(clock.t, None, str(tmp_path))
+    assert again.in_plug_window() is None and again.in_charge_window() is None
+
+
+def test_a_slot_changed_after_a_saving_session_moved_it():
+    """That day kept the old slot's times, and the new ones were skipped."""
+    for change, after in ((lambda e: {**e, "time": {"10:00": "14:00", "12:00": "16:00"}[e["time"]]}, [("14:00", "16:00")]),
+                          (lambda e: None, []),
+                          (lambda e: {**e, "days": [5]}, []),
+                          (lambda e: {**e, "time": {"12:00": "13:00"}.get(e["time"], e["time"])},
+                           [("08:30", "10:00"), ("11:30", "13:00")])):
+        a, clock = _automation(_at(5, 9), [("10:00", "12:00")])
+        a.sync_saving_sessions(_session(6, 10, mins=90), True, None, None, "Octopus")
+        assert _windows(a, 6) == [("08:30", "10:00"), ("11:30", "12:00")]
+        edited = [change(dict(e)) if not e.get("date") else e for e in a.entries]
+        a.set_schedule(entries=[e for e in edited if e])
+        a.sync_saving_sessions(_session(6, 10, mins=90), True, None, None, "Octopus")
+        assert _windows(a, 6) == after
+        a.sync_saving_sessions(_session(6, 10, mins=90), True, None, None, "Octopus")
+        assert _windows(a, 6) == after  # (settled)
+
+
+def test_a_moved_slot_you_change_yourself_is_left_alone():
+    a, clock = _automation(_at(5, 9), [("10:00", "12:00")])
+    a.sync_saving_sessions(_session(6, 10, mins=90), True, None, None, "Octopus")
+    a.set_schedule(entries=[{**e, "time": "08:00"} if e.get("date") and e["time"] == "08:30" else e for e in a.entries])
+    a.sync_saving_sessions(_session(6, 10, mins=90), True, None, None, "Octopus")
+    assert _windows(a, 6) == [("08:00", "10:00"), ("11:30", "12:00")]
+
+
+def test_charge_now_on_the_night_the_clocks_go_forward():
+    """Its unplug was an hour early (before its plug-in back, with an off-peak time in between)."""
+    a, clock = _automation(_at(28, 22, 10, month=3), [])
+    a.plan_auto_plug(240, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    hours = [(y - x).total_seconds() / 3600 for x, y in a.windows()]
+    assert len(hours) == 1 and 4 <= hours[0] <= 4.5
+    a, clock = _automation(_at(28, 22, 10, month=3), [], blocks=[{"start": "00:00", "end": "05:00", "days": DAILY}])
+    a.plan_auto_plug(360, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    assert [(x.strftime("%H:%M"), y.strftime("%H:%M")) for x, y in a.windows()] == [("22:10", "00:00"), ("05:00", "05:30")]
+
+
+def test_saving_sessions_turned_off_just_as_the_charge_before_one_ends():
+    a, clock = _automation(_at(5, 9), [])
+    a.sync_saving_sessions(_session(5, 17), False, None, None, "Octopus", 2.0)
+    clock.t = _at(5, 17) + datetime.timedelta(seconds=5)
+    a.clear_saving_sessions()
+    assert a.ended_now  # (its unplug went with it, before it had run)
+
+
+def test_an_end_that_keeps_being_taken_out_again_isnt_fought_over():
+    """The plan made again takes the unplug out: it's given one twice, not planned again and again."""
+    a, clock = _automation(_at(5, 9), [("17:00", "19:00")])
+    skips = [{"entry_id": e["id"], "date": "2026-11-05"} for e in a.entries if e["action"] == "unplug"]
+    mended = 0
+    for _ in range(10):
+        a.skips, a.entries = list(skips), [e for e in a.entries if not e.get("date")]
+        mended += a.mend_runaway()
+    assert mended == 2
+
+
+def test_a_slot_deleted_after_a_charge_that_ended_with_it_doesnt_plug_in():
+    """The charge had joined the slot, its own unplug left out: with the slot gone it looked as if it was still going."""
+    a, clock = _automation(_at(5, 9), [("14:00", "15:00")])
+    a.plan_auto_plug(5 * 60 + 30, None, None, "Octopus", CHARGE_NOW_SOURCE)  # 09:00-14:30
+    assert _windows(a, 5) == [("09:00", "15:00")]
+    clock.t = _at(5, 14, 45)
+    assert a.in_plug_window()
+    clock.t = _at(5, 18, 40)
+    a.set_schedule(entries=[e for e in a.entries if e.get("date")])
+    assert a.in_plug_window() is None and not a.started_now
+
+
+def test_a_charge_now_while_one_before_a_session_is_to_come():
+    """The charge before a session, in your slot, kept its own end when another charge was added."""
+    a, clock = _automation(_at(5, 23, 15), [("12:00", "12:30")])
+    a.sync_saving_sessions(_session(6, 13), False, None, None, "Octopus", 1.0)
+    assert _windows(a, 6) == [("12:00", "13:00")]
+    a.plan_auto_plug(60, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    a._rejoin_charges()
+    assert _windows(a, 6) == [("12:00", "13:00")]
+
+
+def test_a_charge_before_a_session_on_the_day_the_clocks_go_forward():
+    """It skipped the wrong day's unplug of the slot it joined."""
+    a, clock = _automation(_at(28, 20, month=3), [("22:00", "23:00")])
+    a.sync_saving_sessions([{"start": _at(29, 2, month=3), "end": _at(29, 3, month=3), "summary": "S"}], False, None, None, "Octopus", 2.0)
+    assert [(x.strftime("%a %H:%M"), y.strftime("%a %H:%M")) for x, y in a.windows() if y > _at(28, 20, month=3)][:2] == [
+        ("Sat 22:00", "Sun 02:00"), ("Sun 22:00", "Sun 23:00")]
+
+
+def test_your_slot_a_block_joined_counts_as_itself_with_the_schedule_off():
+    """With the schedule off your slot, its unplug left out to join a block, counted as days on end in the daily limit."""
+    a, clock = _automation(_at(5, 8), [("08:30", "09:00")])
+    slot = next(e for e in a.entries if e["action"] == "unplug")
+    a.auto_plan = {"changes": {"added": [], "skips": [{"entry_id": slot["id"], "date": "2026-11-05"}]}, "charge": []}
+    a.skips = [{"entry_id": slot["id"], "date": "2026-11-05"}]
+    a.schedule_enabled = False
+    assert (_at(5, 8, 30), _at(5, 9)) in a._as_if_on()[0]
+
+
+def test_the_schedule_turned_off_during_a_charge_joined_to_your_slot_still_ends():
+    """With the schedule off your slot's unplug doesn't run: the charge before the session has its own kept."""
+    a, clock = _automation(_at(5, 8), [("11:00", "14:00")])
+    a.sync_saving_sessions(_session(5, 11), False, None, None, "Octopus", 2.0)
+    clock.t = _at(5, 10)
+    a.set_schedule(enabled=False)
+    assert a.in_charge_window() == _at(5, 9) and a.next_unplug(clock.t) == _at(5, 11)
+    clock.t = _at(5, 11, 1)
+    assert a.in_charge_window() is None
+
+
+def test_a_long_plan_joined_to_a_charge_isnt_taken_for_a_runaway():
+    a, clock = _automation(_at(5, 5, 30), [("14:00", "14:30")])
+    a.plan_auto_plug(6 * 60, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    clock.t = _at(5, 10, 20)
+    t = _at(5, 0)
+    rates = [(t + k * datetime.timedelta(minutes=30), t + (k + 1) * datetime.timedelta(minutes=30), 5.0 if 23 <= k < 46 else 20.0, False)
+             for k in range(48)]
+    a.sync_auto_schedule([], rates, 23)
+    assert _windows(a, 5) == [("05:30", "23:00")] and not a.mend_runaway()

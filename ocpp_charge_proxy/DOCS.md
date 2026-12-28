@@ -550,7 +550,8 @@ events are saving sessions, handled as this card says.
   session unless you change the hours.
 - A session taken out of the calendar before it starts puts back the slots
   it moved. Turning **No charging during a session** off puts them all back,
-  and turning the card off forgets the sessions too.
+  and turning the card off forgets the sessions too. Change or delete a slot
+  it had moved, and that day's is moved again from what the slot is now.
 
 ### Free electricity sessions
 

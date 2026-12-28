@@ -860,7 +860,7 @@ class AutoPlanMixin:
             return validate_entry({"time": t.strftime("%H:%M"), "date": t.date().isoformat(), "action": action,
                                    **({"source": src} if src else {})})
 
-        added, skips = [], []
+        added, skips, ends = [], [], {}  # (ends: when each unplug's for)
         for x, y in minus(list(charge), [(s["start"], s["end"]) for s in stretches]):
             if (y - x).total_seconds() < 60:
                 continue
@@ -873,7 +873,9 @@ class AutoPlanMixin:
             else:
                 added.append(self._same_id(one_off(x, "plug"), added))
             if after is not None:
+                # (its own end kept for if the schedule's turned off during it: your slot doesn't run then)
                 skips.append({"entry_id": after["plug"]["id"], "date": y.date().isoformat()})
+                added.append(self._same_id(dict(one_off(y, "unplug"), only_off=True), added))
             elif not self._unplug_at(y):
                 added.append(self._same_id(one_off(y, "unplug"), added))
             else:
@@ -881,6 +883,8 @@ class AutoPlanMixin:
                 # its own (the schedule off, the start-up check) where yours doesn't count, or the
                 # block would run on to the next unplug of its own
                 added.append(self._same_id(dict(one_off(y, "unplug"), only_off=True), added))
+            if added and added[-1]["action"] == "unplug":
+                ends[added[-1]["id"]] = y
         self.entries = self.entries + added
         changes["added"] += [e["id"] for e in added]
         changes["skips"] += [k for k in self._claim_skips(skips, changes) if k not in changes["skips"]]
@@ -888,7 +892,8 @@ class AutoPlanMixin:
         # as it starts (e.g. a second slot ending where it joins on), is skipped while it runs
         inside = []
         for occ, e, skipped in self.timeline(now.date() - datetime.timedelta(days=1), self._horizon_days() + 3):
-            if e["action"] == "unplug" and not skipped and any(a <= occ < b for a, b in charge):
+            # (not a block's own, an hour early as the clocks go back: 01:00 comes twice)
+            if e["action"] == "unplug" and not skipped and any(a <= occ < b for a, b in charge) and ends.get(e["id"], occ) == occ:
                 inside.append({"entry_id": e["id"], "date": occ.date().isoformat() if not e.get("date") else e["date"]})
         changes["skips"] += [k for k in self._claim_skips(inside, changes) if k not in changes["skips"]]
 
