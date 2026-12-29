@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.24.0 — Lots more to put in your house
+
+- **Feature:** indoors: a shower (corner or walk-in), a cooker or range, a washing machine or dryer by
+  itself, a double basin, a towel rail, a cot, bunk beds, a dining bench and a pet bed.
+- **Feature:** in the garden: a garden sofa (straight or corner), bench, parasol, pergola, raised bed, pond,
+  water butt, washing line, trampoline, hot tub, shed and greenhouse.
+- **Feature:** on the drive: a van (a car's **Shape**), a motorbike, which can come and go like a car, and
+  a bike.
+- **Improvement:** they are all in **Edit › Add**, with sizes and colours, and what suits each one: a cover for the hot tub,
+  a net for the trampoline, climbing plants on the pergola.
+
 ## 0.23.0 — Slabs your size, and pebbles
 
 - **Feature:** a patio or paving can say how big its slabs are, such as 0.9 × 0.6 m: pick it in

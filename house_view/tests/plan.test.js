@@ -28,6 +28,13 @@ const T = {
     for (const k of ['oak', 'beech', 'maple', 'birch', 'cherry', 'apple']) { A.equal(on(k, '01-15').out, 0, k); A.equal(on(k, '07-01').out, 1, k); A.equal(on(k, '07-01').turned, 0); A.equal(on(k, '12-31').out, 0); A(on(k, '11-05').turned > .7, k); A.equal(on(k, '02-29').out, 0); }
     A.equal(on('cherry', '04-10').bloom, 1); A.equal(on('cherry', '07-01').bloom, 0); A.equal(on('apple', '09-15').fruit, 1); A(on('maple', '11-12').down > .5 && !on('maple', '07-01').down && on('maple', '02-01').down === 0);
   },
+  'everything in the Add list can be drawn, at any size'() {
+    const vm = require('vm'), w = {HTMLElement: class {}, customElements: {define() {}, get() {}}, document: {createElement: () => ({getContext: () => null, style: {}})}, matchMedia: () => ({matches: false}), console, performance}; w.window = w; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/static/house-view-card.js'), 'utf8'), w); const foot = w.HouseView.foot;
+    const src = fs.readFileSync(path.join(__dirname, '../src/static/editor.js'), 'utf8'), list = (n) => Object.values(vm.runInNewContext('(' + src.match(new RegExp('const ' + n + ' = ({[\\s\\S]*?});'))[1] + ')')).flatMap((g) => Object.keys(g)), all = [...new Set([...list('ITEMS'), ...list('GARDEN')])]; A(all.length > 60);
+    const needs = {units: {w: 2}, wallunits: {w: 2}, stairs: {run: 3, rise: 2.6, n: 13}, stairwell: {w: .9, d: 2}, fairylights: {along: []}};
+    for (const t of all) for (const o of [{}, {w: .4, d: .4, h: .5}, {w: 4, d: 3, h: 3}]) { if (['stairs', 'stairwell'].includes(t) && o.w) continue; const f = foot({t, x: 3, y: 2, ...needs[t], ...o}); A(f && [...f].every(Number.isFinite), t + JSON.stringify(o)); }
+    for (const o of [{t: 'car', kind: 'van', windows: 1}, {t: 'shower', side: 'r', w: 1.5}, {t: 'gardensofa', chaise: 'r'}, {t: 'hottub', cover: 1}, {t: 'trampoline', net: 0}, {t: 'bench', back: 1}, {t: 'pergola', plants: 1}]) A([...foot({x: 0, y: 0, ...o})].every(Number.isFinite), o.t);
+  },
   'trees in the house file can be changed'() { const H = {site: {trees: [[1, 2, 5, 'bare'], [3, 4]], items: [{t: 'bbq', x: 0, y: 0}]}}; P.plant(H); A.deepEqual(H.site, {items: [{t: 'bbq', x: 0, y: 0}, {t: 'tree', kind: 'bare', x: 1, y: 2, h: 5}, {t: 'tree', kind: 'tree', x: 3, y: 4, h: 4}]}); P.plant(H); A.equal(H.site.items.length, 3); P.plant({}); },
   'curtains go across doors and windows side by side'() {
     const F = P.fresh().floors[0]; F.openings = [{k: 'window', at: [2.2, 6.87], w: .5, sill: .2, head: 2.08}, {k: 'french', at: [3.4, 6.87], w: 1.75}, {k: 'window', at: [4.5, 6.87], w: .36, sill: .2, head: 2.08}, {k: 'window', at: [6.5, 6.87], w: 1}];

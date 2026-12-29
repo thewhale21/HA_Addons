@@ -432,21 +432,28 @@ goes back to the file before it.
   sofa, armchair, table, chair, stool, bed, bedside, wardrobe, drawers, desk,
   bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
   basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture, officechair, curtains, clock, mirror,
-  shelf, treadmill, pedalbin, rack, walllight. In the garden: car, charger, cable,
+  shelf, treadmill, pedalbin, rack, walllight, shower, cooker, washer, doublebasin, towelrail, cot, bunkbed,
+  bench, petbed. In the garden: gardensofa, parasol, pergola, raisedbed, waterbutt, pond, hottub, trampoline,
+  washingline, shed, greenhouse, bench, bike, motorbike, car, charger, cable,
   battery, outdoorunit, pipe, trunking, lantern, postlight, spotlight, stringlights, tree, drain, camera, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
   (`lid` for another colour on top), or with `food: 1` a food waste caddy.
 - **More about some items:** bed `padded` (the headboard's colour); wardrobe
   `n` doors, `panels`, `louvre: 1`, `handle` (colour); desk `screens`, `legs`,
   `mat`, `chair: "office"` (0 for none); table `round: 1`, `wire: 1`, `legs`;
-  units `has: [["sink", x], ["hob", x], ["washer", x, colour]]`; wallunits
+  units `has: [["sink", x], ["sink2", x] (a double one), ["hob", x], ["washer", x, colour]]`; wallunits
   `glass: 1`; bedside `lamp: "square"`; curtains `w`, `z0`, `z1`, `pole`; tree `kind` (as below), `h`; drain (a drainage
   channel) `w` long; camera and doorbell `id`, `name`, `z0` (height), `see` (metres),
   `fov` and `aim` (degrees), camera `look: "dome"` or `post: 1`;
-  clock and mirror `r0` (radius) and `z0`.
+  clock and mirror `r0` (radius) and `z0`; shower `side: "r"` for its wall on the right (walk-in from 1.2 m
+  wide); cooker (a range from 0.8 m wide); doublebasin `mirror: 1`; towelrail `towel` (a colour, 0 for none);
+  bench `back: 1`; gardensofa `chaise`: l or r, `c2` its cushions; parasol `c2` for stripes; pergola `plants: 1`;
+  raisedbed `plants: 0` for bare soil; hottub `cover: 1`; trampoline `net: 0`; washingline `empty: 1`. A shed's
+  and greenhouse's door is at its front; for one you can look inside, make it a building of its own.
 - **Outside items:** car `c`, `roof` (its roof's colour), `l` and `w`, and
-  `kind: "hatch"` for a small hatchback (a saloon without it); at `r`
+  `kind: "hatch"` for a small hatchback or `"van"` for a van (`windows: 1` for windows all along its sides), a
+  saloon without it; bike and motorbike `c` and `l`; at `r`
   0 it faces the street. With an `id` (a-z, 0-9 and _) and a `name` it's in
-  Settings › Cars. A cable can have them too, and `car`, the id of the car it
+  Settings › Cars, and so is a motorbike. A cable can have them too, and `car`, the id of the car it
   goes with. cable: from `x`, `y` at height `z0` to `to`
   `[x, y, z]`. trunking: `path` `[[across, up], …]` along the wall. pier: `w`,
   `h`, `c`.
