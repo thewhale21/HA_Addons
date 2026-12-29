@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.75.1 — The car-full settings, in their place
+
+- **Fix:** **Settings › When the car's full** was a loose card under the others. It's now a row under
+  **Everyday** like the rest: folded, with a line saying what it runs.
+
 ## 0.75.0 — When the car's full
 
 - **Feature:** with the car at 100% in V2X mode, something of yours can be run to bring the SoC down, such

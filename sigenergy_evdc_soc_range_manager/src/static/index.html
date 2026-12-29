@@ -152,6 +152,7 @@
     padding: 5px 12px; border-radius: 16px; cursor: pointer; }
   .subnav button[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
   .section-title { font-size: 13px; font-weight: 500; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; margin: 12px 0 -4px; }
+  #s-full-card .rb > .row:not([style]), #s-full-rows { margin-top: 14px; }
   .picker { display: block; width: 100%; min-width: 0; }
   .picker select, .picker input { width: 100%; max-width: 100%; }
   /* sensor pickers: type to filter */
@@ -3233,6 +3234,10 @@ function setupRows() {
       + esc((val('s-notify') && ((appSettings || {}).notify_level || 'info') !== 'none' ? `Notifies ${val('s-notify')} (${{info: 'everything', warning: 'warnings and errors', error: 'errors only'}[(appSettings || {}).notify_level || 'info']})` : 'No notifications') + (Number(val('s-dropout')) ? ` · alert after ${val("s-dropout")} dropouts a day` : ''))},
     {t: 'Timing and levels', id: 'timing', icon: 'clock', sum: () => (chk('s-pause') ? 'Pauses with the power limits · ' : '') + fieldsLine('s-tuning', 3)},
     {t: 'Battery rates', id: 'rates', icon: 'battery', sum: () => (chk('s-raise') ? 'Top rate when nearly full or empty · ' : '') + fieldsLine('s-rates', 3)},
+    {t: 'When the car\'s full', id: 'full', icon: 'car', sum: () => {
+      const run = document.querySelector('#s-full-card .picker[data-key="full_action"] input'), v = run ? run.value.replace(/ \([a-z_]+\.[a-z0-9_]+\)$/, '') : '';
+      return !v ? 'Nothing runs at 100%' : `Runs ${esc(v)}${chk('s-full-needed') ? ' when it\'s needed' : ' whenever it\'s full'}`;
+    }},
     {t: 'Appearance', id: 'appearance', icon: 'palette', sum: () => segOn('c-theme') + ' · ' + segOn('c-mode')},
   ]);
   // (the two about statistics are named apart: its sensors, and its settings)

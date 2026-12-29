@@ -130,3 +130,12 @@ def test_the_settings_are_checked():
     assert s.data["full_needed"] is True and s.data["full_repeat_min"] == 30
     with pytest.raises(ValueError):
         s.update({"full_repeat_min": -1})
+
+
+def test_every_settings_card_is_a_row():
+    """0.75.1: "When the car's full" was left out of the list, a loose card under the others."""
+    import re
+    from pathlib import Path
+
+    page = (Path(__file__).parent.parent / "src" / "static" / "index.html").read_text(encoding="utf-8")
+    assert re.search(r"rowList\('tab-settings', 'Everyday', \[(?:(?!\n  \]\);)[\s\S])*When the car\\'s full", page)
