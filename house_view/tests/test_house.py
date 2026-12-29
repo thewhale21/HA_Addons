@@ -219,3 +219,15 @@ def test_a_house_it_couldnt_use_isnt_saved(sample, spoil, tmp_path):
     with pytest.raises(ValueError):
         store.save(bad)
     assert store.sample
+
+
+def test_paving_has_a_slab_size(sample):
+    """0.23.0: slabs of any size, laid from a point; and pebbles beside them."""
+    areas = sample["site"]["areas"]
+    areas.append({"t": "patio", "rect": [0, 0, 2, 2], "slab": [0.9, 0.6], "from": [0.45, 0]})
+    areas.append({"t": "pebbles", "rect": [2, 0, 2.1, 2]})
+    check(sample)
+    for bad in ([0.9], [0, 0.6], [0.9, 9], "big", [0.9, 0.6, 1]):
+        areas[-2]["slab"] = bad
+        with pytest.raises(ValueError):
+            check(sample)

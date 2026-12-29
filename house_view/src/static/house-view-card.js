@@ -27,7 +27,7 @@
   const ortho = (r, d) => new Float32Array([1 / r, 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -1 / d, 0, 0, 0, 0, 1]);
 
   // ---------- the shaders ----------
-  const MAT = {plain: 0, brick: 1, rooftile: 2, boards: 3, tiles: 4, carpet: 5, grass: 6, gravel: 7, slabs: 8, glass: 9, lamp: 10, marble: 11, fence: 12, laminate: 13, leaves: 14, render: 15, concrete: 16, soil: 17, screen: 18, stripes: 19, herring: 20, solar: 21, wool: 22, lit: 23, bulb: 24, clear: 25};
+  const MAT = {plain: 0, brick: 1, rooftile: 2, boards: 3, tiles: 4, carpet: 5, grass: 6, gravel: 7, slabs: 8, glass: 9, lamp: 10, marble: 11, fence: 12, laminate: 13, leaves: 14, render: 15, concrete: 16, soil: 17, screen: 18, stripes: 19, herring: 20, solar: 21, wool: 22, lit: 23, bulb: 24, clear: 25, paving: 26, pebbles: 27};
   const MAXR = 32, MAXW = 8;
   // (wall: 1 a wall inside, 2 an outside one with the way it faces: both cut down while you look in;
   // 3 the garden's own fence, with the way out: low where it's between you and the garden)
@@ -75,6 +75,8 @@
       else if (m == 3 || m == 13) c *= 1.02 - .2 * lines(u.x / .16, .05);
       else if (m == 4 || m == 8 || m == 11) c *= 1. - .25 * max(lines(u.x / .5, .03), lines(u.y / .5, .03));
       else if (m == 12) c *= 1. - .3 * lines(u.y / .14, .1);
+      else if (m == 26) c *= 1. - .25 * max(lines(u.x + mod(floor(u.y), 2.) * .5, .02), lines(u.y, .03));
+      else if (m == 27) c = tint(c, (h1(floor(u * 18.)) - .5) * .3 * clamp(1.3 - fwidth(u.x) * 18., 0., 1.));
       else if (m == 19) c *= mix(1., .8, step(.5, fract(u.x / .3)));
       else if (m == 6 || m == 7) c = tint(c, (noise(u * .8) - .5) * .2);
       else if (m == 21) c = mix(c, vec3(.05, .07, .12), max(lines(u.x / .2, .03), lines(u.y / .2, .03)) * .5);
@@ -93,6 +95,12 @@
       else if (m == 6) c = tint(c, (noise(u * 1.3) - .5) * .3 + (noise(u * 17.) - .5) * .3 * fine + (noise(u * .3) - .5) * .25);
       else if (m == 7) c = tint(c, (h1(floor(u * 21.)) - .5) * .4 * fine + (noise(u * 1.1) - .5) * .16);
       else if (m == 8) { vec2 b = u / vec2(.6, .6); b.x += mod(floor(b.y), 2.) * .5; c = tint(c, (h1(floor(b)) - .5) * .16 + (noise(u * 7.) - .5) * .09); c *= 1. - .4 * max(linesAt(b.x, .03, fwidth(u.x) / .6), lines(b.y, .03)); }
+      else if (m == 26) { vec2 b = u; b.x += mod(floor(b.y), 2.) * .5; c = tint(c, (h1(floor(b) + 7.) - .5) * .13 + (noise(u * vec2(6.3, 4.2)) - .5) * .09); c *= 1. - .42 * max(linesAt(b.x, .018, fwidth(u.x)), lines(b.y, .027)); }   // (slabs of any size: u counts them)
+      else if (m == 27) {   // rounded pebbles, each its own shade, dark between
+        vec2 p = u * 21., i = floor(p); float far = clamp(fwidth(p.x) * 1.1 - .25, 0., 1.), d0 = 9., d1 = 9.; vec2 who = i;
+        for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) { vec2 q = i + vec2(x, y), o = q + .5 + (vec2(h1(q), h1(q + 31.7)) - .5) * .5 - p; float d = length(o); if (d < d0) { d1 = d0; d0 = d; who = q; } else if (d < d1) d1 = d; }
+        c = mix(tint(c, (h1(who + 5.) - .5) * .22) * mix(.3, 1.1, smoothstep(.02, .26, d1 - d0) * smoothstep(.68, .5, d0)) * (1.06 - d0 * .3), c * .86, far);
+      }
       else if (m == 12) { c = tint(c, (h1(vec2(floor(u.y / .14), floor(u.x / 1.8))) - .5) * .25 + (noise(vec2(u.x * 3., u.y * 40.)) - .5) * .15 * fine); c *= 1. - .35 * lines(u.y / .14, .1); }
       else if (m == 19) c *= mix(1., .8, step(.5, fract(u.x / .3)));
       else if (m == 20) { vec2 b = u / vec2(.09, .36); float k = floor(u.x / .36); b = mod(k, 2.) < .5 ? vec2((u.x + u.y) / .11, (u.x - u.y) / .36) : vec2((u.x - u.y) / .11, (u.x + u.y) / .36); c = tint(c, (h1(floor(b)) - .5) * .3); c *= 1. - .22 * max(lines(b.x, .06), lines(u.x / .36, .02)); }
@@ -230,7 +238,7 @@
       for (let i = 0; i < n; i++) { const u = N(i), v = N(i + 1), P = [p.map((c, k) => c + u[k] * r0), p.map((c, k) => c + v[k] * r0), q.map((c, k) => c + v[k] * r1), q.map((c, k) => c + u[k] * r1)], M = [u, v, v, u]; for (const j of [0, 1, 2, 0, 2, 3]) this.put(P[j], this.mn ? this.mn(M[j]) : M[j], col, [0, 0], 0); }
     }
     // A shape on the flat with any outline (dents and all), at height z
-    flat(poly, z, color, mat = 0, up = 1) { const col = hex(color), n = [0, 0, up]; for (const t of triangles(poly)) for (const i of up > 0 ? t : t.slice().reverse()) this.put([poly[i][0], poly[i][1], z], n, col, poly[i], mat); }
+    flat(poly, z, color, mat = 0, up = 1, uv = null) { const col = hex(color), n = [0, 0, up]; for (const t of triangles(poly)) for (const i of up > 0 ? t : t.slice().reverse()) this.put([poly[i][0], poly[i][1], z], n, col, uv ? uv(poly[i]) : poly[i], mat); }
   }
   const area2 = (P) => P.reduce((t, p, i) => { const q = P[(i + 1) % P.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0);
   function triangles(P) {
@@ -720,9 +728,11 @@
   }
   // ---------- the garden ----------
   function buildSite(M, S) {
-    const G = {lawn: ['#7fae55', 'grass', .02], gravel: ['#d3bf9c', 'gravel', .03], patio: ['#d9cdb8', 'slabs', .05], drive: ['#a5a19a', 'concrete', .025], bed: ['#6d5139', 'soil', .04], road: ['#6d7076', 'concrete', .01], pave: ['#c9c6c0', 'slabs', .04]};
+    const G = {lawn: ['#7fae55', 'grass', .02], gravel: ['#d3bf9c', 'gravel', .03], patio: ['#d9cdb8', 'slabs', .05], drive: ['#a5a19a', 'concrete', .025], bed: ['#6d5139', 'soil', .04], road: ['#6d7076', 'concrete', .01], pave: ['#c9c6c0', 'slabs', .04], pebbles: ['#f3f1ec', 'pebbles', .035]};
     M.room = -1; const [x0, y0, x1, y1] = S.rect; M.box(x0, y0, -.75, x1, y1, -.05, '#8a6443', MAT.soil, 't'); M.box(x0 - .02, y0 - .02, -.16, x1 + .02, y1 + .02, .0, '#79a552', MAT.grass);
-    for (const a of S.areas || []) { const [c, m, z1] = G[a.t] || G.lawn, z = a.z ?? z1, P = a.poly || [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[1]], [a.rect[2], a.rect[3]], [a.rect[0], a.rect[3]]]; M.flat(P, z, a.c || c, MAT[m]); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; M.face([[...p, -.01], [...q, -.01], [...q, z], [...p, z]], shadeOf(a.c || c, -.15)); }); }
+    for (const a of S.areas || []) { const [c, m, z1] = G[a.t] || G.lawn, z = a.z ?? z1, P = a.poly || [[a.rect[0], a.rect[1]], [a.rect[2], a.rect[1]], [a.rect[2], a.rect[3]], [a.rect[0], a.rect[3]]]; 
+      // (slab: how big one is, across and back, laid from `from`: the area's front left corner unless it says)
+      const s = m === 'slabs' && a.slab, o = a.from || [min(...P.map((p) => p[0])), min(...P.map((p) => p[1]))]; M.flat(P, z, a.c || c, s ? MAT.paving : MAT[m], 1, s ? (p) => [(p[0] - o[0]) / s[0], (p[1] - o[1]) / s[1]] : null); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; M.face([[...p, -.01], [...q, -.01], [...q, z], [...p, z]], shadeOf(a.c || c, -.15)); }); }
     for (const w of S.fences || []) if (w.t !== 'gate') buildFence(M, S, w);
     buildRest(M, S);
   }

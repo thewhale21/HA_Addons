@@ -170,6 +170,14 @@ def check(data) -> dict:
             raise ValueError("site must be an object")
         _list(site, "items", "site: ")
         _list(site, "fences", "site: ")
+        for a in _list(site, "areas", "site: "):
+            slab, start = a.get("slab"), a.get("from")
+            if slab is not None:
+                _point(slab, "slab")
+                if len(slab) != 2 or not all(0.1 <= v <= 3 for v in slab):
+                    raise ValueError("slab is [across, front to back], each 0.1 to 3 metres")
+            if start is not None:
+                _point(start, "slabs from")
     lights: set = set()  # (those on one switch share an id)
     for it in _outside(data):
         if not isinstance(it["id"], str) or not _ID.match(it["id"]) or it["id"] in rooms:

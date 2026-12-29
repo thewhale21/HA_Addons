@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.23.0 — Slabs your size, and pebbles
+
+- **Feature:** a patio or paving can say how big its slabs are, such as 0.9 × 0.6 m: pick it in
+  **Edit › Garden**, or `slab` in the house file. They're laid like bricks, every other row half a
+  slab along; `from` lines the joints up. Without a size they're 0.6 m square, as before.
+- **Feature:** white pebbles, a new kind of ground (**Edit › Garden › Add › White pebbles**), for a
+  border beside a patio.
+
 ## 0.22.1 — A house file with a mistake in it
 
 - **Fix:** a mistake deep in a house file edited by hand (e.g. an empty fence or a misspelt item) could

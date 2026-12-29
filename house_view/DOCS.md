@@ -487,9 +487,13 @@ goes back to the file before it.
 - **Outbuildings:** `outbuildings` is a list of buildings like the house, each
   with its own `floors` and `roofs`, in the same x and y.
 - **Garden:** `site` with its `rect`, `areas` (lawn, patio, gravel, drive,
-  pave, bed), `fences`, `hedges`, `trees` (`[x, y, height, kind]`: oak, beech, maple, birch, cherry or apple,
+  pave, pebbles, bed), `fences`, `hedges`, `trees` (`[x, y, height, kind]`: oak, beech, maple, birch, cherry or apple,
   which change with the seasons, or tree (evergreen), fir, spiky or bare) and
-  `items`. An area's `z` lays it over another. A fence's `t`: wall, railings,
+  `items`. An area's `z` lays it over another.
+  A patio's or paving's `slab` is how big its slabs are, `[across, front to back]` in metres (`[0.9, 0.6]`;
+  0.6 square without it), and `from` a point `[x, y]` their joints are measured from (its front left corner
+  without it). They're laid like bricks, every other row half a slab along. For a pebble border, put a
+  pebbles area under a slightly narrower patio. A fence's `t`: wall, railings,
   wire, or gate (`gate`: `[from, to]` along the line, `open` in degrees,
   `lights: 1` for solar lights on its posts). A hedge is `[x0, y0, x1, y1, height, width, colour]`.
 
