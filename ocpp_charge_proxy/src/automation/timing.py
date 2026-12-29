@@ -83,6 +83,7 @@ class TimingMixin:
         something turned off, e.g. saving sessions.)"""
         now = self._now()
         self._settle_past_ends()
+        self._drop_stray_splits()
         since = self._in_now()
         if since is None and was_in is not None:
             # The slot going has ended with the change (its end moved to before now, it was skipped

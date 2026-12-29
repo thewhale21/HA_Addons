@@ -873,9 +873,11 @@ class AutoPlanMixin:
             else:
                 added.append(self._same_id(one_off(x, "plug"), added))
             if after is not None:
-                # (its own end kept for if the schedule's turned off during it: your slot doesn't run then)
+                # (its own end kept for if the schedule's turned off during it: your slot doesn't run then; a
+                # charge does, so it carries on into that)
                 skips.append({"entry_id": after["plug"]["id"], "date": y.date().isoformat()})
-                added.append(self._same_id(dict(one_off(y, "unplug"), only_off=True), added))
+                if after["plug"].get("source") not in AUTO_SOURCES:
+                    added.append(self._same_id(dict(one_off(y, "unplug"), only_off=True), added))
             elif not self._unplug_at(y):
                 added.append(self._same_id(one_off(y, "unplug"), added))
             else:

@@ -173,3 +173,61 @@ def test_a_long_plan_joined_to_a_charge_isnt_taken_for_a_runaway():
              for k in range(48)]
     a.sync_auto_schedule([], rates, 23)
     assert _windows(a, 5) == [("05:30", "23:00")] and not a.mend_runaway()
+
+
+def test_saving_sessions_turned_off_with_a_charge_joined_to_what_one_moved():
+    """2.148.1: the charge keeps its own end: what it had joined went with the sessions."""
+    a, clock = _automation(_at(5, 9), [("16:00", "22:00")])
+    a.set_skips([{"entry_id": e["id"], "date": "2026-11-05"} for e in a.entries], True)
+    clock.t = _at(5, 14, 55)
+    a.sync_saving_sessions(_session(5, 18), True, None, None, "Octopus", 2.0)
+    a.plan_auto_plug(120, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    a.clear_saving_sessions()
+    assert _windows(a, 5) == [("14:55", "17:00")]
+
+
+def test_a_slot_moved_while_a_block_is_joined_to_it_and_a_charge_goes():
+    """2.148.1: the block's skip of the slot's unplug made it look as if it ran on to the next day, with the charge in it."""
+    a, clock = _automation(_at(5, 12, 55), [("12:00", "12:30")])
+    slot = {e["action"]: e["id"] for e in a.entries}
+    skip = [{"entry_id": slot["unplug"], "date": "2026-11-05"}]
+    a.plan_auto_plug(180, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    a.auto_plan = {"changes": {"added": [], "skips": list(skip)}, "charge": []}
+    a.skips = a.skips + skip
+    a.set_schedule(entries=[{**e, "time": "11:30"} if e["id"] == slot["plug"] else e for e in a.entries])
+    assert a.next_unplug(clock.t) == _at(5, 16)
+
+
+def test_a_split_left_at_the_limits_reset_is_taken_out():
+    """2.148.1: with nothing plugged in as it comes, its plug-in had nothing to end it."""
+    a, clock = _automation(_at(5, 9), [("17:00", "19:00")])
+    a.limit_reset = "12:00"
+    pair = [{"time": "12:00", "action": x, "date": "2026-11-06", "source": CHARGE_NOW_SOURCE} for x in ("unplug", "plug")]
+    a.set_schedule(entries=a.entries + pair)
+    assert _windows(a, 6) == [("17:00", "19:00")]
+    # ...but not one splitting a slot that does run across it
+    a, clock = _automation(_at(5, 9), [("11:00", "13:00")])
+    a.limit_reset = "12:00"
+    a.set_schedule(entries=a.entries + pair)
+    assert _windows(a, 6) == [("11:00", "12:00"), ("12:00", "13:00")]
+
+
+def test_the_schedule_turned_off_with_a_slot_a_session_moved_to_meet_a_charge():
+    """2.148.1: that slot's unplug ended the charge, and doesn't run with the schedule off: it ran on for good."""
+    a, clock = _automation(_at(3, 12, 25), [("17:00", "18:00"), ("18:00", "19:30")])
+    a.plan_auto_plug(180, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    a.sync_saving_sessions(_session(3, 16, mins=90), True, None, None, "Octopus")
+    a.set_schedule(enabled=False)
+    clock.t = _at(3, 15, 45)
+    assert a.in_charge_window() is None and [y for x, y in a.windows() if x.day == 3] == [_at(3, 15, 30)]
+
+
+def test_a_block_that_runs_into_the_charge_before_a_session_with_the_schedule_off():
+    """2.148.1: it was unplugged where they meet (2.148.0), and the charge before the session didn't happen."""
+    a, clock = _automation(_at(5, 8), [])
+    a.set_schedule(enabled=False)
+    a.sync_saving_sessions(_session(5, 12), False, None, None, "Octopus", 2.0)
+    changes = {"added": [], "skips": []}
+    a.auto_plan = {"changes": changes, "charge": []}
+    a._apply_auto([(_at(5, 9), _at(5, 10))], changes)
+    assert _windows(a, 5) == [("09:00", "12:00")]

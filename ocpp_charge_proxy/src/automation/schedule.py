@@ -340,6 +340,11 @@ class ScheduleMixin:
                                                                    if (k["entry_id"], k["date"]) not in theirs])
                  # (not a block's plug-in back after the limit's reset with nothing left to end it, being planned again)
                  if not (x["plug"].get("source") == AUTO_SCHED_SOURCE and x["end"] - x["start"] > MEND_OVER)]
+        # (nor one of yours that only runs for days as something else, e.g. a saving session, skips its unplug)
+        day = datetime.timedelta(days=1)
+        if any(x["end"] - x["start"] > day for x in slots):
+            asis = {(x["start"], x["end"]) for x in self._stretches(start_day, days, own, [])}
+            slots = [x for x in slots if x["end"] - x["start"] <= day or (x["start"], x["end"]) in asis]
         # (and a charge ends at its own unplug here too where the automatic schedule's block had joined on to it,
         # skipping that: the block isn't among them, so one that's over looked as if it ran on for days)
         blocks = {(k["entry_id"], k["date"]) for k in ((self.auto_plan or {}).get("changes") or {}).get("skips") or []}
@@ -404,7 +409,9 @@ class ScheduleMixin:
         yours = [e for e in self.entries if not e.get("source")]
         # (as they are without the charges: not the unplugs one skipped; a slot it skipped whole stays so)
         unplugs = {e["id"] for e in yours if e["action"] == "unplug"}
-        theirs = {(k["entry_id"], k["date"]) for e in charges for k in (e.get("trims") or {}).get("skips") or [] if k["entry_id"] in unplugs}
+        # (nor the automatic schedule's: a slot a block joined would look as if it ran on to the next day's end)
+        blocks = {(k["entry_id"], k["date"]) for k in ((self.auto_plan or {}).get("changes") or {}).get("skips") or []}
+        theirs = {k for k in self._join_skips() | blocks if k[0] in unplugs}
         # (one looking longer than a day has its unplug skipped by something else, e.g. a saving session)
         slots = [x for x in self._stretches(start_day, 4, yours, [k for k in self.skips if (k["entry_id"], k["date"]) not in theirs])
                  if x["end"] - x["start"] <= datetime.timedelta(days=1)]

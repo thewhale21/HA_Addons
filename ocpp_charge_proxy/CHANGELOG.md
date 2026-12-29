@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.148.1 — Turned off part way through
+
+- **Fix:** (from 2.148.0) with the schedule off, an automatic block running straight into the charge before a
+  saving session unplugged where they meet, and that charge didn't happen.
+- **Fix:** turning the schedule off during a charge, after a saving session had moved one of your slots to
+  meet it, left the charge with nothing to end it. It ends when it was due to.
+- **Fix:** turning saving sessions off (or one being cancelled) while a charge had joined what they'd
+  changed could do the same.
+- **Fix:** moving a slot while the automatic schedule's block had joined it, with a charge going, could have
+  the charge run on to the next day.
+- **Fix:** a charge taken out that had run across the daily limit's reset time could leave a plug-in at that
+  time (12:00 for Octopus) with nothing to end it.
+
+The check added in 2.147.0 would have ended the others within a couple of minutes, with a warning; now they
+don't happen.
+
 ## 2.148.0 — Restarts, edits and messages at awkward times
 
 Found by running more made-up days, this time with restarts in them, and your supplier's messages

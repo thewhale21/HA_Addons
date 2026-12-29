@@ -75,7 +75,10 @@ class SessionsMixin:
                         x["end"].astimezone().strftime("%H:%M"))
             changed = True
         keep.sort(key=lambda r: _parse_iso(r["start"]))
+        cancelled = {r["id"] for r in self.saving_sessions} - {r["id"] for r in keep}
         self.saving_sessions = keep
+        if cancelled:
+            self._rejoin_charges()  # (one that had joined what it changed)
         if bool(block) != self.saving_block:
             self.saving_block = bool(block)
             changed = True
@@ -177,6 +180,7 @@ class SessionsMixin:
             self._undo_session(r)
             self._undo_pre(r)
         self.saving_sessions, self.saving_block = [], False
+        self._rejoin_charges()  # (one that had joined a slot moved for a session, or the charge before it)
         self._auto_mend(was_end)
         self._note_started(was_in, yours=False)  # (its charge before one going now ended: unplugged)
         if just_over and self._in_now() is None:
@@ -218,8 +222,71 @@ class SessionsMixin:
                     (self._skip_time({"entry_id": e["id"], "date": e.get("date")}) or now) >= now:
                 e.pop("only_off")
         self._settle_past_ends()
+        self._release_joins()
         if self.schedule_enabled:
             self._join_charges()
+        self._drop_stray_splits()
+
+    def _charges_on_their_own(self) -> None:
+        """The schedule was just turned off: a charge's own unplug that a saving session had skipped (it moved one of
+        your slots to meet the charge, so that slot's unplug ended it) ends the charge again, as your slots don't
+        run now. (Kept as the charge's own: left out if the schedule's turned on again.)"""
+        now = self._now()
+        for r in self.saving_sessions:
+            ch = r.get("changes") or {}
+            added = set(ch.get("added") or [])
+            for k in list(ch.get("skips") or []):
+                e = next((x for x in self.entries if x["id"] == k["entry_id"]), None)
+                t = self._skip_time(k)
+                if e is None or e["action"] != "unplug" or e.get("source") not in FIRST_SOURCES or t is None or t <= now:
+                    continue
+                on = next((x for x in self._stretches(t.date() - datetime.timedelta(days=1), 4, self._active_entries(), self.skips)
+                           if x["start"] < t < x["end"]), None)
+                last = next((x for x in reversed(self.timeline(t.date() - datetime.timedelta(days=1), 3)) if x[0] < t and not x[2]), None)
+                if (on and on["unplug"]["id"] not in added) or (on is None and last and last[1]["action"] == "plug"):
+                    self._release_skips([k], ch)
+                    ch["skips"] = [x for x in ch["skips"] if x != k]
+                    e["only_off"] = True
+
+    def _drop_stray_splits(self) -> bool:
+        """A one-off unplug and plug-in put in where a charge ran across the daily limit's reset, left over once
+        it no longer does (what it had joined was taken out): nothing's plugged in as it comes, and the plug-in
+        would have nothing to end it. Taken out. Returns whether there were any."""
+        now, at = self._now(), {}
+        for e in self.entries:
+            if e.get("date"):
+                at.setdefault((e["date"], e["time"], e.get("source")), []).append(e)
+        pairs = [es for es in at.values() if {e["action"] for e in es} == {"plug", "unplug"}
+                 and es[0]["time"] == _fixed(self.limit_reset)]
+        pairs = [(self._skip_time({"entry_id": es[0]["id"], "date": es[0]["date"]}), es) for es in pairs]
+        pairs = [(t, es) for t, es in pairs if t is not None and t > now]
+        if not pairs:
+            return False
+        ends = {b for _, b in self.windows(None, now)}
+        ids = {e["id"] for t, es in pairs if t not in ends for e in es}
+        if ids:
+            self._remove_entries(ids)
+        return bool(ids)
+
+    def _release_joins(self) -> None:
+        """Unplugs of your slots still to come that a charge skipped to join them, and that the car would now be
+        plugged in straight through: put back (_join_charges, next, skips them again if it still joins them)."""
+        now = self._now()
+        yours = {e["id"] for e in self.entries if e["action"] == "unplug" and not e.get("source")}
+        wins = None
+        for e in self.entries:
+            tr = e.get("trims")
+            if not tr or e.get("source") not in FIRST_SOURCES:
+                continue
+            keys = [(k, self._skip_time(k)) for k in tr.get("skips") or [] if k["entry_id"] in yours]
+            keys = [(k, t) for k, t in keys if t is not None and t > now]
+            if not keys:
+                continue
+            wins = wins or self.windows(None, now)
+            back = [k for k, t in keys if any(a < t < b for a, b in wins)]
+            if back:
+                self._release_skips(back, tr)
+                tr["skips"] = [k for k in tr["skips"] if k not in back]
 
     def _join_skips(self) -> set:
         """The skips made by charges (and the charge before a saving session) to join or trim something."""
@@ -569,8 +636,10 @@ class SessionsMixin:
                 skips.append(key(after["plug"], y))
                 joined.append(after)
             # (its own end kept too where one of yours ends it: used if the schedule's turned off during it)
-            added.append(one_off(y, "unplug") if after is None and not self._unplug_at(y) else
-                         dict(one_off(y, "unplug"), only_off=True))
+            # (not where it carries on into another charge, which runs with the schedule off too)
+            if after is None or after["plug"].get("source") not in AUTO_SOURCES:
+                added.append(one_off(y, "unplug") if after is None and not self._unplug_at(y) else
+                             dict(one_off(y, "unplug"), only_off=True))
         # An unplug that would run during it (e.g. a slot's whose plug-in is skipped) is skipped too,
         # or it'd stop the charge part way: claimed even if something else (the automatic schedule)
         # skips it already, so it stays skipped when that's planned again

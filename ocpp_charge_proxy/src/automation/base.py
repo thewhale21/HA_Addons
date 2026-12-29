@@ -502,7 +502,9 @@ class AutomationBase:
             # (a charge) is going now; that carries on to its own end (see automation_loop)
             if not bool(enabled) and self.schedule_enabled and self.in_plug_window() is not None:
                 self.turned_off = True
-            self.schedule_enabled = bool(enabled)
+            was_on, self.schedule_enabled = self.schedule_enabled, bool(enabled)
+            if was_on and not enabled:
+                self._charges_on_their_own()
             if turned_on:
                 before = (copy.deepcopy(self.entries), list(self.skips))
                 joins = self._join_charges()
