@@ -19,7 +19,7 @@ from dataclasses import replace
 from typing import Awaitable, Callable, Optional
 
 from src.controller import (CHARGE_STOP_RULES, FULL_PCT, FULL_RETRY_S, RULES, Decision, Inputs, bound_limits, decide,
-                            house_needs_power, soc_place)
+                            house_need, house_needs_power, soc_place)
 from src.flow import flows, house_load
 from src.ha_entities import PREFIX
 from src.rates import battery_rates
@@ -29,6 +29,9 @@ from src.stats import Sample
 logger = logging.getLogger(__name__)
 
 LOG_SIZE = 500  # the history on the Schedule tab
+FULL_HOLD_S = 60  # at 100% and wanted this long before the car-full action's run
+FULL_RUNS = 6  # ...and at most this many times until the SoC drops or the car's unplugged
+FULL_AFTER_S = 600  # after it, a car whose SoC isn't reported is tried this soon
 UNANSWERED_LIMIT = 3  # presses of the same button in a row without a response: then only every unanswered_wait_s
 UNKNOWN = ("unknown", "unavailable", "none", "")
 SOC_TREND_S = 1800  # the SoC's direction is worked out over this long (logging only)
@@ -228,6 +231,9 @@ class Manager:
         self.export_since: Optional[float] = None
         self.charging_since: Optional[float] = None  # the charger has been charging since then
         self.charge_stopped_at: Optional[float] = None  # stopped for charging above the high limit then
+        self.full_runs: list = []  # when the car-full action was run, since it's been at 100%
+        self._full_since: Optional[float] = None  # (wanted since)
+        self.run_action = None  # async (entity ID, on): src/__main__.py
         self.full_tried_at: Optional[float] = None  # started with the car at 100% (see controller.FULL_RETRY_S)
         self.unanswered = 0  # presses of the same button in a row that the charger didn't respond to
         self.last_press_at: Optional[float] = None
@@ -268,6 +274,8 @@ class Manager:
             self.limits_before = before if isinstance(before, list) and len(before) == 2 else None
             self.raised = {k: v for k, v in (data.get("raised") or {}).items()
                            if k in ("charge", "discharge") and v["before"] > 0 and v["to"] > 0}
+            runs = data.get("full_runs")
+            self.full_runs = [t for t in runs if isinstance(t, (int, float))] if isinstance(runs, list) else []
             self.paused_at = data.get("paused_at")  # (still paused over a restart: the limits are still 0)
         except FileNotFoundError:
             pass
@@ -283,7 +291,7 @@ class Manager:
                 json.dump({"soc": self.soc, "soc_at": self.soc_at, "soc_before_plug_in": self.soc_before_plug_in,
                            "presses_today": self.presses_today, "day": self.day, "log": list(self.log),
                            "paused_at": self.paused_at, "limits_before": self.limits_before,
-                           "raised": self.raised}, f)
+                           "raised": self.raised, "full_runs": self.full_runs}, f)
             os.replace(tmp, self._path)
         except Exception:
             logger.warning("Could not save the state", exc_info=True)
@@ -658,8 +666,73 @@ class Manager:
             else:
                 await self.act(decision.action, decision.rule, decision.reason, entities, settings, now)
         self.decision = decision
+        await self._car_full(decision, entities, settings, now)
         await self._raise_limits(entities, settings, now)
         return decision
+
+    # --- at 100%, where the charger can't start (Settings › When the car's full) ---
+
+    async def _car_full(self, decision: Decision, entities: dict, settings: dict, now: float) -> None:
+        """In V2X mode with the car at 100%: run what's picked to bring it down (e.g. preconditioning), and,
+        once it's below that, what's picked to end it."""
+        i = self.inputs
+        if not i.plugged_in:
+            self._full_since = None
+            if self.full_runs:  # (gone for a drive: not ended, it may be wanted)
+                self.full_runs = []
+                self._save()
+            return
+        if not i.mode_on:
+            self._full_since = None
+            return
+        if self.full_runs and i.soc is not None and i.soc < FULL_PCT:
+            self.full_runs = []
+            await self._run_full("full_done", f"The car is down to {_pct_text(i.soc)}.", entities, settings, now)
+            self._save()
+            return
+        if decision.rule != "car_full" or not (decision.wanted or not settings.get("full_needed", True)):
+            self._full_since = None
+            return
+        if self._full_since is None:
+            self._full_since = now
+        every = float(settings.get("full_repeat_min") or 0) * 60
+        if not entities.get("full_action") or now - self._full_since < FULL_HOLD_S or len(self.full_runs) >= FULL_RUNS \
+                or (self.full_runs and (not every or now - self.full_runs[-1] < every)):
+            return
+        self.full_runs.append(now)
+        await self._run_full("full_action", f"The car is at {_pct_text(i.soc)}, where the charger can't start"
+                             + (f", and the house needs power ({need})" if (need := house_need(i, settings)) else "")
+                             + ": run to bring it down.", entities, settings, now)
+        if i.full_try_in != float("inf") and self.full_tried_at is not None:
+            self.full_tried_at = min(self.full_tried_at, now - FULL_RETRY_S + FULL_AFTER_S)
+        self._save()
+
+    async def _run_full(self, which: str, reason: str, entities: dict, settings: dict, now: float) -> None:
+        entity = entities.get(which)
+        if not entity:
+            return
+        watching = bool(settings.get("observe_only"))
+        entry = {"at": _iso(now), "action": which, "rule": which, "reason": f"{reason} ({entity})", "soc": self.soc,
+                 "pressed": False, "observe_only": watching, "error": None, **self._limits_now()}
+        if watching:
+            logger.info("Would run %s (watching only): %s", entity, reason)
+        elif self.run_action is None:
+            entry["error"] = "Not connected to Home Assistant"
+        else:
+            try:
+                await self.run_action(entity, which == "full_action")
+                entry["pressed"] = True
+                logger.info("Ran %s: %s", entity, reason)
+            except Exception as err:
+                entry["error"] = str(err) or type(err).__name__
+        if entry["error"]:
+            logger.warning("Couldn't run %s for the car being full: %s", entity, entry["error"])
+        self.log.append(entry)
+        if entry["pressed"] and settings.get("notify_service") and self.notify is not None:
+            try:
+                await self.notify("V2X: the car's full" if which == "full_action" else "V2X: the car's no longer full", entry["reason"])
+            except Exception as err:
+                logger.warning("Couldn't send the notification: %s", err)
 
     # --- the top rate while the home battery is full or empty (Settings › Battery rates) ---
 
@@ -1112,7 +1185,8 @@ class Manager:
             "status": d.status if d else "Starting",
             "rule": d.rule if d else None,
             "reason": d.reason if d else "",
-            "inputs": None if i is None else {**i.__dict__},
+            # (full_try_in can be infinite, which a browser can't read as JSON: 0.74.7 and 0.74.8 showed nothing at 100%)
+            "inputs": None if i is None else {k: v for k, v in i.__dict__.items() if k != "full_try_in"},
             "soc_at": _iso(self.soc_at),
             "soc_age_s": None if self.soc_at is None else round(now - self.soc_at),
             "soc_before_plug_in": self.soc_before_plug_in,

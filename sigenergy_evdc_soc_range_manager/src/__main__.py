@@ -67,8 +67,24 @@ class Runner:
         manager.press = self.press
         manager.notify = self.notify
         manager.set_value = self.set_value
+        manager.run_action = self.run_action
+
+    async def run_action(self, entity_id: str, on: bool = True) -> None:
+        """Run something of yours: a button's pressed, a script, scene or automation run, a switch (or climate)
+        turned on, or off if not `on`."""
+        domain = entity_id.split(".", 1)[0]
+        if domain in ("button", "input_button"):
+            return await self.press(entity_id)
+        self._there(entity_id)
+        service = "trigger" if domain == "automation" else "turn_on" if on or domain in ("script", "scene") else "turn_off"
+        await self.link.call_service(domain, service, target={"entity_id": entity_id})
 
     async def press(self, entity_id: str) -> None:
+        self._there(entity_id)
+        domain = entity_id.split(".", 1)[0]
+        await self.link.call_service(domain, "press", target={"entity_id": entity_id})
+
+    def _there(self, entity_id: str) -> None:
         # Home Assistant takes a press of a button that isn't there without a word
         if self.link.states:
             st = self.link.states.get(entity_id)
@@ -76,8 +92,6 @@ class Runner:
                 raise RuntimeError(f"{entity_id} isn't in Home Assistant")
             if st.get("state") == "unavailable":
                 raise RuntimeError(f"{entity_id} is unavailable")
-        domain = entity_id.split(".", 1)[0]
-        await self.link.call_service(domain, "press", target={"entity_id": entity_id})
 
     async def set_value(self, entity_id: str, value: float) -> None:
         domain = entity_id.split(".", 1)[0]
@@ -112,7 +126,7 @@ class Runner:
                 return
             self.state.no_charger = False
             if not self.link.available:  # outside HA: nothing to read or press
-                self.manager.press = None
+                self.manager.press = self.manager.run_action = None
             now = time.time()
             decision = await self.manager.step(self.link.states, entities, self.settings.data, now)
             while self.manager.dropouts:

@@ -55,3 +55,12 @@ def test_other_failures_still_warn(tmp_path, caplog):
     with caplog.at_level(logging.WARNING):
         _steps(m, range(10000, 11000, 60), st, soc="60", battery="-2")
     assert len(p.pressed) >= 3 and "hasn't responded" in caplog.text
+
+
+def test_the_page_can_read_the_state_at_100(tmp_path):
+    """An infinite wait isn't JSON: the page had nothing to show."""
+    import json
+
+    m = Manager(str(tmp_path), press=Presses().press)
+    _steps(m, [10000], _settings(), soc="100", battery="-2")
+    assert json.loads(json.dumps(m.snapshot(10000), allow_nan=False))["status"] == "Car full"

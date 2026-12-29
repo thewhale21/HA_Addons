@@ -879,6 +879,17 @@
         </div>
         <div id="s-raise-rows"></div>
       </div>
+      <div class="card" id="s-full-card">
+        <h2>When the car's full</h2>
+        <div class="note" style="margin:0">At 100% the charger can't start a charge or a discharge. In V2X mode, this runs something of yours to bring the SoC down, such as preconditioning the car, so it can then supply the house. Not in the other modes, or with Watch only on.</div>
+        <div class="row"><div class="grow">Run this<div class="note" style="margin:0">A button is pressed, a switch or climate turned on, a script, scene or automation run.</div></div></div>
+        <div class="row" style="margin-top:6px"><span class="picker" data-key="full_action" data-domain="button,input_button,switch,input_boolean,climate,script,scene,automation" data-none="Nothing"></span></div>
+        <div class="row"><div class="grow">Then, once it's below 100%<div class="note" style="margin:0">Optional, to end it: a switch or climate is turned off, anything else run. Not if the car's been unplugged.</div></div></div>
+        <div class="row" style="margin-top:6px"><span class="picker" data-key="full_done" data-domain="button,input_button,switch,input_boolean,climate,script,scene,automation" data-none="Nothing"></span></div>
+        <div class="row"><div class="grow">Only when it's needed<div class="note" style="margin:0">Only when the charger would have been started, such as when the house needs power. Off: whenever the car's full and plugged in.</div></div>
+          <label class="switch"><input type="checkbox" id="s-full-needed" aria-label="Only when it's needed"><span></span></label></div>
+        <div id="s-full-rows"></div>
+      </div>
       <div class="card">
         <h2>Statistics</h2>
         <div id="s-stats"></div>
@@ -1256,6 +1267,7 @@ const RULES = {
   // (from 0.53.0 to 0.56.0, when the car and home battery switches could stop it: in older history)
   no_car_to_battery: 'The car was charging the home battery', no_battery_to_car: 'The home battery was charging the car',
   dropout: 'Stopped discharging by itself', schedule: 'Schedule', alarm: 'Charger',
+  full_action: 'To bring it down', full_done: 'Below 100% again',
   elsewhere_start: 'Started by something else', elsewhere_stop: 'Stopped by something else',
 };
 const kw = (v) => v === null || v === undefined ? '—' : `${num(Math.abs(v), 1)} kW`;
@@ -1271,6 +1283,7 @@ function actLine(x) {
   const [cls, icon, what] = a === 'alarm' ? ['err', 'warn', 'Charger alarm'] : a === 'alarm_cleared' ? ['ok', 'ok', 'Alarm cleared']
     : a === 'dropout' ? ['warn', 'warn', 'Dropped out'] : a === 'limits' ? ['add', 'limits', 'Limits changed']
     : a.startsWith('elsewhere_') ? ['other', 'other', a === 'elsewhere_start' ? 'Started elsewhere' : 'Stopped elsewhere']
+    : a.startsWith('full_') ? x.error ? ['err', 'warn', 'Couldn\'t run it'] : ['add', a === 'full_action' ? 'start' : 'stop', `${x.observe_only ? 'Would run' : 'Ran'} your ${a === 'full_action' ? 'car-full action' : 'end action'}`]
     : x.error ? ['err', 'warn', `Couldn't ${a}`]
     : x.observe_only ? ['other', a === 'start' ? 'start' : 'stop', `Would ${x.paused ? 'pause' : x.resumed ? 'resume' : a}`]
     : x.paused ? ['add', 'pause', 'Paused'] : x.resumed ? ['ok', 'start', 'Resumed']
@@ -1666,6 +1679,7 @@ function drawHistory() {
       : x.action === 'alarm_cleared' ? '<span class="chip ok">Alarm cleared</span>'
       : x.action === 'dropout' ? '<span class="chip warn">Dropped out</span>'
       : x.action.startsWith('elsewhere_') ? `<span class="chip">${x.action === 'elsewhere_start' ? 'Started' : 'Stopped'} elsewhere</span>`
+      : x.action.startsWith('full_') ? `<span class="chip ${x.error ? 'err' : x.observe_only ? 'warn' : 'info'}">${x.error ? 'Couldn\'t run' : x.observe_only ? 'Would run' : 'Car full'}</span>`
       : x.error ? `<span class="chip err">Failed to ${esc(x.action)}</span>`
       : x.observe_only ? `<span class="chip warn">Would ${x.paused ? 'pause' : x.resumed ? 'resume' : esc(x.action)}</span>`
       : `<span class="chip ${x.action === 'start' ? 'ok' : ''}">${x.paused ? 'Paused' : x.resumed ? 'Resumed' : x.action === 'start' ? 'Started' : 'Stopped'}</span>`;
@@ -2672,6 +2686,9 @@ const RATES = [
 const RAISES = [
   ['raise_empty_pct', 'Home battery empty at', '%', 'At this or below, the car may discharge at the top rate. Back to normal above it. If yours stops at a reserve (say 5%), set that.'],
 ];
+const FULLS = [
+  ['full_repeat_min', 'Run it again every', 'min', 'While the car\'s still at 100%, up to 6 times. 0 = just once.'],
+];
 const STATS_SETTINGS = [
   ['capacity_min_span_pct', 'Capacity: SoC moved at least', '%', 'Shorter sessions are too rough to estimate the capacity from.'],
   ['clean_share_pct', 'Clean session: other DC flow under', '%', 'Solar and home battery under this share of the car\'s energy.'],
@@ -2696,6 +2713,8 @@ async function refreshAppSettings() {
   $('s-rates').innerHTML = numberRows(RATES);
   $('s-raise-rows').innerHTML = numberRows(RAISES);
   $('s-raise').checked = !!appSettings.raise_limits;
+  $('s-full-rows').innerHTML = numberRows(FULLS);
+  $('s-full-needed').checked = appSettings.full_needed !== false;
   $('s-stats').innerHTML = numberRows(STATS_SETTINGS);
   $('s-flip').checked = !!appSettings.flip_inverter_power;
   $('s-tuning').innerHTML = TUNING.map(([key, label, unit, note]) => `<div class="row"><div class="grow">${esc(label)}<div class="note" style="margin:0">${esc(note)}</div></div>
@@ -2772,6 +2791,8 @@ $('s-pause').addEventListener('change', (ev) => saveSetting({pause_with_limits: 
   ev.target.checked ? 'Pauses with the power limits instead of pressing Stop' : 'Presses Stop again'));
 $('s-raise').addEventListener('change', (ev) => saveSetting({raise_limits: ev.target.checked},
   ev.target.checked ? 'The car may use the top rate while the home battery is nearly full or empty' : 'The power limits are left alone'));
+$('s-full-needed').addEventListener('change', (ev) => saveSetting({full_needed: ev.target.checked},
+  ev.target.checked ? 'Only when the charger would have been started' : 'Whenever the car\'s full'));
 $('s-notify').addEventListener('change', (ev) => saveSetting({notify_service: ev.target.value.trim()}));
 $('s-notify-level').addEventListener('click', (ev) => {
   const l = ev.target.dataset.l; if (!l || l === (appSettings.notify_level || 'info')) return;

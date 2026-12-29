@@ -38,7 +38,9 @@ STEADY_S = 30  # a link that lasted this long was working: the next reconnection
 ENTITY_LIST_TTL_S = 30
 POST_CHECK_S = 0.25  # changed sensors are posted within this long of the add-on working them out
 PICKER_DOMAINS = ("sensor", "binary_sensor", "switch", "input_boolean", "input_number", "number",
-                  "select", "input_select", "button", "input_button")
+                  "select", "input_select", "button", "input_button", "script", "scene", "automation", "climate")
+# What can be run when the car's full, and once it isn't (src/__main__.py run_action)
+ACTION_DOMAINS = ("button", "input_button", "switch", "input_boolean", "climate", "script", "scene", "automation")
 
 # The entity pickers on the Settings tab: key -> domain(s) allowed
 ENTITY_KEYS = {
@@ -57,6 +59,9 @@ ENTITY_KEYS = {
     "soc_high": ("input_number", "number"),
     "soc_low": ("input_number", "number"),
     "capacity": ("input_number", "number", "sensor"),
+    # At 100% in V2X mode: e.g. preconditioning the car, to bring its SoC down (and to end that)
+    "full_action": ACTION_DOMAINS,
+    "full_done": ACTION_DOMAINS,
     # For the battery rate sensors
     "available_power": ("sensor",),
     "home_battery_soc": ("sensor",),

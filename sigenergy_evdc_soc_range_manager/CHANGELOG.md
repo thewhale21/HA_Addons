@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.75.0 — When the car's full
+
+- **Feature:** with the car at 100% in V2X mode, something of yours can be run to bring the SoC down, such
+  as preconditioning the car, so it can then supply the house: **Settings › When the car's full**. Pick a
+  button, switch, climate, script, scene or automation, and optionally another to end it once the car's
+  below 100%. It's run when the charger would have been started (or whenever the car's full), again every
+  30 minutes while it still is, up to 6 times. Only in V2X mode.
+- **Fix:** (from 0.74.7) with the car at 100% the page couldn't read the add-on's state, so it stopped
+  updating.
+
 ## 0.74.8 — A problem that's over goes
 
 - **Fix:** "Couldn't start the charger" stayed under **Needs attention** (and the red dot with it) after the

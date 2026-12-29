@@ -79,6 +79,9 @@ TUNING_DEFAULTS = {
     "raise_limits": False,  # raise the charger's power limits to the top rate (src/rates.py) while the
     # home battery is nearly full (rate_full_soc_pct there: the charging one)...
     "raise_empty_pct": 0.0,  # ...or down to this (the discharging one)
+    # At 100% (where the charger can't start), something of yours is run to bring it down (manager._car_full)
+    "full_needed": True,  # only when the charger would have been started
+    "full_repeat_min": 30.0,  # ...again this often while it's still full (0: once)
 }
 
 
@@ -114,6 +117,7 @@ class Decision:
     rule: str  # a short key, e.g. "house_needs_power"
     status: str  # a few words for the page and the status sensor
     reason: str  # one sentence: why
+    wanted: bool = False  # (car_full: it would have been started)
 
 
 RULES = {
@@ -183,7 +187,8 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
     again = "it starts again once that drops" if i.full_try_in == float("inf") else \
         f"it's tried again in {max(1, round(i.full_try_in / 60))} min, or as soon as that drops"
     return Decision(None, "car_full", "Car full",
-                    f"The car is at {_pct(i.soc)}, and the charger can't start a charge or a discharge then: {again}.")
+                    f"The car is at {_pct(i.soc)}, and the charger can't start a charge or a discharge then: {again}.",
+                    wanted=d.action == "start" or d.rule == "restart_wait")
 
 
 def _decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:

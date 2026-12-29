@@ -95,7 +95,7 @@ def test_link_follows_changes_and_saves(tmp_path):
 def test_entity_list_for_the_pickers():
     out = entity_list([
         {"entity_id": "sensor.b", "state": "1", "attributes": {"friendly_name": "B", "unit_of_measurement": "W"}},
-        {"entity_id": "automation.x", "state": "on", "attributes": {}},
+        {"entity_id": "person.x", "state": "on", "attributes": {}},
         {"entity_id": "input_number.a", "state": "5", "attributes": {"friendly_name": "A"}},
     ])
     assert [e["entity_id"] for e in out] == ["input_number.a", "sensor.b"]

@@ -42,6 +42,19 @@ started: the Overview says **Car full**, and it carries on once the SoC
 drops. The charger may stop reporting the SoC while it's stopped; if so,
 it's tried once an hour, without a notification, in case it has dropped.
 
+**Settings › When the car's full** can bring it down for you: in V2X mode
+only, with the car at 100%, it runs something of yours, such as the button
+or switch that starts preconditioning the car. A button is pressed, a
+switch, helper or climate turned on, a script or scene run, an automation
+triggered. By default only once the charger would have been started for a
+minute (the house needs power, say); turn off **Only when it's needed** to
+run it whenever the car's full. It's run again every 30 minutes while the
+car's still at 100%, up to 6 times (0: just once). **Then, once it's below
+100%** ends it: a switch, helper or climate is turned off, anything else is
+run. It isn't if the car's been unplugged or isn't in V2X mode. If the
+charger isn't reporting the SoC, it's tried 10 minutes after each run rather
+than once an hour. Both are in the history; Watch only just notes them.
+
 After the charger stops, for whatever reason, it isn't started again for
 the **restart wait** (3 minutes). Some cars stop discharging now and then;
 this stops the add-on restarting it over and over. While it waits, the
