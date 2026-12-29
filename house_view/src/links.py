@@ -26,7 +26,7 @@ SUN = "sun"  # in place of an entity, for a blind or curtains: shut from sunset 
 ENERGY = ("solar", "battery", "battery_level", "grid", "home", "car")  # power sensors, and the battery's %
 FLIPS = ("flip_battery", "flip_grid")  # positive is charging / exporting, not discharging / importing
 KEEP = ("friendly_name", "device_class", "unit_of_measurement", "current_position", "supported_features",
-        "volume_level", "media_title", "is_volume_muted")
+        "volume_level", "media_title", "is_volume_muted", "battery_level")
 # Suggested for a room: what most people want to see there (not a device's own readings)
 _SUGGEST = {"sensor": ("temperature", "humidity"),
             "binary_sensor": ("motion", "occupancy", "presence", "smoke", "moisture", "gas", "carbon_monoxide", "door", "window"),

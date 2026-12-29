@@ -6,11 +6,12 @@ import asyncio
 import logging
 import os
 import signal
+import time
 from typing import Optional
 
 from aiohttp import web
 
-from src import card_data, card_install, controls, lights, links, log_filters, weather
+from src import appliances, card_data, card_install, controls, lights, links, log_filters, weather
 from src.api import create_api_app
 from src.app_settings import AppSettings
 from src.config import load_config
@@ -25,6 +26,7 @@ logger = logging.getLogger("house_view")
 LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 DATA_DIR = os.environ.get("ADDON_DATA", "/data")
 PORT = 8099  # ingress_port in config.yaml defaults to 8099
+APPLIANCES_S = 30  # a machine that's gone quiet is looked at this often, besides whenever something changes
 CARD_DATA_S = 60  # the card's house file is checked this often, besides whenever something changes
 
 
@@ -112,7 +114,26 @@ async def run() -> None:
 
     def controllable() -> set:
         """What the page may turn on and off or set: only what's chosen, and nothing if that's off."""
-        return {e for ids in in_use().values() for e in ids} | thermostats() | others() if settings.data["control"] else set()
+        return {e for ids in in_use().values() for e in ids} | thermostats() | others() | appliances.robots(store.house, settings.data) if settings.data["control"] else set()
+
+    watch = appliances.Watch(data_dir)
+
+    def show_appliances() -> None:
+        """What's running and what's finished, and for the sensor, their names."""
+        have = appliances.chosen(store.house, settings.data)
+        now = watch.update(have, link.states, time.time())
+        cleaning = {m["key"] for m in have if (link.states.get(m["e"].get("robot")) or {}).get("state") in ("cleaning", "returning")}
+        state.appliances = now
+        state.running = [m["name"] for m in have if m["key"] in cleaning or (now.get(m["key"]) or {}).get("run")]
+        state.finished = [m["name"] for m in have if (now.get(m["key"]) or {}).get("done")]
+
+    async def appliances_loop() -> None:
+        while True:
+            await asyncio.sleep(APPLIANCES_S)
+            try:
+                show_appliances()
+            except Exception:
+                logger.warning("The appliances couldn't be looked at", exc_info=True)
 
     def show_lights() -> None:
         rooms = in_use()
@@ -122,7 +143,9 @@ async def run() -> None:
         state.climate = controls.trimmed(link.states, sorted(thermostats()))
         state.cars = {e: {"state": link.states[e].get("state")} for e in sorted(car_sensors()) if e in link.states}
         lit = lights.lit(rooms, link.states)
-        state.things = links.trimmed(link.states, sorted(others() | car_stats() | senses()), senses())
+        state.things = links.trimmed(link.states, sorted(others() | car_stats() | senses() | appliances.entities(store.house, settings.data)),
+                                     senses() | appliances.entities(store.house, settings.data))
+        show_appliances()
         state.lit = [names[r] for r in names if r in lit]
         state.lit_outside, state.lit_decor = ([n for r, n in others_lit.get(k, {}).items() if r in lit] for k in ("*outside", "*decor"))
         state.weather = weather.trimmed(link.states, sky())
@@ -131,7 +154,7 @@ async def run() -> None:
 
     def changed(_changes: Optional[dict] = None) -> None:
         """The house or a setting changed: follow its lights and thermostats, and tell the page and the card."""
-        link.watch({e for ids in in_use().values() for e in ids} | thermostats() | car_sensors() | others() | car_stats() | senses() | {e for e in [sky()] if e})
+        link.watch({e for ids in in_use().values() for e in ids} | thermostats() | car_sensors() | others() | car_stats() | senses() | appliances.entities(store.house, settings.data) | {e for e in [sky()] if e})
         show_lights()
         state.house_version += 1
         wake.set()
@@ -175,7 +198,7 @@ async def run() -> None:
 
     tasks = [asyncio.create_task(link.run()), asyncio.create_task(card_setup(state, link, health.version)),
              asyncio.create_task(card_data_loop(state, settings, store, cdata, wake, health.version)),
-             asyncio.create_task(find_weather())]
+             asyncio.create_task(find_weather()), asyncio.create_task(appliances_loop())]
     try:
         await stop.wait()
         logger.info("Stopping")

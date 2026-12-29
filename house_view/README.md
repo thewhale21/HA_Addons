@@ -14,6 +14,7 @@ lights, heating, blinds and TV and see its sensors.
 - Cameras and doorbells: the ground one covers glows when there's motion, and a tap
   shows its picture.
 - Solar, battery, grid and car charger at a glance.
+- What's running and what's finished in the kitchen, and the robot vacuum on its rounds, when you open their floor.
 - Your Christmas decorations, up and down by themselves and lit when yours are.
 - On a wall tablet it turns slowly, dims at night and shows who's at the door.
 - Live weather on it: rain, snow, fog and cloud as outside, and the time and date if you like.
@@ -169,8 +170,8 @@ OPENINGS, in the floor's "openings"
 ITEMS, in the floor's "items"
 - {"t": type, "x": x, "y": y, "r": degrees}, x and y its middle. r turns it: 0 = its back to the back of the house, 180 = its back to the front, 90 = its back to the left side, -90 = its back to the right side. A sofa against the left wall is r 90.
 - w is its width along its own back, d its depth, h its height, c its colour. To stand against a wall, its middle is the wall's middle line, plus half the wall's thickness, plus half of d.
-- Types: sofa (chaise "l" or "r"), armchair, table (round 1 with wire 1), chair, stool, bed (frame colour, padded = headboard colour), bedside, wardrobe, drawers, desk, officechair, bookcase, cube, tv (wallz = height, if on the wall), fireplace, radiator (column 1), rug, plant, lamp, box (any plain block), picture, clock, mirror, shelf, rack, curtains, aircon, treadmill, pedalbin, toilet, basin, doublebasin, bath, shower (side "r" if its wall is the right one), towelrail, cooker, washer (a washing machine or dryer by itself), cot, bunkbed, bench, petbed.
-- Kitchen: units (w needed; top = worktop colour; has = [["sink", x], ["hob", x], ["washer", x]], x along it from its middle), wallunits (w needed), tall (a tall unit or fridge freezer; oven 1).
+- Types: sofa (chaise "l" or "r"), armchair, table (round 1 with wire 1), chair, stool, bed (frame colour, padded = headboard colour), bedside, wardrobe, drawers, desk, officechair, bookcase, cube, tv (wallz = height, if on the wall), fireplace, radiator (column 1), rug, plant, lamp, box (any plain block), picture, clock, mirror, shelf, rack, curtains, aircon, treadmill, pedalbin, toilet, basin, doublebasin, bath, shower (side "r" if its wall is the right one), towelrail, cooker, washer (a washing machine or dryer by itself), cot, bunkbed, bench, petbed, dishwasher, vacuum (a robot vacuum on its dock).
+- Kitchen: units (w needed; top = worktop colour; has = [["sink", x], ["hob", x], ["washer", x], ["dishwasher", x]], x along it from its middle), wallunits (w needed), tall (a tall unit or fridge freezer; oven 1).
 - Curtains, and anything high on an OUTSIDE wall, also need "ext": 1. Put in each TV and pair of curtains: a TV lights up while it's on, and curtains can draw. One pair can go right across a back door and the windows beside it (w; z0 0.03 to reach the floor).
 - Inside walls are drawn cut at 1.15 m, so leave out what hangs higher on them, or place it lower.
 - Keep doorways and the way through each room clear, and don't let things overlap.
@@ -282,6 +283,7 @@ To change it by hand, open the file in any text editor: the
 | Entity | |
 | --- | --- |
 | `sensor.house_view_status` | What it's doing |
+| `sensor.house_view_appliances` | How many appliances and vacuums are running (its `running` and `finished` attributes say which) |
 | `sensor.house_view_rooms_lit` | How many rooms have a light on (which ones: its `rooms` attribute) |
 
 ## Troubleshooting

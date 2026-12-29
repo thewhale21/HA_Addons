@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.25.0 — What's running, and the robot vacuum
+
+- **Feature:** washing machines, dishwashers, ovens and cookers show when they're running, with the time
+  left, and a green tick when they've finished, on the floor they're on and only while you're looking
+  at it. Tap one for more. In **Settings › Whole house › Appliances and vacuums** pick its state, an
+  on/off sensor, or a plug that measures its power.
+- **Feature:** a robot vacuum: its dock on the floor plan, and the vacuum going round the room it's
+  cleaning while that floor's open. Tap it to start, pause or send it back, and for its battery.
+- **Feature:** `sensor.house_view_appliances` says what's running and what's finished, for your own
+  automations.
+- **Improvement:** a robot vacuum and a dishwasher to put in the house (**Edit › Add**).
+
 ## 0.24.0 — Lots more to put in your house
 
 - **Feature:** indoors: a shower (corner or walk-in), a cooker or range, a washing machine or dryer by

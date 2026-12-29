@@ -167,6 +167,29 @@ whoever is signed in, so it can't do what they can't. To only show things,
 turn off **Settings › Whole house › Tapping the house**, or add `control: false` to one
 card.
 
+## Appliances and robot vacuums
+
+What's running shows where it stands, only while you're looking at that floor: a
+blue badge with the time left, or a green tick once it's finished. A vacuum that's
+out drives round the room it's cleaning. They aren't shown on the whole house or
+with all the floors in view.
+
+1. On the **Edit** tab, add the machine or the vacuum's dock, and **Save**. Washing
+   machines, dishwashers and ovens in kitchen units count too.
+2. In **Settings › Whole house › Appliances and vacuums** pick what says it's running:
+   the machine's own state, an on/off sensor, or a plug's power. With power it's
+   running from 10 W, and finished once it's been below that for 5 minutes.
+3. If it has one, pick its time left: minutes, hours and minutes, or when it finishes.
+   For a vacuum: which one it is, and if it has them the sensors for its room and
+   its battery. A room is matched by its name; without one it's shown where its dock is.
+
+Tap one, or its line in the room's panel, for more: when it started and finishes, or
+to start, pause or send back a vacuum (with **Tapping the house** on). **Clear** takes
+away a green tick on that device only; it also goes when the machine's started again,
+or after 12 hours. A machine that ends while the add-on's stopped is noticed when it's
+back. The vacuum stands still in **Simple drawing**, on a device set to reduce motion,
+or on one that can't keep up.
+
 ## Settings
 
 At the top, pick what it's about. The search (the magnifying glass) finds any
@@ -433,14 +456,14 @@ goes back to the file before it.
   bookcase, tv, fireplace, radiator, aircon, units, wallunits, tall, toilet,
   basin, bath, rug, plant, lamp, cube, box, stairs, stairwell, picture, officechair, curtains, clock, mirror,
   shelf, treadmill, pedalbin, rack, walllight, shower, cooker, washer, doublebasin, towelrail, cot, bunkbed,
-  bench, petbed. In the garden: gardensofa, parasol, pergola, raisedbed, waterbutt, pond, hottub, trampoline,
+  bench, petbed, dishwasher, vacuum (a robot vacuum on its dock). In the garden: gardensofa, parasol, pergola, raisedbed, waterbutt, pond, hottub, trampoline,
   washingline, shed, greenhouse, bench, bike, motorbike, car, charger, cable,
   battery, outdoorunit, pipe, trunking, lantern, postlight, spotlight, stringlights, tree, drain, camera, pier, bbq, pots, bins, steps, and bin: a wheelie bin of colour `c`
   (`lid` for another colour on top), or with `food: 1` a food waste caddy.
 - **More about some items:** bed `padded` (the headboard's colour); wardrobe
   `n` doors, `panels`, `louvre: 1`, `handle` (colour); desk `screens`, `legs`,
   `mat`, `chair: "office"` (0 for none); table `round: 1`, `wire: 1`, `legs`;
-  units `has: [["sink", x], ["sink2", x] (a double one), ["hob", x], ["washer", x, colour]]`; wallunits
+  units `has: [["sink", x], ["sink2", x] (a double one), ["hob", x], ["washer", x, colour], ["dishwasher", x, colour]]`; wallunits
   `glass: 1`; bedside `lamp: "square"`; curtains `w`, `z0`, `z1`, `pole`; tree `kind` (as below), `h`; drain (a drainage
   channel) `w` long; camera and doorbell `id`, `name`, `z0` (height), `see` (metres),
   `fov` and `aim` (degrees), camera `look: "dome"` or `post: 1`;
@@ -508,6 +531,9 @@ A file with a mistake in it isn't loaded: a message says what's wrong.
 Anything it doesn't know (e.g. another kind of furniture) is left out.
 
 ## Sensors
+
+`sensor.house_view_appliances`: how many appliances and vacuums are running, with their names in
+`running`, and those that have finished in `finished`, e.g. for a notification of your own.
 
 `sensor.house_view_status`, and `sensor.house_view_rooms_lit`: how many rooms
 have a light on, with their names in its `rooms` attribute (and outside lights

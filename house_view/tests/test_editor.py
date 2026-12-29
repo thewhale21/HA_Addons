@@ -1,11 +1,13 @@
 """The editor's sums (src/static/editor.js), and that what it makes is a house the add-on takes."""
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+from src.appliances import machines
 from src.house import SAMPLE, check
 from src.links import parts
 
@@ -33,4 +35,4 @@ def test_what_it_makes_is_a_house():
 @needs_node
 def test_it_knows_the_parts_as_the_add_on_does():
     house = json.loads(SAMPLE.read_text(encoding="utf-8"))
-    assert set(json.loads(_node("keys"))) == {p["key"] for p in parts(house) if not p["key"].endswith("/blind")}
+    assert set(json.loads(_node("keys"))) == {p["key"] for p in parts(house) if not p["key"].endswith("/blind")} | {re.sub(r"/[a-z]+-\d+$", "", m["key"]) for m in machines(house)}

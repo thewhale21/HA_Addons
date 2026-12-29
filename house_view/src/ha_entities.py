@@ -21,6 +21,11 @@ SENSORS = {
         "friendly_name": "House View Rooms lit", "icon": "mdi:lightbulb-group", "state_class": "measurement",
         "unit_of_measurement": "rooms",
     }),
+    # (the dashboard card reads from this one what's running and what's finished)
+    "appliances": (f"sensor.{PREFIX}_appliances", {
+        "friendly_name": "House View Appliances running", "icon": "mdi:washing-machine", "state_class": "measurement",
+        "unit_of_measurement": "appliances",
+    }),
 }
 ALL_SENSORS = [entity_id for entity_id, _ in SENSORS.values()]
 
@@ -30,7 +35,8 @@ REFRESH_S = 300  # everything posted again at least this often, even unchanged
 def attributes(state) -> dict:
     """Attributes that change, by the sensor's key: the status's house_url, where the dashboard card
     reads the house (src/card_data.py), and which rooms (and outside lights) are lit."""
-    return {"status": {"house_url": state.house_url}, "rooms_lit": {"rooms": list(state.lit), "outside": list(state.lit_outside), "decorations": list(state.lit_decor)}}
+    return {"status": {"house_url": state.house_url}, "rooms_lit": {"rooms": list(state.lit), "outside": list(state.lit_outside), "decorations": list(state.lit_decor)},
+            "appliances": {"running": list(state.running), "finished": list(state.finished), "items": dict(state.appliances)}}
 
 
 def values(state) -> dict:
@@ -38,6 +44,7 @@ def values(state) -> dict:
     return {
         "status": state.status,
         "rooms_lit": len(state.lit),
+        "appliances": len(state.running),
     }
 
 

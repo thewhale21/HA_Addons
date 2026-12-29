@@ -9,6 +9,7 @@ import os
 import re
 from typing import Callable, Optional
 
+from src.appliances import valid_appliances
 from src.controls import valid_climate
 from src.lights import valid_rooms
 from src.links import valid_cameras, valid_car_stats, valid_energy, valid_parts, valid_things
@@ -98,14 +99,14 @@ DAYLIGHT = ("sun", "day", "evening")  # as it is outside, always day, always eve
 # pages: the dashboard a room opens, by the room's id (src/pages.py); tap: what tapping a room does,
 # its panel first ("panel") or straight to that dashboard ("page");
 # things: what else is in each room; parts: what moves each door, window, blind...; energy: the readings
-# (src/links.py);
+# (src/links.py); appliances: what says each one's running, and each robot vacuum (src/appliances.py);
 # control: whether the page and the card can turn things on and off, or only show them;
 # see_in: whether the windows can be seen in through;
 # clock: the time and date over the picture; weather: "auto", "off" or the weather entity it's from (src/weather.py);
 # tablet: how a card on a wall tablet behaves while nobody's using it;
 # start: what it opens on ("house", "all" or a floor's id)
 DEFAULTS = {"log_level": "info", "seasons": valid_seasons({}), "rooms": {}, "climate": {}, "cars": {}, "car_stats": {}, "cameras": {}, "pages": {}, "tap": "panel",
-            "things": {}, "parts": {}, "energy": {}, "control": True,
+            "things": {}, "parts": {}, "energy": {}, "appliances": {}, "control": True,
             "daylight": "sun", "facing": None, "start": "house", "decor": "season", "see_in": True, "clock": False, "weather": "auto", "tablet": dict(TABLET)}
 
 
@@ -153,7 +154,7 @@ class AppSettings:
             if body["tap"] not in ("panel", "page"):
                 raise ValueError("tap must be panel or page")
             out["tap"] = body["tap"]
-        for key, check in (("things", valid_things), ("parts", valid_parts), ("energy", valid_energy)):
+        for key, check in (("things", valid_things), ("parts", valid_parts), ("energy", valid_energy), ("appliances", valid_appliances)):
             if key in body:
                 out[key] = check(body[key])
         if "see_in" in body:

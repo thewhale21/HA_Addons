@@ -85,6 +85,8 @@ def request(body, allowed: set) -> tuple[str, str, dict, list]:
         pass
     elif domain == "media_player" and service == "volume_set":
         out["volume_level"] = _number(extra, "volume_level", 0, 1)
+    elif domain == "vacuum" and service in ("start", "pause", "return_to_base"):
+        pass
     elif domain == "climate" and service in _MODES:
         key = _MODES[service]
         if not isinstance(extra.get(key), str) or not 0 < len(extra[key]) <= 60:
