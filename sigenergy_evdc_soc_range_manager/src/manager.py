@@ -348,6 +348,7 @@ class Manager:
         self.active = active
         if self.paused_at is not None:
             active, discharging, charging, self.was_discharging = False, False, False, False  # (not a dropout if it ends)
+        self._problem_over(active, plugged)
         if active:
             self.was_discharging = discharging
         if active and not discharging and charging:
@@ -458,6 +459,20 @@ class Manager:
         self._entities = entities  # (the power flow's entities, to open each reading's)
         self._track_rate(now)
         return self.inputs
+
+    def _last_action(self) -> Optional[dict]:
+        """The last start or stop in the history (kept over a restart)."""
+        return next((x for x in reversed(self.log) if x.get("action") in ("start", "stop")), None)
+
+    def _problem_over(self, active: bool, plugged: bool, full: bool = False) -> None:
+        """A start or stop that didn't work stays a problem until the charger's doing what was asked (whatever got
+        it there), the car's unplugged, or it's at 100%, where it can't start. The history keeps what happened."""
+        last = self._last_action()
+        if last and last.get("error") and not last.get("resolved") \
+                and (not plugged or full or active == (last["action"] == "start")):
+            last["resolved"] = True
+            self.unanswered = 0
+            self._save()
 
     def _full_try_in(self, reading: Optional[float], now: float) -> Optional[float]:
         """The car's at 100%, where the charger can't start: how long until it's tried anyway (`reading`: the SoC
@@ -596,6 +611,8 @@ class Manager:
         if self.paused_at is not None and await self._pause_not_working(entities, settings, now):
             inputs = self.observe(states, entities, settings, now)
         decision = decide(inputs, settings)
+        if decision.rule == "car_full":
+            self._problem_over(False, True, full=True)
         if self.paused_at is not None:
             gap = float(settings.get("press_gap_s", 60))
             if decision.action == "start" and now - self.paused_at < gap:
@@ -1103,7 +1120,7 @@ class Manager:
             "presses_today": self.presses_today,
             "paused": self.paused_at is not None, "paused_at": _iso(self.paused_at), "pause_failed": self.pause_failed,
             "raised": {k: dict(v) for k, v in self.raised.items()}, "raise_problem": self.raise_problem,
-            "last_action": next((x for x in reversed(self.log) if x.get("action") in ("start", "stop")), None),
+            "last_action": self._last_action(),
             "log": [x for x in self.log if x.get("action") != "limits"][-5:][::-1],  # (the Overview shows 3; the rest via /api/history)
             "energy": {**self.energy(), **self.eta()},
             "rates": self.rates(),

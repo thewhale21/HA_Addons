@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.74.8 — A problem that's over goes
+
+- **Fix:** "Couldn't start the charger" stayed under **Needs attention** (and the red dot with it) after the
+  charger had started, until the next time a button was pressed, even over a restart. It goes as soon as
+  the charger's running (or stopped, for a stop), the car's unplugged, or the car's at 100%. The history
+  still shows what happened.
+
 ## 0.74.7 — The car at 100%
 
 - **Fix:** with the car at 100% the charger can't start a charge or a discharge, but it was still started

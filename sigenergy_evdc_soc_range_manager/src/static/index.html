@@ -1152,7 +1152,7 @@ function currentIssues() {
   if (state && state.pause_failed) out.push(['warn', state.pause_failed, {label: 'Pause settings', go: 'settings:timing'}]);
   if (state && state.raise_problem) out.push(['warn', state.raise_problem, {label: 'Your sensors', go: 'settings:pk-the-charger'}]);
   const last = state && state.last_action;
-  if (last && last.error) out.push(['err', `Couldn't ${last.action} the charger: ${last.error}`]);
+  if (last && last.error && !last.resolved) out.push(['err', `Couldn't ${last.action} the charger: ${last.error}`]);
   if (state && state.inputs && state.inputs.alarm) out.push(['err', `The charger reports an alarm (${state.inputs.running_state}): check it in the Sigenergy app`]);
   return out;
 }
