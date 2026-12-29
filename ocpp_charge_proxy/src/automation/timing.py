@@ -322,10 +322,13 @@ class TimingMixin:
                 after = entry
         if not best or best[1]["action"] != "plug":
             return None
-        if after is None or after["action"] == "plug":
+        if after is None or after["action"] == "plug" or after.get("source") != best[1].get("source"):
             # It has no unplug of its own: it was joined to a slot of yours, whose unplug ends it (or it'd
             # look as if it's still going days later, and a restart would plug in for it)
-            for occ, entry, skipped in self.timeline(best[0].date(), (at.date() - best[0].date()).days + 1):
+            # (yours too with the schedule off, and never over a day: what's left of one that's over)
+            if at - best[0] > datetime.timedelta(days=1) and (after is None or after["action"] == "plug"):
+                return None
+            for occ, entry, skipped in self.timeline(best[0].date(), (at.date() - best[0].date()).days + 1, without_fallbacks(self.entries)):
                 if best[0] < occ <= at and entry["action"] == "unplug" and not skipped:
                     return None
         return best[0]

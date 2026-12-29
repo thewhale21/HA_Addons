@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.148.2 — Charge now, straight after a slot
+
+- **Fix:** Charge now (or auto plug-in) in the few minutes after a slot ended, while the add-on waited for
+  your supplier to stop that session, was unplugged when the wait was over. It carries on.
+- **Fix:** (from 2.148.1) replacing a Charge now with a longer one that ran over your slots could have one
+  of those slots' unplugs cut it short.
+- **Fix:** with the schedule off, what was left of a charge before a saving session that was over could be
+  taken as still going, and a restart plug the car in for it.
+
 ## 2.148.1 — Turned off part way through
 
 - **Fix:** (from 2.148.0) with the schedule off, an automatic block running straight into the charge before a

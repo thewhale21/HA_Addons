@@ -278,7 +278,12 @@ async def automation_loop(
                     logger.info("Off-peak time from %s: the schedule's unplug is already waiting for the "
                                 "supplier to stop the session", start.strftime("%H:%M"))
             if automation.unplug_at is not None:
-                if not shared_state.plugged_in:
+                going = automation.in_plug_window() if automation.schedule_enabled else automation.in_charge_window()
+                if going is not None and shared_state.plugged_in:
+                    # e.g. Charge now pressed while it was waiting: that has the car plugged in now
+                    logger.info("Schedule: plugged in again since (from %s): not unplugging", going.strftime("%H:%M"))
+                    automation.unplug_at = None
+                elif not shared_state.plugged_in:
                     automation.unplug_at = None  # unplugged meanwhile
                 elif shared_state.transaction_id is None:
                     logger.info("Schedule: the supplier stopped the session, unplugging")

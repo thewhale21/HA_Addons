@@ -231,3 +231,44 @@ def test_a_block_that_runs_into_the_charge_before_a_session_with_the_schedule_of
     a.auto_plan = {"changes": changes, "charge": []}
     a._apply_auto([(_at(5, 9), _at(5, 10))], changes)
     assert _windows(a, 5) == [("09:00", "12:00")]
+
+
+def test_a_longer_charge_now_over_your_slots_isnt_cut_short_by_them():
+    """2.148.2: replacing Charge now with one over your slots, their unplugs were put back (2.148.1)."""
+    a, clock = _automation(_at(4, 20, 54), [("21:30", "01:00"), ("02:30", "03:00")])
+    a.plan_auto_plug(4 * 60, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    clock.t = _at(4, 23, 30)
+    a.plan_auto_plug(5 * 60, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    a._release_joins()
+    assert a.next_unplug(clock.t) == _at(5, 4, 30)
+
+
+def test_charge_now_while_a_slots_unplug_is_waiting_for_the_supplier():
+    """2.148.2: it was unplugged all the same when the wait was over."""
+    import asyncio
+    import types
+
+    from src.automation import loop
+    a, clock = _automation(_at(5, 9), [("09:30", "10:00")])
+    clock.t = _at(5, 10, 0) + datetime.timedelta(seconds=30)
+    a.unplug_at = clock.t.timestamp() + 60
+    a.plan_auto_plug(120, None, None, "Octopus", CHARGE_NOW_SOURCE)
+    calls = []
+
+    async def unplug(source=None):
+        calls.append(source)
+
+    async def sleep(s):
+        clock.t += datetime.timedelta(seconds=max(s, 5))
+        if clock.t > _at(5, 10, 10):
+            raise asyncio.CancelledError
+    state = types.SimpleNamespace(plugged_in=True, transaction_id=5, state="Charging", connected_to_server=True)
+    real = loop.asyncio
+    loop.asyncio = types.SimpleNamespace(sleep=sleep, CancelledError=asyncio.CancelledError)
+    try:
+        asyncio.new_event_loop().run_until_complete(loop.automation_loop(a, state, unplug, unplug))
+    except asyncio.CancelledError:
+        pass
+    finally:
+        loop.asyncio = real
+    assert calls == [] and a.unplug_at is None

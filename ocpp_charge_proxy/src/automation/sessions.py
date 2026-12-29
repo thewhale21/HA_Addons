@@ -280,6 +280,14 @@ class SessionsMixin:
                 continue
             keys = [(k, self._skip_time(k)) for k in tr.get("skips") or [] if k["entry_id"] in yours]
             keys = [(k, t) for k, t in keys if t is not None and t > now]
+            if keys:
+                # (not one that comes during the charge itself, to its own unplug: it'd be cut short)
+                began = self._skip_time({"entry_id": e["id"], "date": e.get("date")})
+                own = min((t for t in (self._skip_time({"entry_id": x["id"], "date": x["date"]}) for x in self.entries
+                                       if x["action"] == "unplug" and x.get("source") == e["source"] and x.get("date")
+                                       and {"entry_id": x["id"], "date": x["date"]} not in self.skips)
+                           if t is not None and began is not None and t > began), default=None)
+                keys = [(k, t) for k, t in keys if own is None or t >= own]
             if not keys:
                 continue
             wins = wins or self.windows(None, now)
