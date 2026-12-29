@@ -37,6 +37,11 @@ If the charger doesn't respond to 3 presses of the same button in a row
 (e.g. the car won't start), it's only pressed every 15 minutes until it
 does, and it's noted under **Problems** in the history.
 
+At 100% the charger can't start a charge or a discharge, so it isn't
+started: the Overview says **Car full**, and it carries on once the SoC
+drops. The charger may stop reporting the SoC while it's stopped; if so,
+it's tried once an hour, without a notification, in case it has dropped.
+
 After the charger stops, for whatever reason, it isn't started again for
 the **restart wait** (3 minutes). Some cars stop discharging now and then;
 this stops the add-on restarting it over and over. While it waits, the

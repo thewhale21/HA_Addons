@@ -22,6 +22,9 @@ high limits:
   discharges. Discharge only: only started when the house needs power, and stopped if it
   charges (for a minute) or sits doing neither while the house doesn't need power. Either
   way the limits still hold.
+- At 100% the charger can't start a charge or a discharge, so it isn't started until the SoC
+  drops. If 100% is only the last the charger said (it stops reporting the SoC once it's
+  stopped), it's tried now and then in case the car's dropped since (FULL_RETRY_S).
 - After the charger stops, for whatever reason, it isn't started again for
   the restart wait (some cars stop discharging now and then; this stops it
   being restarted straight away, over and over).
@@ -37,6 +40,8 @@ from typing import Optional
 # The limits can never go outside these, whatever the helpers or the schedule say
 SOC_FLOOR = 20.0  # the low limit is at least this
 SOC_CEILING = 99.0  # the high limit is at most this
+FULL_PCT = 100.0  # the charger can't be started, either way, with the car at this
+FULL_RETRY_S = 3600  # ...but it's tried this often where that isn't a reading from now
 
 
 def bound_limits(high: Optional[float], low: Optional[float]) -> tuple:
@@ -99,6 +104,7 @@ class Inputs:
     charging_for: Optional[float] = None  # seconds it's been charging (None: not charging)
     charge_stopped_ago: Optional[float] = None  # seconds since it was stopped for charging above the high limit
     only: Optional[str] = None  # "charge" or "discharge": the schedule lets it work this way only (None: both)
+    full_try_in: Optional[float] = None  # at FULL_PCT: seconds until it's tried anyway (inf: not until the SoC drops)
     charging: bool = False  # running and charging the car (a "Charging states" running state, not discharging)
 
 
@@ -168,6 +174,19 @@ def house_needs_power(i: Inputs, tuning: Optional[dict] = None) -> bool:
 
 
 def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
+    """What to do now (see the module docstring)."""
+    d = _decide(i, tuning)
+    # At 100% neither a charge nor a discharge can start: not pressed, only for the charger not to respond
+    if i.active or i.soc is None or i.soc < FULL_PCT or not i.full_try_in or i.full_try_in <= 0 \
+            or not (d.action == "start" or d.rule in ("restart_wait", "held_high")):
+        return d
+    again = "it starts again once that drops" if i.full_try_in == float("inf") else \
+        f"it's tried again in {max(1, round(i.full_try_in / 60))} min, or as soon as that drops"
+    return Decision(None, "car_full", "Car full",
+                    f"The car is at {_pct(i.soc)}, and the charger can't start a charge or a discharge then: {again}.")
+
+
+def _decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
     t = {**TUNING_DEFAULTS, **(tuning or {})}
     if i.alarm:
         return Decision(None, "alarm", "Charger alarm",
@@ -254,7 +273,7 @@ def decide(i: Inputs, tuning: Optional[dict] = None) -> Decision:
                         f"the car is at {_pct(soc)} ({_pct(low)}–{_pct(high)}).")
     # In the restart wait: say when it'll reconnect, if it would start once the wait's over
     if not rested and i.inactive_for is not None:
-        after = decide(replace(i, inactive_for=wait), t)
+        after = _decide(replace(i, inactive_for=wait), t)
         if after.action == "start":
             left = max(0, round(wait - i.inactive_for))
             return Decision(None, "restart_wait", f"Reconnecting car in {left} s",

@@ -18,7 +18,8 @@ from collections import deque
 from dataclasses import replace
 from typing import Awaitable, Callable, Optional
 
-from src.controller import CHARGE_STOP_RULES, RULES, Decision, Inputs, bound_limits, decide, house_needs_power, soc_place
+from src.controller import (CHARGE_STOP_RULES, FULL_PCT, FULL_RETRY_S, RULES, Decision, Inputs, bound_limits, decide,
+                            house_needs_power, soc_place)
 from src.flow import flows, house_load
 from src.ha_entities import PREFIX
 from src.rates import battery_rates
@@ -227,6 +228,7 @@ class Manager:
         self.export_since: Optional[float] = None
         self.charging_since: Optional[float] = None  # the charger has been charging since then
         self.charge_stopped_at: Optional[float] = None  # stopped for charging above the high limit then
+        self.full_tried_at: Optional[float] = None  # started with the car at 100% (see controller.FULL_RETRY_S)
         self.unanswered = 0  # presses of the same button in a row that the charger didn't respond to
         self.last_press_at: Optional[float] = None
         self.last_press: Optional[dict] = None  # its log entry: what was pressed, and whether it worked
@@ -414,6 +416,7 @@ class Manager:
             charging_for=None if self.charging_since is None or paused else now - self.charging_since,
             charge_stopped_ago=None if self.charge_stopped_at is None else now - self.charge_stopped_at,
             only=only_of(scheduled),
+            full_try_in=self._full_try_in(soc, now),
         )
         # The house stopped needing power (e.g. exporting): the next time it does, the car may be
         # started for it again, even above the high limit
@@ -455,6 +458,18 @@ class Manager:
         self._entities = entities  # (the power flow's entities, to open each reading's)
         self._track_rate(now)
         return self.inputs
+
+    def _full_try_in(self, reading: Optional[float], now: float) -> Optional[float]:
+        """The car's at 100%, where the charger can't start: how long until it's tried anyway (`reading`: the SoC
+        as reported now). None: not at 100%, or that's from before it was plugged in, or it's only paused."""
+        if self.soc is None or self.soc < FULL_PCT or self.soc_before_plug_in or self.paused_at is not None:
+            self.full_tried_at = None
+            return None
+        if reading is not None and reading >= FULL_PCT:
+            return float("inf")
+        if self.full_tried_at is None:
+            self.full_tried_at = self.soc_at if self.soc_at is not None else now  # (it was at 100% when last read)
+        return max(0.0, FULL_RETRY_S - (now - self.full_tried_at))
 
     def _no_reading(self, now: float) -> Optional[Inputs]:
         """The running state is unavailable or unknown (e.g. the integration reloading): nobody's
@@ -860,7 +875,10 @@ class Manager:
                 await self.press(button)
                 entry["pressed"] = True
                 self.presses_today += 1
-                same = (self.last_press or {}).get("action") == action and (self.last_press or {}).get("pressed")
+                full = action == "start" and rule != "manual" and self.full_tried_at is not None
+                if full:
+                    self.full_tried_at = now  # (a try with the car at 100%: nothing's wrong if it doesn't start)
+                same = not full and (self.last_press or {}).get("action") == action and (self.last_press or {}).get("pressed")
                 self.unanswered = self.unanswered + 1 if same else 1
                 if self.unanswered >= UNANSWERED_LIMIT:
                     wait = round(float(settings.get("unanswered_wait_s", 900)) / 60)
@@ -876,7 +894,8 @@ class Manager:
         self.log.append(entry)
         self.last_press = entry
         self._save()
-        if entry["pressed"] and settings.get("notify_service") and self.notify is not None:
+        if entry["pressed"] and settings.get("notify_service") and self.notify is not None \
+                and not (action == "start" and self.full_tried_at == now):
             title = "V2X: charger " + ("started" if action == "start" else "stopped")
             try:
                 await self.notify(title, f"{RULES.get(rule, 'Pressed on the add-on page')}. {reason}")

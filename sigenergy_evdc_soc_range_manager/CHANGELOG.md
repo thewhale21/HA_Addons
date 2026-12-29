@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.74.7 — The car at 100%
+
+- **Fix:** with the car at 100% the charger can't start a charge or a discharge, but it was still started
+  whenever the house needed power, and you were sent "Couldn't start the charger" when it didn't
+  respond. It isn't started at 100% now: the Overview says **Car full**, and it carries on by itself once
+  the SoC drops.
+- **Improvement:** if the charger has stopped reporting the SoC, it's tried once an hour in case it's dropped, without a
+  notification. **Start** on the page still tries it straight away.
+
 ## 0.74.6 — Statistics kept safer
 
 - **Fix:** energy used while the charger's energy counters had no reading for a moment (such as when the
