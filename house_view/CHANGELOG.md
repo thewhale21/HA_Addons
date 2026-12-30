@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.1 — The house that vanished
+
+- **Fix:** (from 0.22.0) on a device that draws with fewer dots while the house moves, the house could
+  disappear once it stopped, leaving only the names, until it was turned again.
+- **Fix:** from low down, the camera could end up inside a garage or other building beside the one
+  you're looking at. That building now fades away while the camera's that close.
+
 ## 0.26.0 — Where the power's going
 
 - **Feature:** a power flow picture at the bottom of the panel you get by tapping the battery: solar,

@@ -1062,6 +1062,12 @@
       this.apart.t = all ? 1 : 0; if (quick) this.apart.v = this.apart.t; if (quick) { this.to.yaw = this.base().yaw; this.to.pitch = this.base().pitch; this.night.v = this.night.t; }
       this.aim(); if (quick) this.cam = {...this.to};
     }
+    // a building beside the one looked at goes while the camera's in it, or right up against it: there'd be nothing else to see
+    standBack() {
+      if (this.view === 'all' || this.floors.length < 2) return; const c = this.to, A = this.axes(c), eye = ['x', 'y', 'z'].map((k, i) => c[k] - A.f[i] * c.dist), cur = (this.floors.find((q) => q.F.id === this.view) || this.floors[0]).B, near = new Map();
+      for (const g of this.groups) if (g.f && g.f.B !== cur) { const d = hypot(...eye.map((v, i) => { const z = i === 2 ? g.z : 0; return max(g.box[i] + z - v, 0, v - g.box[i + 3] - z); })); near.set(g.f.B, min(near.get(g.f.B) ?? 99, d)); }
+      for (const g of this.groups) if (near.has(g.f && g.f.B)) g.show.t = near.get(g.f.B) < (g.show.t ? .8 : 1.4) ? 0 : 1;
+    }
     // the corners of what should fit in the picture
     subject() {
       const r = this.sel && this.rooms.find((q) => q.id === this.sel), out = [], box = (b, z) => { for (const x of [b[0], b[3]]) for (const y of [b[1], b[4]]) for (const q of [b[2], b[5]]) out.push([x, y, q + z]); };
@@ -1089,14 +1095,14 @@
 
     // ---------- drawing ----------
     size() { const r = this.el.getBoundingClientRect(); if (!r.width || !r.height) return; const first = !this.W; this.W = r.width; this.H = r.height; this.el.classList.toggle('narrow', this.W < 600); this.nowWas = null; this.sayNow(); this.fitCanvas(); if (this.house) this.goal(first); this.draw(); this.wake(); }
-    fitCanvas() { const k = min(devicePixelRatio || 1, this.simple ? 1 : 2) * (this.sharp ? 1 : this.scale), w = max(1, round(this.W * k)), h = max(1, round(this.H * k)); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; } }
+    fitCanvas() { const k = min(devicePixelRatio || 1, this.simple ? 1 : 2) * (this.sharp ? 1 : this.scale), w = max(1, round(this.W * k)), h = max(1, round(this.H * k)); if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; this.drawn = ''; } }   // (a canvas given a size is empty: it's always drawn again)
     gap() { return this.simple ? 90 : 40; }   // (between pictures while it turns by itself, in ms)
     wake(last = 0) { if (!this.raf && !this.gone && !this.failed) { this.last = last; this.raf = requestAnimationFrame((t) => this.frame(t)); } }
     frame(t) { try { this.tick(t); } catch (e) { cancelAnimationFrame(this.raf); this.raf = 0; this.broke(e); } }
     tick(now) {
-      this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; if (this.turning) this.turnOn(now); const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false; if (this.sharp) { this.sharp = false; this.fitCanvas(); }
+      this.raf = 0; if (this.gone || !this.gl || !this.house || !this.W) return; if (this.turning) this.turnOn(now); const real = this.last ? now - this.last : 16, dt = min(real, 50) / 1000; this.last = now; let busy = false;
       const ease = (o, k) => { const d = o.t - o.v; if (abs(d) < .002 || this.still) { if (d) busy = busy || !this.still; o.v = o.t; } else { o.v += d * (1 - Math.exp(-dt * k)); busy = true; } };
-      for (const g of this.groups) { ease(g.show, g.kind === 'thing' ? 2.2 : 6); ease(g.open, 6); } ease(this.apart, 5); for (const q of this.wall) ease(q, 6); ease(this.night, 4); ease(this.grey, 2); ease(this.snow, 1.2);
+      this.standBack(); for (const g of this.groups) { ease(g.show, g.kind === 'thing' ? 2.2 : 6); ease(g.open, 6); } ease(this.apart, 5); for (const q of this.wall) ease(q, 6); ease(this.night, 4); ease(this.grey, 2); ease(this.snow, 1.2);
       this.rooms.forEach((r, i) => { const L = this.lights[r.id], own = !!(L && L.lights && L.lights.length); let a = L ? clamp(L.level) : 0; if (r.deco && !own) a = this.night.t > .5 ? .9 : 0; const c = this.now[i], rgb = (r.tint || L && L.level && L.rgb || [255, 200, 130]).map((v) => pow22(v / 255)), k = this.still ? 1 : 1 - Math.exp(-dt * 7); if (a > 0 || c[3] > .003) for (let j = 0; j < 3; j++) { const t = a > 0 ? rgb[j] : c[j], d = t - c[j]; if (abs(d) > .003) busy = true; c[j] += c[3] < .01 ? d : d * k; } const d = a - c[3]; if (abs(d) > .003) { c[3] += d * k; busy = true; } else c[3] = a; });
       if (!this.held && hypot(...this.spin) > .02) { this.to.yaw += this.spin[0] * dt; this.to.pitch = clamp(this.to.pitch + this.spin[1] * dt, .08, 1.5); const f = Math.exp(-dt * 4.2); this.spin = this.spin.map((v) => v * f); this.aim(); busy = true; } else if (!this.held) this.spin = [0, 0];
       const k = this.still ? 1 : 1 - Math.exp(-dt * (this.held ? 26 : 6.5)); for (const q of ['x', 'y', 'z', 'yaw', 'pitch', 'dist']) { const d = this.to[q] - this.cam[q]; if (abs(d) > (q === 'yaw' || q === 'pitch' ? .0004 : .003)) { this.cam[q] += d * k; busy = true; } else this.cam[q] = this.to[q]; }
@@ -1105,7 +1111,7 @@
       const pulse = !this.still && this.sel && now - (this.selAt || now) < 1600; if (pulse) busy = true; this.pulse = pulse ? .5 + .5 * sin((now - this.selAt) / 210) : .4;
       if (this.last && this.going && (busy || this.turning)) { this.slow += min(real, 1000) - (busy ? 0 : this.gap()); const avg = this.slow / ++this.frames, least = this.simple ? .35 : .5; if (avg > 30 && this.frames >= (avg > 90 ? 3 : 25)) { if (this.scale > least) { this.scale = max(least, this.scale * max(.5, sqrt(26 / avg))); this.fitCanvas(); } this.slow = this.frames = 0; } else if (this.frames > 60) this.slow = this.frames = 0; } else this.slow = this.frames = 0; this.going = busy || this.turning;
       // (a slower device draws smaller while it moves, and sharp again once it's still)
-      if (!busy && !this.held && !this.turning && this.scale < 1) { this.sharp = true; this.fitCanvas(); }
+      const sharp = !busy && !this.held && !this.turning && this.scale < 1; if (sharp !== !!this.sharp) { this.sharp = sharp; this.fitCanvas(); }
       const bots = this.roam(now); if (bots) { const q = real > 220 && real < 1500 && !busy && !this.held && !this.turning; this.lags = q ? (this.lags || 0) + 1 : 0; if (this.lags > 12) this.lag = true; }   // (a device that can't keep up: they stand still)
       this.draw(); if (busy || this.held) this.raf = requestAnimationFrame((t) => this.frame(t)); else if (this.turning) { clearTimeout(this.turnT); this.turnT = setTimeout(() => this.wake(this.last), this.gap()); } else if (bots) { clearTimeout(this.botT); const q = this.el.getBoundingClientRect(); this.botT = setTimeout(() => this.wake(this.last), q.bottom < 0 || q.top > innerHeight ? 2000 : 66); }   // (turning by itself: slow enough for fewer pictures)
     }
