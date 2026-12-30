@@ -24,7 +24,9 @@ PART_DOMAINS = {"open": _OPEN, "gate": _OPEN, "blind": ("cover",),
                 "bin": ("binary_sensor", "input_boolean", "sensor", "calendar")}
 SUN = "sun"  # in place of an entity, for a blind or curtains: shut from sunset to sunrise
 ENERGY = ("solar", "battery", "battery_level", "grid", "home", "car")  # power sensors, and the battery's %
-FLIPS = ("flip_battery", "flip_grid")  # positive is charging / exporting, not discharging / importing
+FLIPS = ("flip_battery", "flip_grid", "flip_car")  # positive is charging / exporting / discharging, not discharging / importing / charging
+MORE = ("solar", "battery", "car")  # what there can be more than one of, each with a name
+MAX_MORE = 20
 KEEP = ("friendly_name", "device_class", "unit_of_measurement", "current_position", "supported_features",
         "volume_level", "media_title", "is_volume_muted", "battery_level")
 # Suggested for a room: what most people want to see there (not a device's own readings)
@@ -75,8 +77,34 @@ def _drawn(key: str) -> bool:
     return key.endswith("/blind") or "/curtains/" in key
 
 
+def _named(name) -> str:
+    if name is not None and (not isinstance(name, str) or len(name) > 40):
+        raise ValueError("A name is up to 40 letters")
+    return (name or "").strip()
+
+
+def _another(m) -> dict:
+    """One more solar, battery or car charger. (With nothing chosen for it yet it's kept, but not drawn.)"""
+    if not isinstance(m, dict) or m.get("t") not in MORE or set(m) - {"t", "name", "power", "level", "flip"}:
+        raise ValueError("Another is {t: solar, battery or car, name, power, level, flip}")
+    out = {"t": m["t"]}
+    if _named(m.get("name")):
+        out["name"] = _named(m["name"])
+    for k in ("power", "level"):
+        if m.get(k) not in (None, ""):
+            if domain(m[k]) != "sensor":
+                raise ValueError(f"{m[k]} isn't a sensor")
+            out[k] = m[k]
+    if not isinstance(m.get("flip", False), bool):
+        raise ValueError("flip must be true or false")
+    if m.get("flip"):
+        out["flip"] = True
+    return out
+
+
 def valid_energy(value) -> dict:
-    """{"solar": sensor, ..., "flip_grid": bool}, only what's chosen. Raises ValueError."""
+    """{"solar": sensor, ..., "flip_grid": bool, "names": {"solar": the first one's name}, "more": [{"t": "battery",
+    "name", "power", "level", "flip"}, ...]}, only what's chosen. Raises ValueError."""
     if not isinstance(value, dict):
         raise ValueError("energy must be an object")
     out = {}
@@ -92,6 +120,18 @@ def valid_energy(value) -> dict:
             if domain(v) != "sensor":
                 raise ValueError(f"{v} isn't a sensor")
             out[key] = v
+        elif key == "names":
+            if not isinstance(v, dict) or set(v) - set(MORE):
+                raise ValueError("names must be an object: {solar, battery, car}")
+            names = {k: _named(n) for k, n in v.items() if _named(n)}
+            if names:
+                out[key] = names
+        elif key == "more":
+            if not isinstance(v, list) or len(v) > MAX_MORE:
+                raise ValueError(f"more is a list of up to {MAX_MORE}")
+            more = [_another(m) for m in v]
+            if more:
+                out[key] = more
         else:
             raise ValueError(f"Unknown energy reading: {key}")
     return out
@@ -302,7 +342,8 @@ def entities(settings: dict, house: dict, rooms: set) -> set:
     """Every entity these settings use, for the rooms and parts this house has."""
     return ({e for r, ids in settings["things"].items() if r in rooms for e in ids}
             | {p["e"] for p in linked(house, settings["parts"]) if p["e"] != SUN}
-            | {settings["energy"][k] for k in ENERGY if k in settings["energy"]})
+            | {settings["energy"][k] for k in ENERGY if k in settings["energy"]}
+            | {m[k] for m in settings["energy"].get("more", []) for k in ("power", "level") if k in m})
 
 
 def car_entities(settings: dict, ids: set) -> set:

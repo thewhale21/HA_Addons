@@ -155,3 +155,18 @@ def test_a_changed_house_has_its_own_parts():
     more = {"floors": [{**house["floors"][0], "openings": [*house["floors"][0]["openings"], {"k": "window", "at": [0, 2], "w": 1}]}]}
     n = len(parts(house))
     assert parts(house) is parts(house) and len(parts(more)) > n and len(parts(house)) == n
+
+
+def test_more_than_one_battery(tmp_path):
+    """0.27.0: any number of solar, batteries and car chargers, each with a name."""
+    s = AppSettings(str(tmp_path))
+    s.update({"energy": {"solar": "sensor.a", "flip_car": True, "names": {"solar": " Roof ", "car": ""},
+                         "more": [{"t": "battery", "name": "Garage", "power": "sensor.b", "level": "sensor.c", "flip": True}, {"t": "car", "power": "", "flip": False}]}})
+    data = AppSettings(str(tmp_path)).data
+    assert data["energy"] == {"solar": "sensor.a", "flip_car": True, "names": {"solar": "Roof"},
+                              "more": [{"t": "battery", "name": "Garage", "power": "sensor.b", "level": "sensor.c", "flip": True}, {"t": "car"}]}
+    assert entities(data, small(), set()) == {"sensor.a", "sensor.b", "sensor.c"}
+    for bad in ({"more": {}}, {"more": [{"t": "grid"}]}, {"more": [{"t": "solar", "power": "light.a"}]}, {"more": [{"t": "solar", "flip": 1}]}, {"more": [{"t": "solar", "x": 1}]},
+                {"more": [None]}, {"more": [{"t": "solar"}] * 21}, {"names": {"grid": "x"}}, {"names": {"solar": "x" * 41}}, {"names": []}):
+        with pytest.raises(ValueError):
+            valid_energy(bad)

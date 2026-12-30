@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.0 — More than one battery
+
+- **Feature:** any number of batteries, solar inverters and car chargers, each with a name, its own sensors
+  and its own line in the energy panel: **Settings › Whole house › Energy › Add another**. The power flow
+  picture shows each one, up to three of a kind and any more together.
+- **Feature:** what above zero means can be set for a car charger too, and for each battery.
+- **Improvement:** on a slow device the house gets to where it's going in fewer steps.
+
 ## 0.26.1 — The house that vanished
 
 - **Fix:** (from 0.22.0) on a device that draws with fewer dots while the house moves, the house could

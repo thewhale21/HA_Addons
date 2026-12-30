@@ -467,10 +467,8 @@
       </div>
       <div class="card">
         <h2>Energy</h2>
-        <div class="note" style="margin:0 0 4px">Solar, battery, grid and car charger readings, shown when you tap the battery on the house (or an <b>Energy</b> button, if there's no battery drawn: add one on the <b>Edit</b> tab, in the garden or on a floor). Pick any you have: power sensors in W or kW.</div>
+        <div class="note" style="margin:0 0 4px">Solar, battery, grid and car charger readings, shown when you tap the battery on the house (or an <b>Energy</b> button, if there's no battery drawn: add one on the <b>Edit</b> tab, in the garden or on a floor). Pick any you have: power sensors in W or kW. With more than one battery, solar inverter or car charger, add each at the bottom.</div>
         <div id="en-list"></div>
-        <div class="row" style="margin-top:12px"><div class="grow">Battery power above zero means</div><div class="seg" id="en-battery" role="group" aria-label="Battery power above zero means"><button data-v="0">Discharging</button><button data-v="1">Charging</button></div></div>
-        <div class="row"><div class="grow">Grid power above zero means</div><div class="seg" id="en-grid" role="group" aria-label="Grid power above zero means"><button data-v="0">Importing</button><button data-v="1">Exporting</button></div></div>
       </div>
       <div class="card">
         <h2>Tapping the house<span class="spacer"></span><label class="switch"><input type="checkbox" id="ctl-on" aria-label="Control from the house"><span></span></label></h2>
@@ -1064,16 +1062,33 @@ function drawStart() {
 $('gs').addEventListener('click', (e) => { const b = e.target.closest('[data-gs]'); if (b) { if (b.dataset.gs === 'suggest') suggestAll(b); else goRow('settings', b.dataset.gs); } });
 $('gs-x').addEventListener('click', () => { $('gs').hidden = true; try { localStorage.setItem('house-view-start', '1'); } catch (e) {} });
 // energy
+// (solar, batteries and car chargers can be several: the first of each is a setting of its own, the others are in `more`)
 const ENERGY = [['solar', 'Solar power'], ['battery_level', 'Battery charge (%)'], ['battery', 'Battery power'], ['grid', 'Grid power'], ['home', 'House power'], ['car', 'Car charger power']];
+const EN_KIND = {solar: ['Solar', null], battery: ['Battery', ['Discharging', 'Charging']], grid: ['Grid', ['Importing', 'Exporting']], home: ['House', null], car: ['Car charger', ['Charging', 'Discharging']]};
 function drawEnergy(energy) {
-  for (const k of ['battery', 'grid']) $('en-' + k).querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!energy['flip_' + k]));
-  const box = $('en-list'); if (box.contains(document.activeElement)) return; rl.energy = energy;
-  const html = ENERGY.map(([k, n]) => `<div class="rl" data-energy="${k}"><b>${n}</b><div class="rl-r"><div class="rl-chips">${energy[k] ? `<span class="rl-chip" title="${esc(energy[k])}"><span>${esc(entName(energy[k]))}</span><button type="button" data-rmenergy="${k}" aria-label="Remove ${esc(n)}">×</button></span>` : ''}</div><div class="combo"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="en-${k}-ul" aria-label="${n}" autocomplete="off" spellcheck="false"><ul class="combo-list" id="en-${k}-ul" role="listbox" hidden></ul></div></div></div>`).join('');
-  const sig = html + rl.n; if (box._was === sig) return; box._was = sig; box.innerHTML = html;
-  box.querySelectorAll('[data-energy]').forEach((el) => { const k = el.dataset.energy, level = k === 'battery_level', ents = rl.ents.filter((e) => e.entity_id.startsWith('sensor.') && (level ? e.unit === '%' : ['W', 'kW', 'MW'].includes(e.unit))); setupCombo(el.querySelector('.combo'), 'energy-' + k, [{value: '', label: energy[k] ? 'Change it…' : 'Pick a sensor…', sub: ''}, ...ents.map((e) => ({value: e.entity_id, label: e.name, sub: `${e.entity_id} · ${e.state} ${e.unit}`}))], (v) => saveSet('energy', {...rl.energy, [k]: v}, rl.energy)); });
+  rl.energy = energy; const M = energy.more || [], all = Object.keys(EN_KIND).flatMap((t) => [{t, i: -1, name: (energy.names || {})[t] || '', power: energy[t], level: t === 'battery' ? energy.battery_level : null, flip: !!energy['flip_' + t]}, ...M.map((m, i) => ({...m, i})).filter((m) => m.t === t)]);
+  const power = (e) => e.entity_id.startsWith('sensor.') && ['W', 'kW', 'MW'].includes(e.unit), pct = (e) => e.entity_id.startsWith('sensor.') && e.unit === '%', count = {};
+  putFields($('en-list'), all.map((q) => {
+    const [kindOf, ways] = EN_KIND[q.t], n = count[q.t] = (count[q.t] || 0) + 1, many = M.some((m) => m.t === q.t), usual = n > 1 ? `${kindOf} ${n}` : kindOf, title = q.name || usual, id = `${q.t}/${q.i}`;
+    const one = (k, label, value, fits, help) => field(`energy/${id}/${k}`, label, {help, hint: value ? 'Change it…' : 'Pick a sensor…', label: `${title}: ${label}`, chips: value ? [[value, entName(value)]] : [], opts: () => rl.ents.filter((e) => fits(e) && e.entity_id !== value).map((e) => asOpt(e)), add: (v) => setEnergy(q.t, q.i, {[k]: v}), drop: () => setEnergy(q.t, q.i, {[k]: ''})});
+    return `<div class="rl-floor" style="display:flex;align-items:center;gap:8px"><span class="grow">${esc(title)}</span>${q.i >= 0 ? `<button type="button" class="btn small" data-enrm="${q.i}" aria-label="Remove ${esc(title)}">Remove</button>` : ''}</div>`
+      + (many ? `<div class="rl"><b>Called</b><div class="rl-r"><input type="text" class="ap-name" data-enname="${id}" maxlength="40" value="${esc(q.name)}" placeholder="${esc(usual)}" aria-label="Name: ${esc(title)}" autocomplete="off"></div></div>` : '')
+      + one('power', 'Power', q.power, power) + (q.t === 'battery' ? one('level', 'Charge (%)', q.level, pct) : '')
+      + (ways && q.power ? `<div class="rl"><b>Above zero means</b><div class="rl-r"><div class="seg" data-enflip="${id}" role="group" aria-label="${esc(title)}: above zero means">${ways.map((w, i) => `<button type="button" data-v="${i}" aria-pressed="${!!i === !!q.flip}">${w}</button>`).join('')}</div></div></div>` : '');
+  }).join('') + `<div class="rl"><b>Have more than one?</b><div class="rl-r" style="display:flex;flex-wrap:wrap;gap:8px">${['solar', 'battery', 'car'].map((t) => `<button type="button" class="btn small" data-enadd="${t}">Add another ${EN_KIND[t][0].toLowerCase()}</button>`).join('')}</div></div>`);
 }
-$('en-list').addEventListener('click', (e) => { const b = e.target.closest('[data-rmenergy]'); if (b) { const energy = {...rl.energy}; delete energy[b.dataset.rmenergy]; saveSet('energy', energy, rl.energy); } });
-for (const k of ['battery', 'grid']) $('en-' + k).addEventListener('click', (e) => { const v = e.target.dataset.v; if (v) saveSet('energy', {...rl.energy, ['flip_' + k]: v === '1'}); });
+// one of them changed: i, its place in `more`, or -1 for the first of its kind
+function setEnergy(t, i, c, msg) {
+  const E = {...rl.energy}; if (i >= 0) E.more = (E.more || []).map((m, k) => k === i ? {...m, ...c} : m);
+  else { if ('power' in c) E[t] = c.power; if ('level' in c) E.battery_level = c.level; if ('flip' in c) E['flip_' + t] = c.flip; if ('name' in c) E.names = {...(E.names || {}), [t]: c.name}; for (const k of [t, 'battery_level']) if (!E[k]) delete E[k]; }
+  return saveSet('energy', E, rl.energy, msg);
+}
+$('en-list').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset, more = rl.energy.more || [];
+  if (d.enadd) saveSet('energy', {...rl.energy, more: [...more, {t: d.enadd}]}, rl.energy, `Added: pick its sensors`); else if (d.enrm !== undefined) saveSet('energy', {...rl.energy, more: more.filter((_, i) => i !== +d.enrm)}, rl.energy, 'Removed');
+  else { const s = b.closest('[data-enflip]'); if (s) { const [t, i] = s.dataset.enflip.split('/'); setEnergy(t, +i, {flip: d.v === '1'}); } }
+});
+$('en-list').addEventListener('change', (e) => { const id = e.target.dataset.enname; if (!id) return; const [t, i] = id.split('/'), v = e.target.value.trim(); e.target.blur(); setEnergy(t, +i, {name: v}); });
 // (this page is a frame inside Home Assistant's: its address is what changes)
 // Home Assistant's own view of a camera, when the page is open inside it
 function watchLive() {
@@ -1502,7 +1517,7 @@ function setupRows() {
   set('whole', 'Whole house', [
     {t: 'Heating', id: 'heating', icon: 'thermo', sum: () => { const n = Object.values(rl.climate).filter((v) => v === '*').length; return n ? `${n} thermostat${n === 1 ? '' : 's'}` : 'None for the whole house'; }},
     {t: 'Appliances and vacuums', id: 'appliances', icon: 'washer', sum: () => { const L = rl.appList || [], n = L.filter((m) => Object.keys((rl.apps || {})[m.key] || {}).some((k) => k !== 'name')).length; return !L.length ? 'None drawn yet' : n ? `${n} of ${L.length} connected` : 'What’s running, and what’s finished'; }},
-    {t: 'Energy', id: 'energy', icon: 'bolt', sum: () => { const n = ENERGY.filter(([k]) => (rl.energy || {})[k]).length; return n ? `${n} reading${n === 1 ? '' : 's'}` : 'Solar, battery, grid and car charger'; }},
+    {t: 'Energy', id: 'energy', icon: 'bolt', sum: () => { const E = rl.energy || {}, n = ENERGY.filter(([k]) => E[k]).length + (E.more || []).reduce((c, m) => c + !!m.power + !!m.level, 0); return n ? `${n} reading${n === 1 ? '' : 's'}` : 'Solar, battery, grid and car charger'; }},
     {t: 'Tapping the house', id: 'control', icon: 'tap', sum: () => `${chk('ctl-on') ? 'Works lights, heating and blinds' : 'Only shows them'} · a room ${rl.tap === 'page' ? 'opens its dashboard' : 'shows its panel'}`},
   ]);
   set('look', 'How the house looks', [

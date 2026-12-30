@@ -254,7 +254,10 @@ in Home Assistant or their own name. It can be undone.
   none of its own.
 - **Energy:** power sensors in W or kW, and the battery's charge in %. If the
   battery or grid shows the wrong way round, change what above zero means.
-  With no house reading chosen, the picture works it out from the others (it needs
+  With more than one battery, solar inverter or car charger, press **Add another**
+  for each and give them names (a wind turbine can go in as solar): each has its own
+  line and place in the picture, which shows up to three of a kind and any more
+  together. With no house reading chosen, the picture works it out from the others (it needs
   the grid's).
 - **Tapping the house:** on, lights, heating, blinds and so on can be changed by
   tapping the house; off, it only shows them. **Tapping a room** can open its
