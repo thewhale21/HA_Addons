@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.8.0 — How well your panels perform, where shade falls, and warnings
+
+- **Feature:** a **Performance** tab: what the panels made as a share of what the
+  weather allowed, month by month, day by day and year by year, with what was lost to
+  shade, to a failing panel and to everything else. The days can be downloaded as a
+  spreadsheet, and **Settings › What a kWh is worth** shows money too.
+- **Feature:** a **Shading** tab: how much is lost to shade, on which panels, which part
+  of the sky it comes from, and in which months and at what time of day.
+- **Feature:** a **Panels** tab with each panel's health, and a warning in Home Assistant
+  (and on your phone, if you choose it in **Settings › Warnings**) when a panel stops, goes
+  weak or sends nothing, when a string or the whole system makes far less than it should,
+  or when Tigo goes quiet in daylight. You're told again when it's over. Shade isn't taken
+  for a fault. A message with each month's figures can be switched on.
+- **Feature:** the next 7 days' forecast on the Overview, going by how your panels usually do.
+- **Feature:** new sensors: each panel's health, a problem sensor, the performance, the
+  share lost to shade, and the forecast for today and tomorrow.
+- **Change:** the performance and the forecast need the weather, which is off until you turn
+  it on (on the Overview or in Settings). It's read from Open-Meteo, which is sent your
+  home's position to about a kilometre. Shading and the panel checks work without it.
+
 ## 0.7.3 — When the history or one of its days is damaged
 
 - **Fix:** a damaged history file (a failing SD card, say) stopped the add-on starting at all. The damaged one

@@ -9,6 +9,8 @@ Times are the system's own local time as Tigo gives them ("YYYY-MM-DD HH:MM", da
 - panel_energy: each panel's energy by the day (Wh).
 - panel_power: each panel's power and reclaimed power (W), every 15 minutes (as Tigo
   keeps them): read as they came, and the past ones read back (src/collector.py).
+- weather: how sunny each hour was (src/weather.py): ts the end of the hour (seconds, UTC), W/m2 and degrees C.
+- notes: small things to remember (which place the weather's for, how far it's been read).
 - done: the days whose history has been read in full (not read again): "day" (energy and
   the system's power), "month" (its days), "panels" (each panel through the day).
 """
@@ -27,6 +29,8 @@ CREATE TABLE IF NOT EXISTS system_power (ts TEXT PRIMARY KEY, total REAL, base R
 CREATE TABLE IF NOT EXISTS system_energy (day TEXT PRIMARY KEY, total REAL, base REAL, reclaimed REAL);
 CREATE TABLE IF NOT EXISTS panel_energy (day TEXT, panel INTEGER, wh REAL, PRIMARY KEY (day, panel));
 CREATE TABLE IF NOT EXISTS panel_power (ts TEXT, panel INTEGER, power REAL, reclaimed REAL, PRIMARY KEY (ts, panel));
+CREATE TABLE IF NOT EXISTS weather (ts INTEGER PRIMARY KEY, ghi REAL, dni REAL, dhi REAL, temp REAL, kind INTEGER);
+CREATE TABLE IF NOT EXISTS notes (name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS done (day TEXT, kind TEXT, PRIMARY KEY (day, kind));
 """
 
@@ -103,6 +107,34 @@ class Store:
         return self._write("INSERT OR REPLACE INTO panel_power VALUES (?, ?, ?, ?)",
                            ((ts, int(p), power.get(p), reclaimed.get(p)) for p in ids))
 
+    def put_weather(self, rows: Iterable[tuple]) -> int:
+        """(end of the hour, ghi, dni, dhi, temp, kind): a measured hour isn't written over by a model's."""
+        return self._write(
+            "INSERT INTO weather VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (ts) DO UPDATE SET "
+            + ", ".join(f"{c} = CASE WHEN excluded.kind >= weather.kind THEN excluded.{c} ELSE weather.{c} END" for c in ("ghi", "dni", "dhi", "kind"))
+            + ", temp = COALESCE(excluded.temp, weather.temp)", rows)
+
+    def clear_weather(self) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM weather")
+            self._db.execute("DELETE FROM notes WHERE name LIKE 'weather:%'")
+            self._db.commit()
+
+    def weather(self, start: float, end: float) -> dict:
+        """{end of the hour: (ghi, dni, dhi, temp, kind)}"""
+        return {r[0]: r[1:] for r in self._read("SELECT * FROM weather WHERE ts >= ? AND ts <= ?", (int(start), int(end)))}
+
+    def weather_span(self) -> Optional[tuple]:
+        rows = self._read("SELECT MIN(ts), MAX(ts), COUNT(*), SUM(kind = 2) FROM weather")
+        return rows[0] if rows and rows[0][0] else None
+
+    def note(self, name: str) -> Optional[str]:
+        rows = self._read("SELECT value FROM notes WHERE name = ?", (name,))
+        return rows[0][0] if rows else None
+
+    def set_note(self, name: str, value: str) -> None:
+        self._write("INSERT OR REPLACE INTO notes VALUES (?, ?)", [(name, value)])
+
     def mark_done(self, day: str, kind: str) -> None:
         self._write("INSERT OR REPLACE INTO done VALUES (?, ?)", [(day, kind)])
 
@@ -137,6 +169,19 @@ class Store:
 
     def done_count(self, kind: str) -> int:
         return self._read("SELECT COUNT(*) FROM done WHERE kind = ?", (kind,))[0][0]
+
+    def day_marks(self) -> dict:
+        """{day: something that changes when that day's panel readings or energy do}"""
+        out: dict = {}
+        for day, n, total in self._read("SELECT day, COUNT(*), ROUND(SUM(wh), 1) FROM panel_energy GROUP BY day"):
+            out[day] = f"{n}/{total}"
+        for day, n in self._read("SELECT SUBSTR(ts, 1, 10), COUNT(*) FROM panel_power GROUP BY 1"):
+            out[day] = f"{out.get(day, '')}/{n}"
+        return out
+
+    def best_power(self) -> Optional[tuple]:
+        rows = self._read("SELECT ts, total FROM system_power ORDER BY total DESC LIMIT 1")
+        return rows[0] if rows else None
 
     def first_day(self) -> Optional[str]:
         rows = self._read("SELECT MIN(day) FROM (SELECT MIN(day) AS day FROM system_energy WHERE total > 0 "

@@ -17,7 +17,7 @@ store.
 | [Octopus Charge Pack](octopus_charge_pack/) | Your Octopus Intelligent planned flex dispatches (Charge Pack sessions) as Home Assistant sensors, from just your API key. |
 | [Predbat Dashboard](predbat_dashboard/) | A clean, colourful dashboard for Predbat that you arrange yourself: drag the cards you want onto it, with a few controls. |
 | [Heat Loss Calculator](heat_loss_calculator/) | Your home's heat loss (W/K, and kW at your design temperatures) from your gas use and temperatures, next to your heat pump surveys. |
-| [Tigo Solar](tigo_solar/) | Your Tigo solar panels: a clickable view of your roof, production by day, week, month and year with reclaimed power, and sensors for each panel. |
+| [Tigo Solar](tigo_solar/) | Your Tigo solar panels: a clickable view of your roof, production by day, week, month and year, how well they perform for the weather, where shade falls, a warning when a panel stops performing, and sensors for each panel. |
 | [Neighbourhood View](neighbourhood_view/) | An isometric drawing of the streets around your home from OpenStreetMap, as a page and a full-screen dashboard card. |
 | [House View](house_view/) | Your home as a 3D doll's house, as a page and a dashboard card: rooms light up as their lights do. |
 | [Add-on Template](addon_template/) | A working add-on to start new ones from: web page, Home Assistant link, its own sensors, settings and diagnostics. |

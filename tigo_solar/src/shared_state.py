@@ -32,6 +32,8 @@ class SharedState:
     last_poll: Optional[str] = None  # when Tigo was last read (UTC)
     # Reading the history (src/collector.py backfill)
     history: dict = field(default_factory=dict)
+    # How well it's doing, in short (src/analyst.py; the page asks /api/insights/... for the rest)
+    insights: dict = field(default_factory=dict)
     layout_moved: bool = False  # panels moved on the page (src/layout.py)
 
     def to_dict(self) -> dict:

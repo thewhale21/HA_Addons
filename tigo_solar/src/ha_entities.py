@@ -4,7 +4,9 @@ posted again when it (or HA) restarts.
 
 The whole system: power and reclaimed power (W), energy today, this month, this year and
 ever, and reclaimed energy today (kWh, for the Energy dashboard). Each panel: its power,
-reclaimed power and energy today. Panel sensors are named after the panel's label on
+reclaimed power, energy today and health. How well it's doing (src/analyst.py): a problem
+(on when a panel needs looking at), and with the weather switched on, the performance, what's
+expected today, the forecast and the share lost to shade. Panel sensors are named after the panel's label on
 Tigo (sensor.tigo_solar_panel_a1_power...).
 
 Kept free of I/O so it can be tested on its own; HaLink posts them."""
@@ -51,6 +53,26 @@ def sensors(state) -> list[tuple[str, Optional[object], dict]]:
         (f"sensor.{PREFIX}_energy_lifetime", _kwh(state.lifetime_wh),
          {"friendly_name": f"{NAME} Energy Lifetime", "icon": "mdi:solar-power-variant-outline", **ENERGY}),
     ]
+    ins = state.insights or {}
+    if ins.get("version"):
+        problems = ins.get("problems") or []
+        pct = {"unit_of_measurement": "%", "state_class": "measurement"}
+        share = lambda v: None if v is None else round(v * 100, 1)  # noqa: E731
+        out.append((f"binary_sensor.{PREFIX}_problem", "on" if problems else "off",
+                    {"friendly_name": f"{NAME} Problem", "device_class": "problem", "problems": [f"{p['title']}: {p['text']}" for p in problems]}))
+        out.append((f"sensor.{PREFIX}_shading_loss", share(ins.get("shade")),
+                    {"friendly_name": f"{NAME} Shading Loss (30 days)", "icon": "mdi:tree", **pct}))
+        if (ins.get("weather") or {}).get("on"):
+            days = ins.get("forecast") or []
+            plain = {"unit_of_measurement": "kWh", "device_class": "energy"}
+            out += [
+                (f"sensor.{PREFIX}_performance", share(ins.get("performance")),
+                 {"friendly_name": f"{NAME} Performance (30 days)", "icon": "mdi:speedometer", **pct}),
+                (f"sensor.{PREFIX}_forecast_today", _kwh(days[0]["wh"]) if days else None,
+                 {"friendly_name": f"{NAME} Forecast Today", "icon": "mdi:weather-sunny", **plain, "days": {d["day"]: _kwh(d["wh"]) for d in days}}),
+                (f"sensor.{PREFIX}_forecast_tomorrow", _kwh(days[1]["wh"]) if len(days) > 1 else None,
+                 {"friendly_name": f"{NAME} Forecast Tomorrow", "icon": "mdi:weather-partly-cloudy", **plain}),
+            ]
     used = set()
     for p in state.panels or []:
         key = slug(p.get("label"))
@@ -67,6 +89,10 @@ def sensors(state) -> list[tuple[str, Optional[object], dict]]:
             (f"sensor.{PREFIX}_panel_{key}_energy_today", _kwh(p.get("energy_today")),
              {"friendly_name": f"{NAME} {label} Energy Today", "icon": "mdi:solar-power-variant-outline", **ENERGY, **info}),
         ]
+        health = (ins.get("panels") or {}).get(str(p.get("id")))
+        if health:
+            out.append((f"sensor.{PREFIX}_panel_{key}_health", health["status"],
+                        {"friendly_name": f"{NAME} {label} Health", "icon": "mdi:solar-panel", "detail": health["text"], "since": health["since"], **info}))
     return out
 
 

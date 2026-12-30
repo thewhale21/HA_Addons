@@ -11,6 +11,7 @@ from typing import Optional
 from aiohttp import web
 
 from src import log_filters
+from src.analyst import Analyst
 from src.api import create_api_app
 from src.app_settings import AppSettings
 from src.collector import Collector
@@ -47,10 +48,12 @@ async def run() -> None:
     collector = Collector(client, store, state, layout)
 
     link = HaLink(data_dir, state)
+    analyst = Analyst(store, state, settings, collector, link, data_dir)
+    settings.on_change = lambda changes: analyst.wake.set() if set(changes) - {"log_level"} else None
     debug = DebugTools(config=config, log_buffer=log_buffer, settings=settings)
 
     app = create_api_app(state, ha_link=link, health=health, debug=debug, app_settings=settings,
-                         store=store, layout=layout, collector=collector)
+                         store=store, layout=layout, collector=collector, analyst=analyst)
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", PORT).start()
@@ -68,6 +71,7 @@ async def run() -> None:
     if config.complete:
         state.status = "Reading Tigo"
         tasks.append(asyncio.create_task(collector.run()))
+        tasks.append(asyncio.create_task(analyst.run()))
     else:
         state.status = "Set your Tigo login"
         logger.warning("Set your Tigo username, password and system ID in the add-on's Configuration")

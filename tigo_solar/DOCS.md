@@ -28,6 +28,9 @@ readings (voltages, current, temperature) aren't used.
 - **Right now:** the system's power, how much of it the optimisers
   reclaimed, today's energy, this month's, this year's and the lifetime
   total, and the time of Tigo's latest reading.
+- **Needs looking at**, when something does, and **How they're doing**: the
+  last 30 days' performance and shade, and the next 7 days' forecast (going
+  by how your panels usually do).
 - **Your roof:** your panels where Tigo's layout puts them (the one in the
   Tigo portal). **Power now** colours each by its power at the latest
   reading; **Energy** by what it made over the time the chart below shows,
@@ -94,6 +97,87 @@ readings (voltages, current, temperature) aren't used.
   back each panel's power through the day has been read (and whether it's
   still reading), and your Tigo plan.
 
+## Turning on the weather
+
+To say how *well* the panels do, the add-on has to know how sunny it was.
+Turn it on with the card on the **Overview**, or in **Settings › Weather**.
+It reads each hour's sunshine from
+[Open-Meteo](https://open-meteo.com/) (free for private use, no account),
+back to your system's first day: measured by satellite where there is any,
+else from the weather models. Open-Meteo is sent your home's position,
+rounded to about a kilometre, and nothing else. The position is Home
+Assistant's, unless you put another in **Settings › Weather** (panels
+somewhere else). Weather data by Open-Meteo.com, CC BY 4.0.
+
+It also needs to know which way each string faces. It learns that from the
+strings' readings on clear days; **Settings › Which way they face** shows
+what it found, and lets you set it if you know better. Until it's known,
+the performance and the forecast are left empty. A string over two sides of
+a roof is taken as two.
+
+Without the weather the add-on still finds shade and failing panels, by
+comparing the panels of each string with each other.
+
+## Performance
+
+For the last 30 days or 12 months, a year, or all of it:
+
+- **Performance:** what the panels made as a share of what they'd have made
+  in that weather by their rated watts, the way they face, allowing for heat,
+  with nothing in the way. 75–90% is usual for a healthy system.
+- **Month by month:** what was made, and what was lost to shade, to a
+  failing panel, and to everything else (dirt, the inverter, wiring, and
+  how good the weather figures are). **As a table** has the numbers.
+- **Is it changing?** Each day's performance and the line it usually keeps
+  to. A slow fall can be dirt; a sudden one is worth looking into.
+- **Year by year:** each year adding up, and once two years can be compared,
+  the change allowing for how sunny each was.
+- The days, or each panel by the day, can be downloaded as a spreadsheet
+  (CSV). **Settings › What a kWh is worth** shows money too.
+
+## Shading
+
+How much is lost to shade, on which panels, **where it comes from** (a map
+of the sky, with the sun's way across it in June, March/September and
+December: a tree or chimney shows as a patch) and **when it falls** (by the
+month and the time of day). Click a panel or a string for just its shade.
+
+It's worked out from each panel's readings every 15 minutes: how far a panel
+is below what the best of its string make just then. Shade on a whole
+string at once is found from the places in the sky where it never makes what
+clear weather should give, so that needs the weather. Losses under about 1%
+are no more than the readings' own scatter. The past readings are read from
+Tigo a bit at a time (a year can take a day or two), so older months fill in.
+
+## Panels, and the warnings
+
+Each panel is compared with the others in its string in the *best* part of
+its day. Shade comes and goes, so it doesn't count against a panel; one
+that's failing is low all day. **At its best** is how it does now, **Usually**
+how it did when it was well.
+
+| | |
+| --- | --- |
+| **Working** | As it should be |
+| **Weak** | Even at its best well below its usual, and in cloudy weather too |
+| **Stopped** | Next to nothing while the panels beside it make power |
+| **No data** | Tigo has no readings for it |
+| **In shade** | Low for most of the day, or more than it was, but nothing's wrong with the panel |
+| **Watching** | Low lately, and not clear yet whether it's the panel or shade (it takes some cloudy weather to tell) |
+
+You're warned, once, when a panel is **Weak**, **Stopped** or has **No
+data**; when a string or the whole system makes under 60% of its usual for
+the weather on 3 bright days; and when Tigo sends nothing for 4 hours of
+daylight. When it's been over for a day, you're told that too. A stopped
+panel is found within hours; a weak one after a few days to two weeks, so
+that shade isn't taken for a fault.
+
+**Settings › Warnings:** they show in Home Assistant's notifications; switch
+on your phone (or any of its other notify services) to have them there too,
+and **Send a test** to try it. **How easily** sets how far a panel has to
+drop. **A message each month** sends the month's figures. On the **Panels**
+tab, **Warn me** leaves out a panel you know about.
+
 ## Its Home Assistant sensors
 
 The add-on posts them itself (no integration needed). They show as
@@ -111,6 +195,12 @@ unavailable while it's stopped.
 | `sensor.tigo_solar_panel_<label>_power` | Each panel's power (W), named after its label on Tigo (e.g. `..._panel_a1_power`) |
 | `sensor.tigo_solar_panel_<label>_reclaimed_power` | Each panel's reclaimed power (W) |
 | `sensor.tigo_solar_panel_<label>_energy_today` | Each panel's energy today (kWh) |
+| `sensor.tigo_solar_panel_<label>_health` | Each panel's health: `ok`, `weak`, `stopped`, `silent` (no data), `shade`, `watch` or `unknown` |
+| `binary_sensor.tigo_solar_problem` | On when something needs looking at; its `problems` say what |
+| `sensor.tigo_solar_shading_loss` | The share lost to shade over the last 30 days (%) |
+| `sensor.tigo_solar_performance` | The performance over the last 30 days (%), with the weather on |
+| `sensor.tigo_solar_forecast_today` | What today should come to (kWh), with the weather on; its `days` have the next 7 |
+| `sensor.tigo_solar_forecast_tomorrow` | What tomorrow should come to (kWh), with the weather on |
 | `sensor.tigo_solar_status` | What the add-on is doing |
 
 Moving from the Tigo integration: these replace its sensors, so you can
@@ -120,8 +210,9 @@ these.
 ## Where it keeps things
 
 In the add-on's own folder (kept across updates and in backups):
-`tigo.db` (the history), `layout.json` (where you've moved panels) and
-`settings.json` (the log level). Your Tigo password is only in the add-on's
+`tigo.db` (the history, and the weather), `layout.json` (where you've moved
+panels), `alerts.json` (the warnings given) and `settings.json` (what you
+set in Settings). Your Tigo password is only in the add-on's
 options and only sent to Tigo.
 
 ## Troubleshooting
@@ -135,6 +226,10 @@ options and only sent to Tigo.
   until the add-on next starts.
 - **A damaged history** (a failing SD card, say) is kept as
   `tigo.db.damaged` and read from Tigo again.
+- **No performance or forecast:** the weather is off, it's still learning
+  which way your panels face (set it in **Settings › Which way they face** to
+  skip the wait), or Open-Meteo can't be reached (**Diagnostics › Health**
+  says so; it's tried again every half hour).
 - **A panel shows —:** Tigo hasn't sent a reading for it yet (e.g. before
   sunrise).
 - **Asking for help:** **Diagnostics › Debug** has the log level, recent log

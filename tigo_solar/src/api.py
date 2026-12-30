@@ -24,11 +24,12 @@ LIVE_FIELDS = {"last_poll"}
 
 
 def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_settings=None,
-                   store=None, layout=None, collector=None) -> web.Application:
+                   store=None, layout=None, collector=None, analyst=None) -> web.Application:
     app = web.Application()
     app["store"] = store  # src.store.Store, or None
     app["layout"] = layout  # src.layout.Layout, or None
     app["collector"] = collector  # src.collector.Collector, or None
+    app["analyst"] = analyst  # src.analyst.Analyst, or None
     app["shared_state"] = shared_state  # src.shared_state.SharedState
     app["ha_link"] = ha_link  # src.ha_link.HaLink, or None
     app["health"] = health  # src.health.Health, or None
@@ -40,6 +41,7 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.on_shutdown.append(_close_event_streams)
 
     app.router.add_get("/", handle_index)
+    app.router.add_get("/insights.js", handle_script)
     app.router.add_get("/api/state", handle_get_state)
     app.router.add_get("/api/events", handle_events)
     app.router.add_get("/api/health", handle_health)
@@ -48,6 +50,14 @@ def create_api_app(shared_state, *, ha_link=None, health=None, debug=None, app_s
     app.router.add_get("/api/year", handle_year)
     app.router.add_post("/api/layout", handle_layout)
     app.router.add_post("/api/refresh", handle_refresh)
+    # How well it's doing (src/insights.py) and its warnings (src/alerts.py)
+    app.router.add_get("/api/insights/performance", handle_performance)
+    app.router.add_get("/api/insights/shade", handle_shade)
+    app.router.add_get("/api/insights/panels", handle_panels)
+    app.router.add_get("/api/insights/strings", handle_strings)
+    app.router.add_get("/api/export", handle_export)
+    app.router.add_get("/api/notify", handle_notify_services)
+    app.router.add_post("/api/notify/test", handle_notify_test)
     # Your Home Assistant entities (Settings tab)
     app.router.add_get("/api/sensors", handle_get_sensors)
     app.router.add_post("/api/sensors", handle_set_sensors)
@@ -79,6 +89,12 @@ async def handle_index(request: web.Request) -> web.Response:
     # Never cached: after an update the browser (or HA's ingress) must not
     # keep showing the old page
     return web.Response(body=index.read_bytes(), content_type="text/html", charset="utf-8",
+                        headers={"Cache-Control": "no-store, max-age=0"})
+
+
+async def handle_script(request: web.Request) -> web.Response:
+    """The Performance, Shading and Panels tabs' script (static/insights.js)."""
+    return web.Response(body=(request.app["static_dir"] / "insights.js").read_bytes(), content_type="text/javascript", charset="utf-8",
                         headers={"Cache-Control": "no-store, max-age=0"})
 
 
@@ -172,6 +188,107 @@ async def handle_year(request: web.Request) -> web.Response:
     except ValueError as err:
         return _bad_request(err)
     return web.json_response(out, dumps=_dumps)
+
+
+def _span(request: web.Request) -> tuple[str, str]:
+    """?start=YYYY-MM-DD&end=YYYY-MM-DD (all of the history if left out)."""
+    q = request.query
+    start = datetime.date.fromisoformat(q.get("start") or "2000-01-01")
+    end = datetime.date.fromisoformat(q.get("end") or "2100-01-01")
+    if end < start:
+        raise ValueError("The end is before the start")
+    return start.isoformat(), end.isoformat()
+
+
+async def _insight(request: web.Request, work) -> web.Response:
+    analyst = request.app["analyst"]
+    if analyst is None:
+        return _unavailable()
+    try:
+        out = await asyncio.to_thread(work, analyst)
+    except ValueError as err:
+        return _bad_request(err)
+    return web.json_response(out, dumps=_dumps)
+
+
+async def handle_performance(request: web.Request) -> web.Response:
+    """?start=&end=: made against what the weather allowed, by the month and the day; and each year."""
+    def work(a):
+        return {**a.insights.performance(*_span(request)), "years": a.insights.years(), "first": a.store.first_day()}
+
+    return await _insight(request, work)
+
+
+async def handle_shade(request: web.Request) -> web.Response:
+    """?start=&end=&panels=all|ID,ID,...: where and when shade falls, and what each panel lost."""
+    def work(a):
+        panels = request.query.get("panels", "all")
+        return a.insights.shading(*_span(request), None if panels in ("", "all") else [int(x) for x in panels.split(",") if x.strip()])
+
+    return await _insight(request, work)
+
+
+async def handle_panels(request: web.Request) -> web.Response:
+    """Each panel's health, and the warnings given before."""
+    return await _insight(request, lambda a: {"panels": a.insights.health(a.settings.data["sensitivity"]), "past": a.alerts.past,
+                                              "string_only": not any(len(ix) > 1 for ix in a.site().of.values())})
+
+
+async def handle_strings(request: web.Request) -> web.Response:
+    return await _insight(request, lambda a: {"strings": a.strings(), "home": a.home is not None})
+
+
+async def handle_export(request: web.Request) -> web.Response:
+    """?kind=days|panels&start=&end=: a CSV file."""
+    analyst = request.app["analyst"]
+    if analyst is None:
+        return _unavailable()
+    kind = request.query.get("kind", "days")
+
+    def work() -> str:
+        start, end = _span(request)
+        k = lambda v: "" if v is None else f"{v / 1000:.3f}"  # noqa: E731
+        if kind == "days":
+            rows = ["day,made_kwh,weather_allowed_kwh,shade_kwh,fault_kwh"]
+            rows += [",".join([r["day"], k(r["made"]), k(r["expected"]), k(r["shade"]), k(r["fault"])]) for r in analyst.insights.day_rows(start, end)]
+        elif kind == "panels":
+            names = {p["id"]: str(p.get("label") or p["id"]).replace('"', "") for p in request.app["shared_state"].panels}
+            by: dict = {}
+            for day, pid, wh in analyst.store.panel_energy(start, end):
+                by.setdefault(day, {})[pid] = wh
+            rows = ["day," + ",".join(f'"{n}"' for n in names.values())]
+            rows += [",".join([day, *(k(v.get(i)) for i in names)]) for day, v in sorted(by.items())]
+        else:
+            raise ValueError("kind must be days or panels")
+        return "\r\n".join(rows) + "\r\n"
+
+    try:
+        text = await asyncio.to_thread(work)
+    except ValueError as err:
+        return _bad_request(err)
+    return web.Response(text=text, content_type="text/csv", headers={"Content-Disposition": f'attachment; filename="tigo_solar_{kind}.csv"'})
+
+
+async def handle_notify_services(request: web.Request) -> web.Response:
+    """The notify services Home Assistant has (your phones...)."""
+    link = request.app["ha_link"]
+    if link is None:
+        return _unavailable()
+    try:
+        services = await link.query({"type": "get_services"})
+    except Exception as err:
+        return web.json_response({"status": "error", "message": f"Couldn't ask Home Assistant: {err}"}, status=502)
+    names = [n for n in ((services or {}).get("notify") or {}) if n not in ("send_message", "persistent_notification")]
+    return web.json_response({"services": sorted(names)})
+
+
+async def handle_notify_test(request: web.Request) -> web.Response:
+    analyst = request.app["analyst"]
+    if analyst is None:
+        return _unavailable()
+    if not await analyst.alerts.send("Tigo Solar", "This is what a warning will look like.", "test"):
+        return web.json_response({"status": "error", "message": "Home Assistant didn't take it"}, status=502)
+    return web.json_response({"status": "ok"})
 
 
 async def handle_layout(request: web.Request) -> web.Response:

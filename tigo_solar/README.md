@@ -5,7 +5,8 @@
 
 Your Tigo solar panels in Home Assistant: a view of your roof where you
 click panels in and out of the charts, production by day, week, month and
-year, how much the Tigo optimisers reclaim, and sensors for each panel and
+year, how well they perform for the weather, where shade falls, a warning
+when a panel stops performing, how much the Tigo optimisers reclaim, and sensors for each panel and
 the whole system. It logs in to the Tigo portal itself, so the free Tigo
 plan is enough and no integration is needed.
 
@@ -45,6 +46,10 @@ plan is enough and no integration is needed.
 | `sensor.tigo_solar_reclaimed_energy_today` | Reclaimed energy today (kWh) |
 | `sensor.tigo_solar_energy_month`, `_energy_year`, `_energy_lifetime` | Energy this month, this year and ever (kWh) |
 | `sensor.tigo_solar_panel_<label>_power`, `_reclaimed_power`, `_energy_today` | Each panel (e.g. `sensor.tigo_solar_panel_a1_power`) |
+| `sensor.tigo_solar_panel_<label>_health` | Each panel: `ok`, `weak`, `stopped`, `silent`, `shade`, `watch` or `unknown` |
+| `binary_sensor.tigo_solar_problem` | On when something needs looking at (its `problems` say what) |
+| `sensor.tigo_solar_performance`, `_shading_loss` | The last 30 days' performance and share lost to shade (%) |
+| `sensor.tigo_solar_forecast_today`, `_forecast_tomorrow` | What's expected (kWh; today's has the week in `days`) |
 | `sensor.tigo_solar_status` | What it's doing |
 
 ## Troubleshooting
