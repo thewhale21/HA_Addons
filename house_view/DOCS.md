@@ -27,7 +27,8 @@ con.
   battery, a door, window, garage door or gate open after dark, or a bin to put
   out, in yellow. Tap for the list, and one in it to go to its room.
 - **Tap the battery** (or inverter) for solar, battery, grid, house and car
-  charger readings. E on a keyboard does the same. With no battery in the house
+  charger readings, and under them a picture of where the power's going: dots run
+  along each line, faster for more. E on a keyboard does the same. With no battery in the house
   file there's an **Energy** button at the bottom left instead.
 - **Tap a car** with sensors chosen for its charge, charging speed, range,
   mileage and whatever else you've picked. While it's out, it's in the energy readings: tap it there.
@@ -253,6 +254,8 @@ in Home Assistant or their own name. It can be undone.
   none of its own.
 - **Energy:** power sensors in W or kW, and the battery's charge in %. If the
   battery or grid shows the wrong way round, change what above zero means.
+  With no house reading chosen, the picture works it out from the others (it needs
+  the grid's).
 - **Tapping the house:** on, lights, heating, blinds and so on can be changed by
   tapping the house; off, it only shows them. **Tapping a room** can open its
   dashboard straight away instead of showing the panel; then that room's lights and

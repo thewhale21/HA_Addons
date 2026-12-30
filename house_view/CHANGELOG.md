@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.0 — Where the power's going
+
+- **Feature:** a power flow picture at the bottom of the panel you get by tapping the battery: solar,
+  grid, battery and car round the house, with dots running the way the power's going, faster for more.
+  It shows the readings chosen in **Settings › Whole house › Energy**; with no house reading, that's
+  worked out from the others. In **Simple drawing** it stands still, with arrows.
+
 ## 0.25.0 — What's running, and the robot vacuum
 
 - **Feature:** washing machines, dishwashers, ovens and cookers show when they're running, with the time
