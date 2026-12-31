@@ -138,6 +138,11 @@ class Store:
     def mark_done(self, day: str, kind: str) -> None:
         self._write("INSERT OR REPLACE INTO done VALUES (?, ?)", [(day, kind)])
 
+    def clear_done(self, kind: str) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM done WHERE kind = ?", (kind,))
+            self._db.commit()
+
     def is_done(self, day: str, kind: str) -> bool:
         return bool(self._read("SELECT 1 FROM done WHERE day = ? AND kind = ?", (day, kind)))
 

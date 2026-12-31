@@ -72,7 +72,7 @@ def test_a_panel_in_winter_shade_all_day_isnt_failing():
     store = Store(None)
     fill(store, "2026-06-01", 200, shade=lambda p, az, el: 0.1 if p["label"] == "A1" and el < 28 else 1.0)
     ins = ready(store, "2026-12-18")
-    assert _health(ins)["A1"]["status"] in ("shade", "watch")
+    assert _health(ins)["A1"]["status"] in ("ok", "shade", "watch")
     days = ins.day_rows("2026-12-01", "2026-12-17")
     assert sum(d["fault"] or 0 for d in days) == 0 and sum(d["shade"] or 0 for d in days) > 0
 
@@ -326,3 +326,14 @@ def test_a_shaded_half_of_a_string_isnt_another_side():
         assert a.insights.shading("2026-04-01", "2026-05-10")["panels"][0]["share"] > 0.2
 
     asyncio.run(go())
+
+
+def test_dull_december_and_no_past_readings_still_say_something():
+    store = Store(None)
+    fill(store, "2026-04-10", 265, soiling=lambda d: 0.55, health=lambda p, d: 0.0 if p["label"] == "A5" and d >= "2026-12-20" else 1.0)
+    store._db.execute("DELETE FROM panel_power WHERE ts < '2026-12-08'")
+    h = _health(ready(store, "2026-12-31"))
+    assert h["A5"]["status"] == "stopped" and all(h[n]["status"] == "ok" and h[n]["best"] for n in h if n != "A5")
+    store._db.execute("DELETE FROM panel_power")
+    h = _health(ready(store, "2026-12-31"))
+    assert h["A5"]["status"] == "stopped" and all(h[n]["status"] == "ok" and h[n]["by"] == "energy" for n in h if n != "A5")

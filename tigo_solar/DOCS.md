@@ -154,7 +154,9 @@ Tigo a bit at a time (a year can take a day or two), so older months fill in.
 Each panel is compared with the others in its string in the *best* part of
 its day. Shade comes and goes, so it doesn't count against a panel; one
 that's failing is low all day. **At its best** is how it does now, **Usually**
-how it did when it was well.
+how it did when it was well. Until a panel's readings through the day are in,
+it's judged by each day's energy, which Tigo has from the start: a stopped
+panel shows straight away, but a weak one can't be told from shade yet.
 
 | | |
 | --- | --- |

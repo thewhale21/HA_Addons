@@ -20,6 +20,8 @@ function money(wh) {
 const panelName = (id) => panelLabel(id);
 const STATUS = {ok: ['ok', 'Working'], weak: ['warn', 'Weak'], stopped: ['err', 'Stopped'], silent: ['err', 'No data'], shade: ['info', 'In shade'], watch: ['info', 'Watching'], unknown: ['', 'Not known']};
 
+const readingPast = () => { const h = (state && state.history) || {}; return h.panels_off ? ' Tigo isn\'t sending the past readings of each panel, so this builds up from now on.' : h.panels_running ? ` Reading each panel's past from Tigo: ${h.panels_done || 0} of ${h.days || '?'} days so far.` : ''; };
+
 // ---------- the time looked at (Performance and Shading share it) ----------
 function spanDates() {
   const today = systemToday(), y = today.slice(0, 4);
@@ -216,7 +218,7 @@ function drawShading() {
   const by = Object.fromEntries(s.panels.map((p) => [String(p.id), p])), panels = (state && state.panels) || [], strings = [...new Set(panels.map((p) => p.string).filter(Boolean))];
   $('s-pct').textContent = pct(s.share, 1); $('s-sub').textContent = s.lost === null ? '' : `lost to shade: ${[kwh(s.lost, 0), money(s.lost)].filter(Boolean).join(', ')}`;
   $('s-words').textContent = shadeWords(s);
-  $('s-days').textContent = s.days < s.of ? `From the ${s.days} of ${s.of} days with each panel's readings.` : '';
+  $('s-days').textContent = s.days < s.of ? `From the ${s.days} of ${s.of} days with each panel's readings.${readingPast()}` : '';
   $('s-pick').innerHTML = [['all', 'All panels'], ...(strings.length > 1 ? strings.map((g) => ['s:' + g, g]) : []), ...(iv.pick.startsWith('p:') ? [[iv.pick, `Panel ${panelName(iv.pick.slice(2))}`]] : [])]
     .map(([v, t]) => `<button class="btn small" data-pick="${esc(v)}" aria-pressed="${v === iv.pick}">${esc(t)}</button>`).join('');
   const on = pickedIds();
@@ -249,7 +251,8 @@ function drawPanels() {
   const bad = i.problems || [], known = d.panels.filter((p) => p.status !== 'unknown').length;
   $('n-bnr').className = 'bnr ' + (bad.length ? (bad.some((p) => p.status === 'stopped' || p.status === 'silent') ? 'err' : 'warn') : known ? 'good' : 'idle');
   $('n-lead').textContent = bad.length ? `${bad.length} thing${bad.length === 1 ? ' needs' : 's need'} looking at` : known ? 'All working as they should' : 'Not enough readings yet';
-  $('n-sub').textContent = known ? `${known} panels checked against the ones beside them${(i.weather || {}).on ? ', and the whole system against the weather' : ''}` : d.string_only ? 'Each string has one panel, so only the whole system can be checked (with the weather on)' : 'Each panel is compared with the others in its string: it needs a few days of readings';
+  const energy = d.panels.some((p) => p.by === 'energy' && p.status !== 'unknown');
+  $('n-sub').textContent = energy ? `Judged by each day's energy for now, which is coarser: readings through the day tell shade from a failing panel.${readingPast()}` : known ? `${known} panels checked against the ones beside them${(i.weather || {}).on ? ', and the whole system against the weather' : ''}` : d.string_only ? 'Each string has one panel, so only the whole system can be checked (with the weather on)' : `Each panel is compared with the others in its string: it needs a few days of readings.${readingPast()}`;
   $('n-probs').innerHTML = problemRows(bad); $('n-probs-card').hidden = !bad.length;
   const muted = (iv.settings && iv.settings.muted) || [], where = Object.fromEntries(((state && state.panels) || []).map((p) => [String(p.id), p]));
   const order = ['stopped', 'silent', 'weak', 'watch', 'shade', 'ok', 'unknown'], rows = [...d.panels].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status) || String(panelName(a.id)).localeCompare(panelName(b.id), undefined, {numeric: true}));

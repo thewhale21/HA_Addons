@@ -43,7 +43,8 @@ ERROR_BACKOFF_S = (60, 120, 300, 600)
 PANEL_SLOT_MIN = 15  # Tigo keeps each panel's readings this often
 PANEL_NEAR_MIN = 7  # a reading this near a slot already covers it
 PANEL_CHECKS = 3  # slots that must add up to the system's power before the rest are read
-PANEL_MISSES = 3  # slots without an answer, or not adding up, before giving up
+PANEL_MISSES = 6  # slots without an answer, or not adding up, before giving up (the brightest of a day each)
+PANEL_PROBE_DAYS = 40  # the days they're looked for in
 
 
 def _zone(name: Optional[str]):
@@ -54,6 +55,10 @@ def _zone(name: Optional[str]):
         return ZoneInfo(name)
     except Exception:
         return None
+
+
+def _minute(hhmm: str) -> int:
+    return int(hhmm[:2]) * 60 + int(hhmm[3:5])
 
 
 def _days(start: str, end: str) -> list[str]:
@@ -90,8 +95,9 @@ class Collector:
         self.wake = asyncio.Event()  # (set to poll now, e.g. the page asked)
         self._panel_ok = 0  # each panel's history: slots that added up (PANEL_CHECKS: trusted)
         self._panel_bad = 0  # ... and that didn't, before it was trusted
-        self._panel_off = False  # Tigo doesn't keep it: not asked again until a restart
-        self._tried: set = set()  # slots asked for (once each)
+        self._panel_off = ""  # the day Tigo turned out not to keep it: not asked again that day
+        self._tried: set = set()  # slots Tigo answered for, or left out after HISTORY_TRIES failures
+        self._slot_failed: dict = {}  # (day, slot) -> how often asking for it failed
         self._failed: dict = {}  # a past month or day -> how often reading it failed (see HISTORY_TRIES)
 
     # --- time ------------------------------------------------------------------------
@@ -292,47 +298,103 @@ class Collector:
     async def panel_history_step(self) -> bool:
         """Read each panel at one more 15 minutes of the past. False when there's nothing
         left (or Tigo doesn't keep it)."""
+        if self._panel_off and self._panel_off != self.today():
+            self._panel_off, self._panel_ok, self._panel_bad = "", 0, 0
+            self._tried.clear()
         if self._panel_off or not self._start:
             return False
+        self._recheck()
         today = self.today()
+        if not self._trusted():
+            return await self._probe(today)
         for day in reversed(_days(self._start, today)):
             if day != today and self.store.is_done(day, "panels"):
                 continue
             todo = [s for s in self._slots(day) if (day, s) not in self._tried]
             if not todo:
-                if day != today and self.store.is_done(day, "day"):
+                # (one with a slot that kept failing isn't done: it's asked for again after a restart)
+                if day != today and self.store.is_done(day, "day") and not any(d == day for d, _ in self._slot_failed):
                     self.store.mark_done(day, "panels")
                 continue
             hhmm = todo[0]
-            self._tried.add((day, hhmm))
-            power = tigo_data.parse_lastvalue(await self.client.lastvalue(day, "pin", hhmm))
-            await self._sleep(BACKFILL_GAP_S)
-            if not self._trust(day, hhmm, power):
-                return not self._panel_off
-            reclaimed = tigo_data.parse_lastvalue(await self.client.lastvalue(day, "reclaimedPower", hhmm))
-            self.store.put_panel_power(f"{day} {hhmm}", power, reclaimed)
+            power, reclaimed = await self._ask_slot(day, hhmm)
+            if power:
+                self.store.put_panel_power(f"{day} {hhmm}", power, reclaimed)
             self._panel_history(running=True)
             return True
         self._panel_history(running=False)
         return False
 
-    def _trust(self, day: str, hhmm: str, power: dict) -> bool:
-        """Do each panel's readings for a time add up to the system's power then? Until
-        PANEL_CHECKS have, each is checked; once they have, they're kept as they come."""
-        system = {t[11:16]: tot for t, tot, _, _ in self.store.system_power(day)}
-        near = [system[k] for k in (hhmm,) if k in system and system[k]]
-        if self._panel_ok >= PANEL_CHECKS:
-            return bool(power)
-        if power and near and abs(sum(power.values()) - near[0]) <= max(30.0, 0.35 * near[0]):
-            self._panel_ok += 1
+    def _recheck(self) -> None:
+        """Once: the days finished before 0.8.1 are looked through again, as a slot Tigo failed to send was
+        lost then. (Only what's missing is asked for.)"""
+        if self.store.note("panels:rechecked"):
+            return
+        if self.store.done_count("panels") >= PANEL_CHECKS:
+            self.store.set_note("panels:trusted", "1")  # (they were read, so Tigo does keep them)
+        self.store.clear_done("panels")
+        self.store.set_note("panels:rechecked", "1")
+
+    async def _ask_slot(self, day: str, hhmm: str) -> tuple[dict, dict]:
+        """Each panel's power and reclaimed power at a past time; one that fails is asked for again, up to HISTORY_TRIES times."""
+        try:
+            power = tigo_data.parse_lastvalue(await self.client.lastvalue(day, "pin", hhmm))
+            await self._sleep(BACKFILL_GAP_S)
+            reclaimed = tigo_data.parse_lastvalue(await self.client.lastvalue(day, "reclaimedPower", hhmm)) if power else {}
+        except Exception:
+            self._slot_failed[day, hhmm] = self._slot_failed.get((day, hhmm), 0) + 1
+            if self._slot_failed[day, hhmm] >= HISTORY_TRIES:
+                self._tried.add((day, hhmm))
+            raise  # (tried again after the next reading)
+        self._slot_failed.pop((day, hhmm), None)
+        self._tried.add((day, hhmm))
+        return power, reclaimed
+
+    def _trusted(self) -> bool:
+        return self._panel_ok >= PANEL_CHECKS or bool(self.store.note("panels:trusted"))
+
+    async def _probe(self, today: str) -> bool:
+        """Does Tigo keep each panel's past readings, and do they add up to the system's power then? Tried at the
+        brightest time of each of the last days: at dawn and dusk Tigo often has nothing, which says nothing about
+        the rest."""
+        asked = {d for d, _ in self._tried}
+        best = None  # (a day asked about before?, its power, day, slot)
+        for day in reversed(_days(self._start, today)[-PANEL_PROBE_DAYS:]):
+            todo = [s for s in self._slots(day) if (day, s) not in self._tried]
+            if not todo:
+                continue
+            system = {t[11:16]: tot for t, tot, _, _ in self.store.system_power(day) if tot}
+            slot = max(todo, key=lambda s: system.get(s, 0.0))
+            row = (day not in asked, system.get(slot, 0.0), day, slot)
+            best = max(best, row) if best else row
+        if best is None:
+            if self._panel_bad > self._panel_ok:
+                self._give_up()
+            return False  # (nothing to try it on yet)
+        _new, _power, day, hhmm = best
+        power, _reclaimed = await self._ask_slot(day, hhmm)
+        near = [tot for t, tot, _, _ in self.store.system_power(day) if tot is not None and abs(_minute(t[11:16]) - _minute(hhmm)) <= PANEL_NEAR_MIN]
+        got = sum(power.values())
+        # (between the lowest and the highest the system's power was around then: clouds change it by the minute)
+        if power and near and min(near) - max(30.0, 0.35 * min(near)) <= got <= max(near) + max(30.0, 0.35 * max(near)):
+            self._panel_ok += 1  # (kept once it's trusted: it's asked for again then)
+            if self._panel_ok >= PANEL_CHECKS:
+                self.store.set_note("panels:trusted", "1")
+                self._tried.clear()  # (the ones that didn't add up before: once more)
+            self._panel_history(running=True)
             return True
         self._panel_bad += 1
+        logger.debug("Each panel at %s %s: %d panels, %.0f W, where the system made %s W", day, hhmm, len(power), got, near[:1])
         if self._panel_bad >= PANEL_MISSES:
-            self._panel_off = True
-            logger.info("Tigo didn't send each panel's readings for past times (or they didn't add up to "
-                        "the system's power), so each panel is estimated for days before the add-on read them")
-            self._panel_history(running=False, off=True)
-        return False
+            self._give_up()
+            return False
+        return True
+
+    def _give_up(self) -> None:
+        self._panel_off = self.today()  # (tried again tomorrow)
+        logger.info("Tigo didn't send each panel's readings for past times (or they didn't add up to "
+                    "the system's power), so each panel is estimated for days before the add-on read them")
+        self._panel_history(running=False, off=True)
 
     def _panel_history(self, running: bool, off: bool = False) -> None:
         h = dict(self.state.history or {})

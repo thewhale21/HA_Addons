@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.1 — Your history from the start
+
+- **Fix:** each panel's past readings might never be read from Tigo: the first ones tried were often at
+  dawn or dusk, which Tigo has nothing for, and after three of those the add-on took it that Tigo doesn't
+  keep any, again after each restart. It tries the brightest time of several days now, and again the
+  next day if that fails.
+- **Fix:** a past reading Tigo failed to send was left out for good. It's asked for again, and the days
+  already read are looked through once for any that are missing.
+- **Fix:** the **Panels** tab said **Not enough readings yet** with months of history. Until each panel's
+  readings through the day are in, it goes by each day's energy, which Tigo has from the start; and dull
+  winter days count too.
+- **Improvement:** the **Panels** and **Shading** tabs say how many days have been read so far.
+
 ## 0.8.0 — How well your panels perform, where shade falls, and warnings
 
 - **Feature:** a **Performance** tab: what the panels made as a share of what the

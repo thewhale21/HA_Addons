@@ -432,6 +432,8 @@ class Insights:
                 if len(ix) < 2:
                     continue
                 ratios: list = [[] for _ in ix]
+                refs = [self._reference(d, r, ix) or 0.0 for r in range(len(d.minutes))]
+                bright = min(0.12, max(0.03, 0.4 * max(refs, default=0.0)))  # (the best of a dull winter's day counts too)
                 for r in range(len(d.minutes)):
                     ref = self._reference(d, r, ix)
                     if ref is not None and ref >= 0.03 and d.clear[r] == -1:
@@ -439,7 +441,7 @@ class Insights:
                             v = d.n[r * k + i]
                             if v == v:
                                 cloudy[i].append(v / ref)
-                    if ref is None or ref < 0.12:
+                    if ref is None or ref < bright:
                         continue
                     for j, i in enumerate(ix):
                         v = d.n[r * k + i]
@@ -852,8 +854,8 @@ class Insights:
                         "watch": "Lower than usual lately: it isn't clear yet whether it's shade or the panel (cloudy weather will tell)"}[status]
                 row.update(status=status, since=since, text=text)
                 continue
-            if not use:
-                row.update(status="unknown", text="Not enough readings yet")
+            if len(use) < 5:
+                row.update(self._by_energy(i, g, days, mid, drop))
                 continue
             # Its best is fine, but its day isn't: something's in the way for longer than it was
             share = lambda d: (self.days[d].wh.get(i) or 0.0) / site.watts[i] * 1000 / mid[d, g]  # noqa: E731
@@ -861,6 +863,22 @@ class Insights:
             before = [share(d) for d in sunny[:-10]]
             if not (last and low(last[-1])) and len(recent) >= 4 and len(before) >= 10 and _median(recent) < 0.75 * _median(before):
                 row.update(status="shade", since=sunny[-5], text="It's fine at its best, but in shade for more of the day than it was")
+        return out
+
+    def _by_energy(self, i: int, g: str, days: list, mid: dict, drop: float) -> dict:
+        """A panel's health by each day's energy (which Tigo has from the start), while its readings through the
+        day aren't in: coarser, as a shaded day looks like a weak one."""
+        w = self.site.watts[i]
+        pts = [(d, (self.days[d].wh.get(i) or 0.0) / w * 1000 / mid[d, g]) for d in days[-400:] if (mid.get((d, g)) or 0) >= 100]
+        out = {"by": "energy", "trend": [[d, round(v, 3)] for d, v in pts]}
+        if len(pts) < 5:
+            return {**out, "status": "unknown", "text": "Not enough readings yet"}
+        now = _median([v for _d, v in pts[-10:]])
+        before = [v for _d, v in pts[:-10]][-60:]
+        usual = _median(before) if len(before) >= 10 else None
+        out.update(best=round(now, 3), usual=round(usual, 3) if usual else None, text="Judged by each day's energy, until its readings through the day are in")
+        if usual and now < usual * (1 - drop):
+            out.update(status="watch", since=pts[-10][0], text="Its share of the string's energy has dropped: its readings through the day will tell if that's shade")
         return out
 
     def _live_zero(self) -> dict:
