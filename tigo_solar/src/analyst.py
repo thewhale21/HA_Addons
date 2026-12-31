@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
+import os
 import time
 from typing import Optional
 
@@ -16,7 +17,8 @@ from src.weather import GAP_S, Weather
 logger = logging.getLogger(__name__)
 
 EVERY_S = 600
-FIRST_S = 20  # sooner than that while Home Assistant or Tigo hasn't answered yet
+FIRST_S = 5  # sooner than that while Home Assistant or Tigo hasn't answered yet
+KEEP_EVERY_S = 3 * 3600  # what's been worked out is written down this often, for a quick start
 SILENT_H = 4  # hours of daylight without a reading from Tigo
 BAD = ("stopped", "weak", "silent")
 
@@ -33,6 +35,11 @@ class Analyst:
         self.health: list = []
         self.whole: list = []
         self._stopping = False
+        self._asked = False  # Home Assistant's told where home is
+        self._kept = os.path.join(data_dir, "insights.bin") if data_dir else None
+        self._kept_at: Optional[float] = None
+        self._loaded = False
+        self._waited = 0
         self._more_weather = False
         self._one: set = set()  # strings that looked like two sides of a roof, but face the same way (shade)
         self._middles: tuple = (None, {})  # when they were last worked out, and each panel's middle of the day
@@ -40,13 +47,19 @@ class Analyst:
     # --- where and what ---------------------------------------------------------------------
 
     async def _ask_home(self) -> None:
-        if self.home is not None or self.link is None:
+        if self._asked or self.link is None:
             return
+        if self.home is None and self.store.note("home"):
+            lat, lon, currency = self.store.note("home").split(",")
+            self.home, self.currency = (float(lat), float(lon)), currency or None
         try:
             c = await self.link.query({"type": "get_config"})
             lat, lon = float(c["latitude"]), float(c["longitude"])
             self.currency = c.get("currency") or None
             self.home = (round(lat, 2), round(lon, 2)) if (lat, lon) != (0.0, 0.0) else None
+            if self.home:
+                self.store.set_note("home", f"{self.home[0]},{self.home[1]},{self.currency or ''}")  # (known at once after a restart)
+            self._asked = True
         except (ConnectionError, asyncio.TimeoutError, KeyError, TypeError, ValueError):
             pass  # (not connected yet: the next time)
 
@@ -90,6 +103,9 @@ class Analyst:
         if not self.collector.system["panels"] or not self.store.first_day():
             self._publish()
             return False
+        if self.settings.data["weather"] and self.place is None and self._waited < 6:
+            self._waited += 1  # (Home Assistant's link is a moment away: not all of it twice)
+            return False
         place = self.place
         self._more_weather = False
         if place:
@@ -106,10 +122,19 @@ class Analyst:
             self._middles = (key, await asyncio.to_thread(day_middles, self.store))
         site = self.site()
         self._publish(working=True)
+        if not self._loaded and self._kept:
+            await asyncio.to_thread(self.insights.load, self._kept)
+        self._loaded = True
         job = asyncio.ensure_future(asyncio.to_thread(self.insights.update, site, lambda: self._stopping))
         while not (await asyncio.wait({job}, timeout=1))[0]:
             self._publish(working=True)
-        await job
+        changed = await job
+        if self._kept and changed and (self._kept_at is None or time.monotonic() - self._kept_at > KEEP_EVERY_S):
+            self._kept_at = time.monotonic()
+            try:
+                await asyncio.to_thread(self.insights.save, self._kept)
+            except Exception:
+                logger.warning("Couldn't keep what was worked out: it's worked out again after a restart", exc_info=True)
         if self._same_way():
             return await self.step()
         self.health = await asyncio.to_thread(self.insights.health, self.settings.data["sensitivity"])

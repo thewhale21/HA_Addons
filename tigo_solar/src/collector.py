@@ -99,6 +99,7 @@ class Collector:
         self._panel_off = ""  # the day Tigo turned out not to keep it: not asked again that day
         self._tried: set = set()  # slots Tigo answered for, or left out after HISTORY_TRIES failures
         self._order: tuple = (None, [])  # (what it's for, the days)
+        self._empty: dict = {}  # day -> how many of its times Tigo had nothing for, before any it had
         self._slot_failed: dict = {}  # (day, slot) -> how often asking for it failed
         self._failed: dict = {}  # a past month or day -> how often reading it failed (see HISTORY_TRIES)
 
@@ -238,6 +239,13 @@ class Collector:
 
     async def backfill_step(self) -> bool:
         """Read one more piece of history. False when there's nothing left."""
+        if not self.store.note("days:rechecked"):
+            # (once: days read without each panel's energy are asked for again, in case Tigo has it after all)
+            again = [d for d in self.store.days_without_panels() if d < self.today()]
+            if again:
+                logger.info("Asking Tigo again for each panel's energy on %d days, from %s", len(again), again[0])
+                self.store.undo_done(again, "day")
+            self.store.set_note("days:rechecked", "1")
         start = await self.find_start()
         today = self.today()
         if not start:
@@ -335,7 +343,16 @@ class Collector:
                     self.store.mark_done(day, "panels")
                 continue
             hhmm = todo[0]
+            first = day != today and not self.store.panel_power(day)
+            if first:  # (the brightest time first: if Tigo has nothing for that, it hasn't the day)
+                system = {t[11:16]: tot for t, tot, _, _ in self.store.system_power(day) if tot}
+                hhmm = max(todo, key=lambda s: system.get(s, 0.0))
             power, reclaimed = await self._ask_slot(day, hhmm)
+            if first and not power:
+                self._empty[day] = self._empty.get(day, 0) + 1
+                if self._empty[day] >= 2 and not any(d == day for d, _ in self._slot_failed):
+                    logger.debug("Tigo has no readings of each panel for %s", day)
+                    self.store.mark_done(day, "panels")
             if power:
                 self.store.put_panel_power(f"{day} {hhmm}", power, reclaimed)
             self._panel_history(running=True)
@@ -420,6 +437,7 @@ class Collector:
         h["panels_off"] = off
         h["panel_power_from"] = self.store.panel_power_since()
         h["panels_done"] = self.store.done_count("panels")
+        h["panel_energy_from"] = self.store.panel_energy_since()
         # (about: 40 slots a day, two requests each)
         h["panels_hours"] = round(max(0, (h.get("days") or 0) - h["panels_done"]) * 40 * (2 * BACKFILL_GAP_S + 1.5) / 3600, 1)
         self.state.history = h
@@ -429,7 +447,7 @@ class Collector:
         old = self.state.history or {}
         self.state.history = {"from": start, "done": done, "days": len(days), "running": running and done < len(days),
                               "panel_power_from": self.store.panel_power_since(),
-                              **{k: old[k] for k in ("panels_running", "panels_off", "panels_done", "panels_hours") if k in old}}
+                              **{k: old[k] for k in ("panels_running", "panels_off", "panels_done", "panels_hours", "panel_energy_from") if k in old}}
 
     # --- the loop --------------------------------------------------------------------
 

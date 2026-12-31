@@ -337,3 +337,49 @@ def test_dull_december_and_no_past_readings_still_say_something():
     store._db.execute("DELETE FROM panel_power")
     h = _health(ready(store, "2026-12-31"))
     assert h["A5"]["status"] == "stopped" and all(h[n]["status"] == "ok" and h[n]["by"] == "energy" for n in h if n != "A5")
+
+
+def _months_with_only_the_system(store, panels_from, energy_from):
+    """What Tigo has for some systems: the whole system's from the start, each panel's only for the last weeks."""
+    store._db.execute("INSERT INTO system_power SELECT STRFTIME('%Y-%m-%d %H:%M', ts, '-8 minutes'), SUM(power), SUM(power), 0 FROM panel_power GROUP BY ts")
+    store._db.execute("DELETE FROM panel_power WHERE ts < ?", (panels_from,))
+    store._db.execute("DELETE FROM panel_energy WHERE day < ?", (energy_from,))
+
+
+def test_the_months_with_only_the_systems_figures_count_too():
+    store = Store(None)
+    fill(store, "2026-04-27", 248, weather_error=0.12, shade=lambda p, az, el: 0.0 if 100 <= az <= 135 and el < 30 else 1.0)
+    _months_with_only_the_system(store, "2026-12-14", "2026-11-01")
+    ins = ready(store, "2026-12-31")
+    a, b = ins.fits["String A"], ins.fits["String B"]
+    assert abs(a[0] - 90) <= 15 and abs(b[0] - 270) <= 15 and abs(a[1] - 30) <= 10  # (from the system's power alone)
+    p = ins.performance("2026-01-01", "2026-12-31")
+    assert len(p["months"]) == 9 and all(0.7 < m["performance"] < 1.05 for m in p["months"]) and p["months"][2]["shade"] is None
+    s = ins.shading("2026-01-01", "2026-12-31")
+    assert s["days"] < 20 and s["coarse"] > 200 and {g[0] for g in s["grid"]} == {f"2026-{m:02d}" for m in range(4, 13)}
+    rough = [x for x in s["sky"] if len(x) > 4]
+    wall = [x for x in rough if 100 <= x[0] < 135 and 10 <= x[1] < 25]
+    rest = [x for x in rough if not 90 <= x[0] < 145 or x[1] >= 35]
+    assert len(wall) > 10 and all(x[2] > 0.25 for x in wall) and sum(x[2] > 0 for x in rest) < 0.05 * len(rest)
+    assert all(h["status"] == "ok" for h in ins.health()) and ins.whole() == []
+    assert not [x for x in ins.shading("2026-01-01", "2026-12-31", [1])["sky"] if len(x) > 4]  # (one panel: only its own)
+
+
+def test_what_was_worked_out_is_kept_over_a_restart(tmp_path, monkeypatch):
+    store, path = Store(None), str(tmp_path / "insights.bin")
+    fill(store, "2026-05-01", 40, shade=tree)
+    ins = ready(store, "2026-06-01")
+    ins.save(path)
+    again, asked = Insights(store, lambda: "2026-06-01"), []
+    from src import insights as mod
+    real = mod.work_out
+    monkeypatch.setattr(mod, "work_out", lambda st, site, day, **k: asked.append(day) or real(st, site, day, **k))
+    assert again.load(path)
+    again.update(Site(panels(), PLACE, ZONE))
+    assert asked == ["2026-06-01"] and again.shading("2026-05-01", "2026-05-31") == ins.shading("2026-05-01", "2026-05-31")
+    for bad in (b"", b"junk"):
+        open(path, "wb").write(bad)
+        assert Insights(store, lambda: "2026-06-01").load(path) is False
+    ins.save(path)
+    monkeypatch.setattr(mod.Insights, "_code", staticmethod(lambda: "newer"))
+    assert Insights(store, lambda: "2026-06-01").load(path) is False

@@ -164,7 +164,7 @@ def day_middles(store, days: int = 40) -> dict:
 class Day:
     """One day worked out. n: each reading's panels, one after another, as a share of their rated watts."""
 
-    __slots__ = ("day", "wh", "expected", "minutes", "sky", "clear", "light", "n", "cold")
+    __slots__ = ("day", "wh", "expected", "minutes", "sky", "clear", "light", "n", "cold", "total", "system")
 
     def __init__(self, day: str) -> None:
         self.day = day
@@ -176,10 +176,12 @@ class Day:
         self.light = array("f")  # what each string should make at each reading (share of its rated watts), or nan
         self.n = array("f")
         self.cold = False
+        self.total: Optional[float] = None  # the system's energy, where Tigo hasn't each panel's
+        self.system = array("f")  # and its power every 15 minutes: minute, azimuth, elevation, clear?, what it should be, what it was (W)
 
     @property
     def made(self) -> float:
-        return sum(self.wh.values())
+        return sum(self.wh.values()) if self.wh else self.total or 0.0
 
 
 def work_out(store, site: Site, day: str, until: Optional[float] = None) -> Day:
@@ -189,6 +191,8 @@ def work_out(store, site: Site, day: str, until: Optional[float] = None) -> Day:
     for _d, p, wh in store.panel_energy(day, day):
         if p in place_of and wh is not None:
             out.wh[place_of[p]] = max(0.0, wh)
+    if not out.wh:
+        out.total = next((tot for _d, tot, *_ in store.system_energy(day, day) if tot is not None), None)
     start = site.utc(day, 0)
     hours = store.weather(start, start + 26 * 3600) if site.place else {}
 
@@ -248,6 +252,17 @@ def work_out(store, site: Site, day: str, until: Optional[float] = None) -> Day:
         for i, watts in enumerate(site.watts):
             v = vals.get(i)
             out.n.append(NAN if v is None else max(0.0, v) / watts)
+    if len(out.minutes) < 8 and hours and site.place and all(g in site.planes for g in site.groups):
+        rated = sum(site.watts)
+        for m, power in store.system_quarters(day):
+            ts = site.utc(day, m)
+            w = weather_at(ts)
+            az, el = sun.position(ts, *site.place)
+            if not w or el < LOW_SUN:
+                continue
+            want = sum(sun.per_watt(sun.on_panel(az, el, w[0], w[1], w[2], *site.planes[g])[0], w[3]) * site.kw[g] * 1000 for g in site.groups)
+            if want > 0.08 * rated:
+                out.system.extend((m, az, el, 1 if w[1] >= CLEAR_DNI else 0, want, power))
     return out
 
 
@@ -295,6 +310,59 @@ def learn_plane(samples: list) -> Optional[tuple]:
     return float(f1), float(t1), max(0.0, min(1.0, fit))
 
 
+def _fit(xs: list, ys: list) -> float:
+    """How far k * xs is from ys with the best k, a usual k being likelier."""
+    xx = sum(x * x for x in xs)
+    if xx <= 0:
+        return 1e9
+    k = sum(x * y for x, y in zip(xs, ys)) / xx
+    return sum((y - k * x) ** 2 for x, y in zip(xs, ys)) * (1 + 0.2 * ((k - 0.88) / 0.1) ** 2)
+
+
+def _shine(s: list, facing: float, tilt: float) -> list:
+    return [sun.per_watt(sun.on_panel(p[0], p[1], p[2], p[3], p[4], facing, tilt)[0], p[5]) for p in s]
+
+
+def plane_error(samples: list, facing: float, tilt: float) -> float:
+    s = samples[::max(1, len(samples) // 500)]
+    return _fit(_shine(s, facing, tilt), [p[6] for p in s]) / max(1, len(s))
+
+
+def learn_two(samples: list, parts: list) -> Optional[tuple]:
+    """(facing, facing, tilt, how well it fits 0-1, error) for a system on two sides of a roof of the same slope, from its
+    whole power; parts: each side's share of the rated watts."""
+    s = samples[::max(1, len(samples) // 500)]
+    best = None
+    for turn in range(2):
+        ys, shine = [p[6] for p in s], {}
+
+        def light(f, t):
+            f %= 360
+            if (f, t) not in shine:
+                shine[f, t] = _shine(s, f, t)
+            return shine[f, t]
+
+        def error(a, b, t):
+            return _fit([parts[0] * x + parts[1] * y for x, y in zip(light(a, t), light(b, t))], ys)
+
+        even = abs(parts[0] - parts[1]) < 0.02
+        found = min((error(a, b, t), a, b, t) for t in (15, 30, 45) for a in range(0, 360, 20) for b in range(a if even else 0, 360, 20))
+        for step in (10, 5):
+            _e, a, b, t = found
+            found = min((error(a + x, b + y, t + z), a + x, b + y, t + z) for x in (-step, 0, step) for y in (-step, 0, step) for z in (-step, 0, step) if 5 <= t + z <= 80)
+        e, a, b, t = found
+        xs = [parts[0] * x + parts[1] * y for x, y in zip(light(a, t), light(b, t))]
+        k = sum(x * y for x, y in zip(xs, ys)) / (sum(x * x for x in xs) or 1)
+        mean = sum(ys) / len(ys)
+        fit = 1 - sum((y - k * x) ** 2 for x, y in zip(xs, ys)) / (sum((y - mean) ** 2 for y in ys) or 1)
+        best = (a % 360, b % 360, t, max(0.0, min(1.0, fit)), e / len(s))
+        keep = [p for p, x in zip(s, xs) if p[6] >= 0.7 * k * x]  # (once more without the times in shade)
+        if len(keep) < FIT_MIN / 2 or len(keep) == len(s):
+            break
+        s = keep
+    return tuple(float(v) for v in best)
+
+
 class Insights:
     """All the days, worked out and kept. update() does what's changed (in a thread: it takes a while the
     first time); the rest read it."""
@@ -312,6 +380,7 @@ class Insights:
         self._cache: dict = {}
         self._learned: tuple = ("", 0)  # when, and from how many days
         self._day = ""
+        self._system_scale: Optional[float] = None
         self.lock = threading.RLock()  # (what's below is read from the page's threads while this one works)
 
     # --- the first pass: each day by itself ---------------------------------------------
@@ -324,9 +393,10 @@ class Insights:
         same = self.site is not None and (self.site.place, self.site.ids, self.site.group) == (site.place, site.ids, site.group)
         if site.place and any(g not in site.set_planes for g in site.groups):
             # (learned once there's enough, and again when there's a good deal more to learn from)
-            much = len([d for d, m in marks.items() if d in weather and m.count("/") > 1])  # (with each panel's readings)
+            # (days with each panel's readings say more than those with only the system's)
+            much = sum(3 if m.count("/") > 1 else 1 for d, m in marks.items() if d in weather)
             missing = any(g not in self.fits for g in site.groups)
-            if not same or much >= 1.3 * self._learned[1] + 1 or missing and self._learned[0] != today:
+            if not same or much >= 1.3 * self._learned[1] + 1 or missing and (self._learned[0] != today or much >= self._learned[1] + 9):
                 if not same:
                     self.fits = {}
                 self.fits.update(self._learn(site, sorted(marks)))
@@ -368,6 +438,7 @@ class Insights:
     def _learn(self, site: Site, days: list) -> dict:
         """Each string's facing and tilt from its clear readings."""
         samples: dict = {g: [] for g in site.groups}
+        span: dict = {g: [] for g in site.groups}
         place_of = {p: i for i, p in enumerate(site.ids)}
         for d in days[-500:]:
             rows: dict = {}
@@ -391,15 +462,91 @@ class Insights:
                 for g, ix in site.of.items():
                     have = sorted(vals[i] / site.watts[i] for i in ix if i in vals)
                     if have and have[-1] > 0.02:
+                        span[g] = [span[g][0] if span[g] else d, d]
                         samples[g].append((az, el, w[0], w[1], w[2], w[3], have[-2] if len(have) > 3 else have[-1]))
             time.sleep(0.001)
         out = {}
+        # (a few weeks of one season leave the slope open: the system's power has all of them)
+        wide = all(x and (datetime.date.fromisoformat(x[1]) - datetime.date.fromisoformat(x[0])).days >= 120 for x in span.values())
+        whole = {} if wide else self._learn_whole(site, days, samples)
         for g, s in samples.items():
-            fit = learn_plane(s)
+            fit = whole.get(g) or learn_plane(s)
             if fit and fit[2] >= 0.35:
                 out[g] = fit
                 logger.info("%s faces about %d degrees at a tilt of about %d (fit %.0f%%)", g, *fit[:2], fit[2] * 100)
         return out
+
+    def _learn_whole(self, site: Site, days: list, samples: dict) -> dict:
+        """Each string's facing and tilt from the whole system's power, which Tigo has from the first day: one way
+        for all of them, or two for two strings. `samples`: each string's own, to tell which is which."""
+        rated, all_ = sum(site.watts), []
+        for d in days[-400:]:
+            start = site.utc(d, 0)
+            hours = self.store.weather(start, start + 26 * 3600)
+            for m, power in self.store.system_quarters(d) if hours else ():
+                ts = site.utc(d, m)
+                w = hours.get(int(-(-ts // 3600) * 3600))
+                if w and w[1] >= CLEAR_DNI:
+                    az, el = sun.position(ts, *site.place)
+                    if el >= 8:
+                        all_.append((az, el, w[0], w[1], w[2], w[3], power / rated, d))
+            time.sleep(0.001)
+        if len(all_) < FIT_MIN or (datetime.date.fromisoformat(all_[-1][7]) - datetime.date.fromisoformat(all_[0][7])).days < 60:
+            return {}
+        one = learn_plane(all_)
+        if not one:
+            return {}
+        if len(site.groups) == 2:
+            two = learn_two(all_, [site.kw[g] / sum(site.kw.values()) for g in site.groups])
+            if two and two[4] < 0.7 * plane_error(all_, one[0], one[1]):
+                a, b = site.groups
+                ways = [((two[0], two[2]), (two[1], two[2])), ((two[1], two[2]), (two[0], two[2]))]
+                if len(samples[a]) < 4 or len(samples[b]) < 4:
+                    return {}  # (which is which isn't known yet)
+                p = min(ways, key=lambda w: plane_error(samples[a], *w[0]) + plane_error(samples[b], *w[1]))
+                return {a: (*p[0], two[3]), b: (*p[1], two[3])}
+        return {g: one for g in site.groups} if one[2] >= 0.6 else {}
+
+    # --- keeping it over a restart ------------------------------------------------------------
+
+    @staticmethod
+    def _code() -> str:
+        """Changes when what's worked out could: the kept days are only good for the same code."""
+        import hashlib
+        import os
+
+        here = os.path.dirname(os.path.abspath(__file__))
+        return hashlib.sha256(b"".join(open(os.path.join(here, f), "rb").read() for f in ("insights.py", "sun.py"))).hexdigest()
+
+    def save(self, path: str) -> None:
+        import os
+        import pickle
+
+        with self.lock:
+            data = pickle.dumps({"code": self._code(), "days": self.days, "marks": self._marks, "key": self._key, "fits": self.fits,
+                                 "learned": self._learned, "site": self.site}, protocol=4)
+        with open(path + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(path + ".tmp", path)
+
+    def load(self, path: str) -> bool:
+        """The days worked out before the restart (in the add-on's own folder). False: work them out again."""
+        import pickle
+
+        try:
+            with open(path, "rb") as f:
+                data = pickle.load(f)
+            if data["code"] != self._code():
+                return False
+            self.days, self._marks, self._key, self.fits = data["days"], data["marks"], data["key"], data["fits"]
+            self._learned, self.site = data["learned"], data["site"]
+            return True
+        except FileNotFoundError:
+            return False
+        except Exception:
+            logger.info("What was worked out before the restart is unreadable: working it out again")
+            self.days, self._marks, self._key, self.fits, self.site = {}, {}, "", {}, None
+            return False
 
     # --- the second pass: what a panel can do, and where shade comes from --------------------
 
@@ -422,6 +569,9 @@ class Insights:
         k, G = len(site.ids), len(site.groups)
         today = self._today()
         past = [self.days[d] for d in sorted(self.days) if d < today]
+        high = [d.system[n + 5] / d.system[n + 4] for d in past for n in range(0, len(d.system), 6)
+                if d.system[n + 3] and d.system[n + 2] >= 15 and d.system[n + 4] > 0]
+        self._system_scale = min(1.3, max(0.5, _q(high, 0.6))) if len(high) >= 40 else None
         # Each panel's best part of each day, next to its string's
         best: dict = {}  # day -> [ratio or None for each panel]
         dull: dict = {}  # day -> [its ratios while it was cloudy, for each panel]
@@ -566,9 +716,9 @@ class Insights:
         if have < 0.6 * all_:
             return {"shade": shade, "fault": fault}  # (only part of the day's been read)
         for i in range(k):
-            bad = i in faults or not d.wh.get(i) and lost[i] > 50
+            bad = i in faults or d.wh and not d.wh.get(i) and lost[i] > 50
             shade[i], fault[i] = (0.0, lost[i]) if bad else (lost[i], 0.0)
-        return {"shade": shade, "fault": fault}
+        return {"shade": shade, "fault": fault, "read": read}
 
     # --- performance ------------------------------------------------------------------------
 
@@ -581,7 +731,7 @@ class Insights:
             if not start <= day <= end or not kwp:
                 continue
             d = self.days[day]
-            if not d.wh:
+            if not d.wh and d.total is None:
                 continue
             r = (self.result.get("days") or {}).get(day) or {}
             total = lambda k: None if not r or any(v is None for v in r[k]) else sum(r[k])  # noqa: E731
@@ -713,7 +863,7 @@ class Insights:
             known += 1
             for i in range(k):
                 lost[i] += res["shade"][i]
-                made[i] += d.wh.get(i) or 0.0
+                made[i] += (d.wh.get(i) or 0.0) if d.wh else res["read"][i]
             for gi, (g, ix) in enumerate(site.of.items()):
                 use = [i for i in ix if i in pick and not res["fault"][i]]
                 if not use:
@@ -739,18 +889,51 @@ class Insights:
                         c[0] += a
                         c[1] += b
                         c[2] += 1
-        out = {"start": start, "end": end, "days": known, "of": base,
+        coarse = 0
+        if not chosen:
+            coarse = self._system_shade(start, end, sky, grid)
+        out = {"start": start, "end": end, "days": known, "of": base, "coarse": coarse,
                "panels": [{"id": site.ids[i], "lost": round(lost[i]), "made": round(made[i]),
                            "share": round(lost[i] / (lost[i] + made[i]), 4) if lost[i] + made[i] > 0 else None} for i in range(k)],
-               "sky": [[az * BIN_AZ, el * BIN_EL, round(1 - c[0] / c[1], 3), c[2]] for (az, el), c in sorted(sky.items()) if c[2] >= 2],
+               "sky": [[az * BIN_AZ, el * BIN_EL, round(1 - c[0] / c[1], 3), c[2], *c[3:]] for (az, el), c in sorted(sky.items()) if c[2] >= 2],
                "bin": [BIN_AZ, BIN_EL], "has_sky": bool(site.place and self.store.weather_span()),
-               "grid": [[m, s * 30, round(1 - c[0] / c[1], 3), round((c[1] - c[0]) / 4)] for (m, s), c in sorted(grid.items())]}
+               "grid": [[m, s * 30, round(1 - c[0] / c[1], 3), round((c[1] - c[0]) / 4), *c[2:]] for (m, s), c in sorted(grid.items())]}
         s = [i for i in range(k) if i in pick]
         L, M = sum(lost[i] for i in s), sum(made[i] for i in s)
         out["lost"], out["share"] = round(L), round(L / (L + M), 4) if L + M > 0 else None
         out["paths"] = self._paths() if site.place else []
         self._cache[key] = out
         return out
+
+    def _system_shade(self, start: str, end: str, sky: dict, grid: dict) -> int:
+        """Fills in the parts of the sky and the months without each panel's readings from the whole system's power
+        against the weather, on clear days: coarser, so it's by the middle of many readings, and small losses are
+        left out. Marked with a 1 at the end. Returns how many days it went by."""
+        scale = self._system_scale
+        if not scale:
+            return 0
+        months = {m for m, _ in grid}
+        bins, slots, days = {}, {}, 0
+        for day in sorted(self.days):
+            x = self.days[day].system
+            if not start <= day <= end or not x or day >= self._today():
+                continue
+            days += 1
+            for n in range(0, len(x), 6):
+                minute, az, el, clear, want, got = x[n:n + 6]
+                if clear and want > 0:
+                    v = (got / (want * scale), want * scale)
+                    bins.setdefault((int(az // BIN_AZ), int(el // BIN_EL)), []).append(v)
+                    if day[:7] not in months:
+                        slots.setdefault((day[:7], int(minute) // 30), []).append(v)
+        for found, into, tail in ((bins, sky, True), (slots, grid, False)):
+            for key, v in found.items():
+                if key in into or len(v) < BIN_MIN:
+                    continue
+                lost = 1 - _median([a for a, _ in v])
+                lost, all_ = (lost if lost >= 0.15 else 0.0), sum(b for _, b in v)
+                into[key] = [all_ * (1 - lost), all_, *([len(v)] if tail else []), 1]
+        return days
 
     def _paths(self) -> list:
         """The sun's way across the sky on the longest day, at the equinoxes and on the shortest."""
@@ -926,9 +1109,11 @@ class Insights:
             kw = site.kw[g] if g else sum(site.kw.values())
             pts = []
             for d in days:
+                if g and not d.wh:
+                    continue
                 e = d.expected[g] if g else sum(d.expected.values())
                 if e >= 900 * kw:
-                    pts.append((d.day, sum(d.wh.get(i) or 0.0 for i in ix) / e, d.cold))
+                    pts.append((d.day, (sum(d.wh.get(i) or 0.0 for i in ix) if g else d.made) / e, d.cold))
             if len(pts) < 14:
                 continue
             # (days already far below don't count towards what's usual, however long it lasts)
@@ -961,6 +1146,12 @@ class _NoReadings:
         self.weather = store.weather
 
     def panel_energy(self, *_):
+        return []
+
+    def system_energy(self, *_):
+        return []
+
+    def system_quarters(self, *_):
         return []
 
     def panel_power(self, *_):

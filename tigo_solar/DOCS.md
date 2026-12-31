@@ -151,6 +151,12 @@ Tigo a bit at a time: the last two weeks, then the sunniest day of each week or
 so all the way back, then the rest. The whole year shows in a few hours, and
 is complete in a day or two; the page says how far it's got.
 
+Tigo may have each panel's figures only for the last couple of months, and
+the whole system's from the first day. For the days without, the two maps go
+by the system's power against the weather on clear days. That's coarser: it
+shows where and when a good part of the system is in shade, not which panels,
+and leaves out losses under 15%. The page says how many days that is.
+
 ## Panels, and the warnings
 
 Each panel is compared with the others in its string in the *best* part of
@@ -215,7 +221,8 @@ these.
 
 In the add-on's own folder (kept across updates and in backups):
 `tigo.db` (the history, and the weather), `layout.json` (where you've moved
-panels), `alerts.json` (the warnings given) and `settings.json` (what you
+panels), `alerts.json` (the warnings given),
+`insights.bin` (what's been worked out) and `settings.json` (what you
 set in Settings). Your Tigo password is only in the add-on's
 options and only sent to Tigo.
 
@@ -228,6 +235,9 @@ options and only sent to Tigo.
   add-on tries again after 1, 2, 5 and then 10 minutes, and the history
   carries on where it stopped. A past day it fails on 3 times is left out
   until the add-on next starts.
+- **Slow after an update:** what's been worked out is kept over a restart, but an
+  update that changes how it's worked out does it all again, which can take a
+  few minutes. The page says how far it's got.
 - **A damaged history** (a failing SD card, say) is kept as
   `tigo.db.damaged` and read from Tigo again.
 - **No performance or forecast:** the weather is off, it's still learning

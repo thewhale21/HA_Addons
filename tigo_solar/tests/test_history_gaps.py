@@ -100,3 +100,29 @@ def test_the_sunniest_days_all_the_way_back_come_first():
     assert sorted(order) == days and order[:14] == days[-14:][::-1]
     first = order[14:14 + 28]
     assert min(first) < "2026-04-08" and all(days.index(d) % 8 == 3 for d in first[1:])
+
+
+def test_a_day_tigo_has_no_panels_for_isnt_asked_for_all_through():
+    c, _state, store = _collector()
+
+    async def go():
+        await c.poll()
+        while await c.backfill_step():
+            pass
+        store._db.execute("DELETE FROM panel_energy WHERE day = '2026-11-12'")
+        store._db.execute("DELETE FROM notes")
+        assert await c.backfill_step() and store.panel_energy("2026-11-12", "2026-11-12")  # (asked for again, once)
+        while await c.backfill_step():
+            pass
+        real, asked = c.client.lastvalue, []
+
+        async def lastvalue(day, kind, hhmm):
+            asked.append(day)
+            return {"dataset": {}} if day == "2026-11-12" else await real(day, kind, hhmm)
+
+        c.client.lastvalue = lastvalue
+        while await c.panel_history_step():
+            pass
+        assert asked.count("2026-11-12") <= 3 and store.is_done("2026-11-12", "panels") and store.is_done("2026-11-11", "panels")
+
+    asyncio.run(go())

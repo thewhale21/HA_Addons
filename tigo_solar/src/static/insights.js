@@ -161,8 +161,9 @@ function roofSvg(svg, fill, text, title, on) {
   svg.innerHTML = panels.map((p) => `<g class="pnl ${on(p) ? '' : 'off'}" data-id="${p.id}" transform="translate(${p.left},${p.top})" tabindex="0" role="button" aria-label="${esc(title(p))}"><rect class="f" width="${w}" height="${h}" rx="5" fill="${fill(p)}" stroke="var(--divider)" stroke-width="1.5"><title>${esc(title(p))}</title></rect>`
     + `<text x="${w / 2}" y="${h / 2 - fs * 0.2}" text-anchor="middle" style="font-size:${fs}px">${esc(p.label)}</text><text class="v" x="${w / 2}" y="${h / 2 + fs}" text-anchor="middle" style="font-size:${fs * 0.85}px">${esc(text(p))}</text></g>`).join('');
 }
+const insBusy = () => { const p = ins().progress; return `Working it out${p !== null && p !== undefined ? `: ${pct(p)}` : ''}. After an update this can take a few minutes.`; };
 function shadeWords(s) {
-  if (!s.days) return ins().version ? 'No days with each panel\'s readings in this time yet: they\'re read from Tigo a bit at a time.' : 'Working it out…';
+  if (!s.days && !s.coarse) return ins().version ? 'No days with each panel\'s readings in this time yet: they\'re read from Tigo a bit at a time.' : insBusy();
   if (s.share !== null && s.share < 0.01) return 'Hardly any shade: less than 1% lost.';
   const out = [], heavy = s.sky.filter((b) => b[2] >= 0.25).sort((x, y) => x[0] - y[0]), places = [];
   heavy.forEach((b) => { const p = places[places.length - 1]; if (p && b[0] - p[p.length - 1][0] <= 15) p.push(b); else places.push([b]); });
@@ -198,7 +199,7 @@ function drawSky(s) {
   box.innerHTML = svgOf(f, g, 'Where in the sky the sun is when the panels are in shade');
   hover(box, (x, y) => {
     const b = s.sky.find(([az, el]) => x >= X(turn(az)) && x < X(turn(az) + 5) && y <= Y(el) && y > Y(el + 5)); if (!b) return null;
-    return `<b>${pct(b[2])} lost</b><br>with the sun ${compass(b[0] + 2.5)} (${b[0]}–${b[0] + 5}°), ${b[1]}–${b[1] + 5}° high<br><span class="muted">${b[3]} clear readings</span>`;
+    return `<b>${pct(b[2])} lost${b[4] ? ' (by the whole system)' : ''}</b><br>with the sun ${compass(b[0] + 2.5)} (${b[0]}–${b[0] + 5}°), ${b[1]}–${b[1] + 5}° high<br><span class="muted">${b[3]} clear readings</span>`;
   });
 }
 const CIRCLE = 45 * 8;
@@ -213,7 +214,7 @@ function drawShadeGrid(s) {
   box.innerHTML = svgOf(f, g, 'Shade by the month and the time of day');
   hover(box, (x, y) => {
     const m = months[Math.floor((x - f.L) / cw)], t = m0 + Math.floor((f.B - y) / ch) * 30, c = s.grid.find((q) => q[0] === m && q[1] === t);
-    return c ? `<b>${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}, ${hhmm(t)}–${hhmm(t + 30)}</b><br>${pct(c[2])} lost to shade<br><span class="muted">${kwh(c[3], 1)} that month</span>` : null;
+    return c ? `<b>${MONTHS[+m.slice(5) - 1]} ${m.slice(0, 4)}, ${hhmm(t)}–${hhmm(t + 30)}</b><br>${pct(c[2])} lost to shade<br><span class="muted">${c[4] ? 'By the whole system, on clear days' : `${kwh(c[3], 1)} that month`}</span>` : null;
   });
 }
 function drawShading() {
@@ -227,7 +228,8 @@ function drawShading() {
   const on = pickedIds();
   roofSvg($('s-roof'), (p) => by[p.id] && by[p.id].share !== null ? shadeCol(by[p.id].share * 2) : 'var(--hover)', (p) => by[p.id] ? pct(by[p.id].share, 1) : '—', (p) => `Panel ${p.label}: ${by[p.id] && by[p.id].share !== null ? `${pct(by[p.id].share, 1)} lost to shade (${kwh(by[p.id].lost, 1)})` : 'not known yet'}`, (p) => !on || on.includes(p.id));
   drawSky(s); drawShadeGrid(s);
-  $('s-part').textContent = s.days < 0.9 * s.of ? `${readingPast().trim()} These two fill in as they arrive.` : ''; $('s-part').hidden = !$('s-part').textContent.trim();
+  const since = ((state && state.history) || {}).panel_energy_from, from = ((state && state.history) || {}).from, short = since && from && since > isoShift(from, 7);
+  $('s-part').textContent = s.days < 0.9 * s.of ? [readingPast().trim(), short ? `Tigo has each panel's own figures from ${dayYear(since)}.` : '', s.coarse ? `Where there are no readings of each panel, these two go by the whole system's power against the weather (${s.coarse} days), which is coarser.` : ''].filter(Boolean).join(' ') : ''; $('s-part').hidden = !$('s-part').textContent.trim();
 }
 function pickedIds() {
   const panels = (state && state.panels) || [];

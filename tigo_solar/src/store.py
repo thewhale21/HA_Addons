@@ -180,9 +180,29 @@ class Store:
         out: dict = {}
         for day, n, total in self._read("SELECT day, COUNT(*), ROUND(SUM(wh), 1) FROM panel_energy GROUP BY day"):
             out[day] = f"{n}/{total}"
+        for day, total in self._read("SELECT day, ROUND(total) FROM system_energy WHERE total IS NOT NULL"):
+            out.setdefault(day, f"s{total}")  # (only the system's: Tigo hasn't each panel's)
         for day, n in self._read("SELECT SUBSTR(ts, 1, 10), COUNT(*) FROM panel_power GROUP BY 1"):
             out[day] = f"{out.get(day, '')}/{n}"
         return out
+
+    def system_quarters(self, day: str) -> list[tuple]:
+        """[(minute, W)]: the system's power over each 15 minutes, by its middle."""
+        rows = self._read("SELECT (CAST(SUBSTR(ts, 12, 2) AS INTEGER) * 60 + CAST(SUBSTR(ts, 15, 2) AS INTEGER)) / 15, AVG(total) "
+                          "FROM system_power WHERE ts >= ? AND ts < ? AND total IS NOT NULL GROUP BY 1", (day, day + "~"))
+        return [(q * 15 + 7, w) for q, w in rows]
+
+    def days_without_panels(self) -> list[str]:
+        """The days read that have the system's energy, but none of each panel's."""
+        return [r[0] for r in self._read("SELECT day FROM system_energy WHERE total > 0 AND day IN (SELECT day FROM done WHERE kind = 'day') "
+                                         "AND day NOT IN (SELECT day FROM panel_energy) ORDER BY day")]
+
+    def undo_done(self, days: list, kind: str) -> None:
+        self._write("DELETE FROM done WHERE day = ? AND kind = ?", [(d, kind) for d in days])
+
+    def panel_energy_since(self) -> Optional[str]:
+        rows = self._read("SELECT MIN(day) FROM panel_energy WHERE wh > 0")
+        return rows[0][0] if rows else None
 
     def best_power(self) -> Optional[tuple]:
         rows = self._read("SELECT ts, total FROM system_power ORDER BY total DESC LIMIT 1")

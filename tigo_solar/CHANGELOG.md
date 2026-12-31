@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.8.3 — Every month since the start, and quick after a restart
+
+- **Fix:** days that Tigo has no figures of each panel for (it can keep them for a couple of months only) were
+  left out of everything. The **Performance** tab uses the whole system's energy for those now, so it goes
+  back to the first day.
+- **Feature:** **Where it comes from** and **When it falls** on the **Shading** tab use the whole system's
+  power against the weather for the days without each panel's readings, so they cover the whole year. That's
+  coarser, and the page says so.
+- **Improvement:** which way your strings face is learned from the system's power since the first day, not only
+  the last weeks, so the performance is right sooner.
+- **Improvement:** what's been worked out is kept over a restart, so the pages are there within seconds, not
+  minutes. While it is working things out, the page says how far it's got.
+- **Improvement:** days without each panel's energy are asked for once more, in case Tigo has it after all; and
+  days it has no readings of each panel for are passed over quickly.
+
 ## 0.8.2 — The whole year's shade in hours, not days
 
 - **Improvement:** each panel's past readings were read newest first, so the summer's shade came last, a day
