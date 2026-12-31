@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.2 — The whole year's shade in hours, not days
+
+- **Improvement:** each panel's past readings were read newest first, so the summer's shade came last, a day
+  or more later. After the last two weeks, the sunniest day of each week or so is read first, all the way
+  back, so the **Shading** tab and which way your strings face cover the whole year within a few hours.
+- **Improvement:** the **Shading** tab says how far it's got, and about how long is left.
+- **Fix:** on the **Performance** tab, **Lost to shade** took the months read so far (winter, with the most shade)
+  as the same for the whole year. It's only for the months read so far now, and says how many.
+- **Fix:** months whose shade isn't known yet showed all their losses as **Other**. They show as not split up yet.
+
 ## 0.8.1 — Your history from the start
 
 - **Fix:** each panel's past readings might never be read from Tigo: the first ones tried were often at

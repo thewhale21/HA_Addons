@@ -88,3 +88,15 @@ def test_dim_times_tigo_has_nothing_for_dont_stop_it():
 
     asyncio.run(go())
     assert not c._panel_off and store.note("panels:trusted") and store.is_done("2026-11-10", "panels") and "07:45" in _slots(store, "2026-11-10")
+
+
+def test_the_sunniest_days_all_the_way_back_come_first():
+    c, _state, store = _collector()
+    c._start = "2026-04-01"
+    from src.collector import _days
+    days = _days("2026-04-01", "2026-11-18")
+    store.put_system_energy((d, 1000.0 + (9000 if n % 8 == 3 else 0), 0, 0) for n, d in enumerate(days))
+    order = c._panel_order("2026-11-18")
+    assert sorted(order) == days and order[:14] == days[-14:][::-1]
+    first = order[14:14 + 28]
+    assert min(first) < "2026-04-08" and all(days.index(d) % 8 == 3 for d in first[1:])

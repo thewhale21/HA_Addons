@@ -147,7 +147,9 @@ is below what the best of its string make just then. Shade on a whole
 string at once is found from the places in the sky where it never makes what
 clear weather should give, so that needs the weather. Losses under about 1%
 are no more than the readings' own scatter. The past readings are read from
-Tigo a bit at a time (a year can take a day or two), so older months fill in.
+Tigo a bit at a time: the last two weeks, then the sunniest day of each week or
+so all the way back, then the rest. The whole year shows in a few hours, and
+is complete in a day or two; the page says how far it's got.
 
 ## Panels, and the warnings
 

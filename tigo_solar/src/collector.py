@@ -44,6 +44,7 @@ PANEL_SLOT_MIN = 15  # Tigo keeps each panel's readings this often
 PANEL_NEAR_MIN = 7  # a reading this near a slot already covers it
 PANEL_CHECKS = 3  # slots that must add up to the system's power before the rest are read
 PANEL_MISSES = 6  # slots without an answer, or not adding up, before giving up (the brightest of a day each)
+PANEL_NEW_DAYS, PANEL_BLOCK_DAYS = 14, 8  # see _panel_order
 PANEL_PROBE_DAYS = 40  # the days they're looked for in
 
 
@@ -97,6 +98,7 @@ class Collector:
         self._panel_bad = 0  # ... and that didn't, before it was trusted
         self._panel_off = ""  # the day Tigo turned out not to keep it: not asked again that day
         self._tried: set = set()  # slots Tigo answered for, or left out after HISTORY_TRIES failures
+        self._order: tuple = (None, [])  # (what it's for, the days)
         self._slot_failed: dict = {}  # (day, slot) -> how often asking for it failed
         self._failed: dict = {}  # a past month or day -> how often reading it failed (see HISTORY_TRIES)
 
@@ -295,6 +297,22 @@ class Collector:
             out.append(f"{m // 60:02d}:{m % 60:02d}")
         return out
 
+    def _panel_order(self, today: str) -> list[str]:
+        """The days to read each panel through, first to last: the last few weeks, then the sunniest day of each
+        block of days all the way back, then the next sunniest of each, and so on. It takes a day or more to read a
+        year, and this has the whole year's shade (and which way the strings face) roughly known in a few hours."""
+        key = (self._start, today, self.store.done_count("day"))
+        if self._order[0] != key:
+            days = _days(self._start, today)
+            made = {d: tot or 0.0 for d, tot, *_ in self.store.system_energy(self._start, today)}
+            new, old = days[-PANEL_NEW_DAYS:], days[:-PANEL_NEW_DAYS]
+            rows = []
+            for n in range(0, len(old), PANEL_BLOCK_DAYS):
+                block = sorted(old[n:n + PANEL_BLOCK_DAYS], key=lambda d: made.get(d, 0.0), reverse=True)
+                rows += [(rank, -n, d) for rank, d in enumerate(block)]
+            self._order = (key, [*reversed(new), *(d for _r, _n, d in sorted(rows))])
+        return self._order[1]
+
     async def panel_history_step(self) -> bool:
         """Read each panel at one more 15 minutes of the past. False when there's nothing
         left (or Tigo doesn't keep it)."""
@@ -307,7 +325,7 @@ class Collector:
         today = self.today()
         if not self._trusted():
             return await self._probe(today)
-        for day in reversed(_days(self._start, today)):
+        for day in self._panel_order(today):
             if day != today and self.store.is_done(day, "panels"):
                 continue
             todo = [s for s in self._slots(day) if (day, s) not in self._tried]
@@ -402,6 +420,8 @@ class Collector:
         h["panels_off"] = off
         h["panel_power_from"] = self.store.panel_power_since()
         h["panels_done"] = self.store.done_count("panels")
+        # (about: 40 slots a day, two requests each)
+        h["panels_hours"] = round(max(0, (h.get("days") or 0) - h["panels_done"]) * 40 * (2 * BACKFILL_GAP_S + 1.5) / 3600, 1)
         self.state.history = h
 
     def _history(self, start: str, days: list, running: bool = True) -> None:
@@ -409,7 +429,7 @@ class Collector:
         old = self.state.history or {}
         self.state.history = {"from": start, "done": done, "days": len(days), "running": running and done < len(days),
                               "panel_power_from": self.store.panel_power_since(),
-                              **{k: old[k] for k in ("panels_running", "panels_off", "panels_done") if k in old}}
+                              **{k: old[k] for k in ("panels_running", "panels_off", "panels_done", "panels_hours") if k in old}}
 
     # --- the loop --------------------------------------------------------------------
 

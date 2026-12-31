@@ -20,7 +20,7 @@ function money(wh) {
 const panelName = (id) => panelLabel(id);
 const STATUS = {ok: ['ok', 'Working'], weak: ['warn', 'Weak'], stopped: ['err', 'Stopped'], silent: ['err', 'No data'], shade: ['info', 'In shade'], watch: ['info', 'Watching'], unknown: ['', 'Not known']};
 
-const readingPast = () => { const h = (state && state.history) || {}; return h.panels_off ? ' Tigo isn\'t sending the past readings of each panel, so this builds up from now on.' : h.panels_running ? ` Reading each panel's past from Tigo: ${h.panels_done || 0} of ${h.days || '?'} days so far.` : ''; };
+const readingPast = () => { const h = (state && state.history) || {}; return h.panels_off ? ' Tigo isn\'t sending the past readings of each panel, so this builds up from now on.' : h.panels_running ? ` Reading each panel's past from Tigo, the last weeks and then the sunniest days first: ${h.panels_done || 0} of ${h.days || '?'} days so far${h.panels_hours >= 1 ? `, about ${Math.round(h.panels_hours)} hours to go` : ''}.` : ''; };
 
 // ---------- the time looked at (Performance and Shading share it) ----------
 function spanDates() {
@@ -69,17 +69,18 @@ function gridY(f, max, fmt, n = 4) {
   return s;
 }
 const nothing = (box, text) => { box.innerHTML = `<div class="empty">${text}</div>`; box.onpointermove = null; };
-const PARTS = [['made', 'Made', 'var(--i-made)'], ['shade', 'Lost to shade', 'var(--i-shade)'], ['fault', 'Lost to a failing panel', 'var(--i-fault)'], ['other', 'Other (dirt, the inverter, wiring, the weather figures)', 'var(--i-other)']];
+const PARTS = [['made', 'Made', 'var(--i-made)'], ['shade', 'Lost to shade', 'var(--i-shade)'], ['fault', 'Lost to a failing panel', 'var(--i-fault)'], ['other', 'Other (dirt, the inverter, wiring, the weather figures)', 'var(--i-other)'], ['unsplit', 'Lost, not split up yet (still reading that month from Tigo)', 'color-mix(in srgb, var(--i-other) 45%, var(--card))']];
 
 function partsOf(m) {  // a month (or a total) split up: Wh
-  if (!m.expected) return {made: m.made, shade: m.shade || 0, fault: m.fault || 0, other: 0, exact: false};
-  const k = m.known_expected ? m.expected / m.known_expected : 0;  // (the days known, taken for all of them)
+  if (!m.expected) return {made: m.made, shade: m.shade || 0, fault: m.fault || 0, other: 0, unsplit: 0};
+  if (!m.known_expected) return {made: m.made, shade: 0, fault: 0, other: 0, unsplit: Math.max(0, m.expected - (m.performance || 0) * m.expected)};
+  const k = m.expected / m.known_expected;  // (the days known, taken for all of them)
   const shade = (m.shade || 0) * k, fault = (m.fault || 0) * k;
-  return {made: m.made, shade, fault, other: Math.max(0, m.expected - (m.performance || 0) * m.expected - shade - fault), exact: true};
+  return {made: m.made, shade, fault, other: Math.max(0, m.expected - (m.performance || 0) * m.expected - shade - fault), unsplit: 0};
 }
 function drawMonths(p) {
   const box = $('p-months'); if (!p.months.length) return nothing(box, 'Nothing yet for this time.');
-  const f = frame(box, 260), ms = p.months, max = Math.max(...ms.map((m) => { const q = partsOf(m); return q.made + q.shade + q.fault + q.other; }), 1) / 1000 * 1.08;
+  const f = frame(box, 260), ms = p.months, max = Math.max(...ms.map((m) => { const q = partsOf(m); return q.made + q.shade + q.fault + q.other + q.unsplit; }), 1) / 1000 * 1.08;
   const cw = (f.R - f.L) / ms.length, bw = Math.min(44, cw * 0.68), y = (v) => (f.B - f.T) * v / 1000 / max;
   let s = gridY(f, max, (v) => num(v, max < 5 ? 1 : 0), 6);
   ms.forEach((m, i) => {
@@ -134,12 +135,14 @@ function drawYears(p) {
 }
 function drawPerformance() {
   const p = iv.perf; if (!p) return;
-  const t = p.total, q = partsOf(t), w = ins().weather || {};
+  // (shade is only taken as the same for the rest of a month, not for months without readings: it's worst in winter)
+  const known = p.months.filter((m) => m.shade_days), q = known.map(partsOf).reduce((a, b) => ({made: a.made + b.made, shade: a.shade + b.shade}), {made: 0, shade: 0}), part = known.length < p.months.length;
+  const t = p.total, w = ins().weather || {};
   $('p-pct').textContent = t.performance === null ? '—' : pct(t.performance);
   $('p-sub').textContent = t.performance !== null ? `of what the weather allowed${t.compared < t.days ? ` (over the ${t.compared} of ${t.days} days with the weather known)` : ''}` : w.on ? (w.error ? `The weather can't be read: ${w.error}` : ins().learning ? 'Working out which way your panels face, from their readings on clear days. It can take a few weeks of them: or set it yourself in Settings' : 'Reading the weather…') : 'Turn on the weather in Settings to see how much the panels should have made';
   $('p-made').textContent = kwh(t.made, 0); $('p-made-sub').textContent = [money(t.made), `${t.days} days`].filter(Boolean).join(' · ');
   $('p-yield').textContent = t.yield === null ? '—' : num(t.yield, 0); $('p-yield-sub').textContent = `kWh for each kWp (you have ${num(p.kwp, 2)})`;
-  $('p-lost').textContent = t.shade === null ? '—' : t.made + q.shade > 0 ? pct(q.shade / (t.made + q.shade), 1) : '—'; $('p-lost-sub').textContent = t.shade === null ? 'Not enough readings yet' : [kwh(q.shade, 0), money(q.shade)].filter(Boolean).join(' · ');
+  $('p-lost').textContent = t.shade === null ? '—' : q.made + q.shade > 0 ? pct(q.shade / (q.made + q.shade), 1) : '—'; $('p-lost-sub').textContent = t.shade === null ? 'Not enough readings yet' : [kwh(q.shade, 0), money(q.shade), part ? `${known.length} of ${p.months.length} months so far` : ''].filter(Boolean).join(' · ');
   $('p-best').textContent = p.best_day ? kwh(p.best_day.made, 1) : '—'; $('p-best-sub').textContent = p.best_day ? dayYear(p.best_day.day) : '';
   drawMonths(p); drawDays(p); drawYears(p);
   $('p-legend').innerHTML = PARTS.filter(([k]) => p.months.some((m) => partsOf(m)[k] > 0)).map(([, n, c]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('');
@@ -218,12 +221,13 @@ function drawShading() {
   const by = Object.fromEntries(s.panels.map((p) => [String(p.id), p])), panels = (state && state.panels) || [], strings = [...new Set(panels.map((p) => p.string).filter(Boolean))];
   $('s-pct').textContent = pct(s.share, 1); $('s-sub').textContent = s.lost === null ? '' : `lost to shade: ${[kwh(s.lost, 0), money(s.lost)].filter(Boolean).join(', ')}`;
   $('s-words').textContent = shadeWords(s);
-  $('s-days').textContent = s.days < s.of ? `From the ${s.days} of ${s.of} days with each panel's readings.${readingPast()}` : '';
+  $('s-days').textContent = s.days < s.of ? `From the ${s.days} of ${s.of} days with each panel's readings so far.` : '';
   $('s-pick').innerHTML = [['all', 'All panels'], ...(strings.length > 1 ? strings.map((g) => ['s:' + g, g]) : []), ...(iv.pick.startsWith('p:') ? [[iv.pick, `Panel ${panelName(iv.pick.slice(2))}`]] : [])]
     .map(([v, t]) => `<button class="btn small" data-pick="${esc(v)}" aria-pressed="${v === iv.pick}">${esc(t)}</button>`).join('');
   const on = pickedIds();
   roofSvg($('s-roof'), (p) => by[p.id] && by[p.id].share !== null ? shadeCol(by[p.id].share * 2) : 'var(--hover)', (p) => by[p.id] ? pct(by[p.id].share, 1) : '—', (p) => `Panel ${p.label}: ${by[p.id] && by[p.id].share !== null ? `${pct(by[p.id].share, 1)} lost to shade (${kwh(by[p.id].lost, 1)})` : 'not known yet'}`, (p) => !on || on.includes(p.id));
   drawSky(s); drawShadeGrid(s);
+  $('s-part').textContent = s.days < 0.9 * s.of ? `${readingPast().trim()} These two fill in as they arrive.` : ''; $('s-part').hidden = !$('s-part').textContent.trim();
 }
 function pickedIds() {
   const panels = (state && state.panels) || [];
