@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.148.3 — While Home Assistant is starting
+
+- **Fix:** Home Assistant answers a few minutes before all its integrations have started. A plug-in in that
+  time could find no supplier, and leave the ready time unset without trying again. It's tried again.
+- **Fix:** if your supplier's sensor wasn't there yet when Home Assistant came back, it wasn't looked for again
+  for 10 minutes. It's looked for every 20 seconds for the first 5 minutes.
+- **Fix:** a notification sent before your phone's notify service had started was lost, with a warning. It's
+  sent once it can be. The Plugged In switch is put right again too.
+- **Improvement:** nothing that's missing or refused in the first 5 minutes after Home Assistant comes back is
+  a warning. If it's still wrong after that, it is.
+
 ## 2.148.2 — Charge now, straight after a slot
 
 - **Fix:** Charge now (or auto plug-in) in the few minutes after a slot ended, while the add-on waited for

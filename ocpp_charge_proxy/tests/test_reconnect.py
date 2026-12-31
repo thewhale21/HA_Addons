@@ -199,3 +199,47 @@ def test_the_suppliers_server_closing_now_and_then_is_not_a_warning():
     d.lost(9000)
     assert not d.serious(9000)
 
+
+
+def test_just_after_a_restart_what_is_not_there_yet_is_tried_again(monkeypatch, caplog):
+    """2.148.3: Home Assistant answers before its integrations have started."""
+    import asyncio
+    import datetime
+    import logging
+    import time
+    import types
+
+    from src import ha_link as mod
+    clock = [1000.0]
+    monkeypatch.setattr(mod, "time", types.SimpleNamespace(monotonic=lambda: clock[0], time=time.time, strftime=time.strftime))
+    link, sent, ready = make_link(), [], [False]
+    link.settings["notify_service"] = "notify.phone"
+    link.connected, link._up_at = True, 990.0
+
+    async def call(payload, timeout=30):
+        if payload["type"] == "get_states":
+            return []
+        if not ready[0]:
+            raise RuntimeError("Service notify.phone not found.")
+        sent.append(payload["service_data"]["message"])
+
+    async def go():
+        link._call = call
+        assert await link.notify("T", "one", force=True) is None  # kept
+        await link._send_held()
+        assert len(link._held) == 1 and sent == []
+        await link._find_dispatch_sensor(call)
+        out = await link.set_ready_time(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1))
+        assert out["error"] and not out["permanent"]  # (tried again: it was given up on)
+        ready[0] = True
+        await link._send_held()
+        assert len(sent) == 1 and sent[0].startswith("one") and link._held == []
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+        clock[0] += mod.SETTLE_S  # it's had long enough: now it's a warning
+        ready[0] = False
+        assert await link.notify("T", "two", force=True)
+        await link._find_dispatch_sensor(call)
+        assert (await link.set_ready_time(datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)))["permanent"]
+        assert [r for r in caplog.records if r.levelno >= logging.WARNING] and link._held == []
+    with caplog.at_level(logging.INFO):
+        asyncio.new_event_loop().run_until_complete(go())

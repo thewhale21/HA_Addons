@@ -47,7 +47,8 @@ logger = logging.getLogger(__name__)
 SUPERVISOR_WS = "ws://supervisor/core/websocket"
 SUPERVISOR_API = "http://supervisor/core/api"
 LINK_LOST_WARN_S = 5 * 60  # Home Assistant away this long is a warning (a restart is a minute or two)
-SETTLE_S = 3 * 60  # just back: its integrations are still starting
+SETTLE_S = 5 * 60  # just back: its integrations are still starting
+SETTLE_RETRY_S = 20  # ...so what isn't there yet is looked for again this often
 READ_WARN_S = 10 * 60  # something that can't be read for this long is a warning, whatever the reason
 HELD_MAX, HELD_FOR_S = 10, 30 * 60  # notifications kept while it's away, and for how long they're worth sending
 RECONNECT_DELAYS = (2, 5, 10, 20, 30, 60)
@@ -488,6 +489,10 @@ class HaLink:
         self._call = None  # websocket request function while connected
         self._lost_at: Optional[float] = None  # when the link was lost (monotonic), until it's back
         self._up_at: Optional[float] = None  # ...and when it last came up
+        self._searched_early = self._setup_early = False  # it was still starting when they were last looked for / set up
+        self._held_at = 0.0  # when they were last tried
+        self._helper_at = 0.0  # don't set the Plugged In helper before this (it was refused)
+        self._setup_at = 0.0  # when the add-on's own entities were last set up
         self._held: list = []  # notifications for when it's back: (when, title, message)
         # Saving sessions: the calendar read and how it went, for the page
         self.saving_past: list = []  # the calendar's sessions of the last week that are over
@@ -761,6 +766,13 @@ class HaLink:
     def available(self) -> bool:
         return bool(self._token)
 
+    @property
+    def settling(self) -> bool:
+        """Home Assistant's away or not long back, its integrations still starting: what's missing or refused
+        now may only not be there yet, so it's tried again rather than warned about."""
+        recent = self._up_at is not None and time.monotonic() - self._up_at < SETTLE_S
+        return self.available and (recent or self._call is None and not self.connected)
+
     async def run(self) -> None:
         """Stay connected to HA for the life of the add-on."""
         await self._apply_all(initial=True)
@@ -887,7 +899,13 @@ class HaLink:
                     if reread:
                         logger.info("Supplier defaults read again%s", " (your changes in "
                                     f"{suppliers.INFO['override']})" if suppliers.INFO.get("override") else "")
-                    if reread or time.monotonic() - self._dispatch_searched >= DISPATCH_SEARCH_S:
+                    if self._held and time.monotonic() - self._held_at >= SETTLE_RETRY_S:
+                        await self._send_held()
+                    if self.entities_error and self._setup_early and time.monotonic() - self._setup_at >= SETTLE_RETRY_S:
+                        await self._setup_entities(call)
+                        self._changed.set()
+                    # (soon again while it's starting, or if it was when it was last looked for)
+                    if reread or time.monotonic() - self._dispatch_searched >= (SETTLE_RETRY_S if self._searched_early else DISPATCH_SEARCH_S):
                         if await self._find_dispatch_sensor(call):
                             self._changed.set()  # follow the new sensor
                     if self._changed.is_set():
@@ -905,6 +923,8 @@ class HaLink:
     async def _setup_entities(self, call) -> None:
         """Make sure the Plugged In helper exists."""
         self.entities_error = None
+        self._setup_at, self._setup_early = time.monotonic(), self.settling
+        level = logging.INFO if self._setup_early else logging.WARNING  # (it's tried again)
         try:
             registry = await call({"type": "config/entity_registry/list"}, timeout=30) or []
         except Exception as err:
@@ -920,7 +940,7 @@ class HaLink:
         except Exception as err:
             self.plug_sync.entity_id = None
             self.entities_error = f"Couldn't set up the Plugged In helper: {err}"
-            logger.warning("%s", self.entities_error)
+            logger.log(level, "%s", self.entities_error)
         try:
             buttons = {b.get("id") for b in (await call({"type": "input_button/list"}) or [])}
             missing = [h for h in CHARGE_NOW_HOURS if charge_now_helper_id(h) not in buttons]
@@ -934,12 +954,12 @@ class HaLink:
             self.charge_buttons = {}
             msg = f"Couldn't set up the Charge now buttons: {err}"
             self.entities_error = f"{self.entities_error}; {msg}" if self.entities_error else msg
-            logger.warning("%s", msg)
+            logger.log(level, "%s", msg)
 
     async def _sync_entities(self, call) -> None:
         # Plugged In: add-on -> HA
         entity_id = self.plug_sync.entity_id
-        if entity_id:
+        if entity_id and time.monotonic() >= self._helper_at:
             ha_state = (self.states.get(entity_id) or {}).get("state")
             target = self.plug_sync.to_ha(ha_state, bool(self._shared.plugged_in))
             if target is not None:
@@ -950,7 +970,12 @@ class HaLink:
                         "target": {"entity_id": entity_id},
                     })
                 except Exception as err:
-                    logger.warning("Couldn't update %s: %s", entity_id, err)
+                    if self.settling:
+                        self.plug_sync.reset()  # (still starting: again shortly)
+                        self._helper_at = time.monotonic() + SETTLE_RETRY_S
+                        logger.info("Couldn't update %s yet: %s", entity_id, err)
+                    else:
+                        logger.warning("Couldn't update %s: %s", entity_id, err)
         # Sensors
         frozen = self.frozen_slots if self.settings.get("read_only") else None
         for sensor_id, value, attrs in self.publisher.due(self._shared, time.time(), frozen):
@@ -1005,8 +1030,8 @@ class HaLink:
     async def notify(self, title: str, message: str, force: bool = False, hold: bool = True) -> Optional[str]:
         """Send a notification through the notify service picked (Settings ›
         Notifications), if they're on (or `force`, for the test button). Returns
-        an error, or None. While Home Assistant's away (restarting) it's kept and sent once
-        it's back (`hold`)."""
+        an error, or None. While Home Assistant's away (restarting), or its notify service
+        isn't there yet just after, it's kept and sent once it can be (`hold`)."""
         service = self.settings.get("notify_service") or ""
         if not (force or self.settings.get("notify_on")) or not service:
             return None if not force else "Pick where to send notifications first"
@@ -1018,9 +1043,10 @@ class HaLink:
             await self.query({"type": "call_service", "domain": "notify", "service": service.split(".", 1)[1],
                               "service_data": {"title": title, "message": message}})
         except Exception as err:
-            if hold and isinstance(err, ConnectionError):  # (the link went just as it was sent)
+            if hold and (isinstance(err, ConnectionError) or self.settling):  # (the link went just as it was sent)
                 self._held = [*self._held, (time.time(), title, message)][-HELD_MAX:]
-                logger.info("Home Assistant's gone away: the notification is sent once it's back")
+                self._held_at = time.monotonic()
+                logger.info("Home Assistant's gone away or is still starting (%s): the notification is sent once it can be", err)
                 return None
             logger.warning("Couldn't send a notification through %s: %s", service, err)
             return str(err) or type(err).__name__
@@ -1030,10 +1056,23 @@ class HaLink:
     async def _send_held(self) -> None:
         """The notifications kept while Home Assistant was away, unless they're old news by now."""
         held, self._held = self._held, []
-        for at, title, message in held:
-            if time.time() - at <= HELD_FOR_S:
-                await self.notify(title, f"{message}\n(From {datetime.datetime.fromtimestamp(at):%H:%M}, while Home Assistant was away)",
-                                  force=True, hold=False)
+        self._held_at = time.monotonic()
+        service = self.settings.get("notify_service") or ""
+        for n, (at, title, message) in enumerate(held):
+            if time.time() - at > HELD_FOR_S or not service:
+                continue
+            text = f"{message}\n(From {datetime.datetime.fromtimestamp(at):%H:%M}, while Home Assistant was away)"
+            if not self.settling:
+                await self.notify(title, text, force=True, hold=False)
+                continue
+            try:
+                await self.query({"type": "call_service", "domain": "notify", "service": service.split(".", 1)[1],
+                                  "service_data": {"title": title, "message": text}})
+            except Exception as err:  # (its notify service isn't there yet: this one and the rest, shortly)
+                logger.info("The notifications kept can't be sent yet: %s", err)
+                self._held = [*held[n:], *self._held][-HELD_MAX:]
+                return
+            logger.info("Notification sent through %s: %s", service, text.replace("\n", "; "))
 
     def _couldnt_read(self, info: dict, what: str, err: Exception) -> None:
         """Something in Home Assistant couldn't be read: a warning, once for each error, but not for the moment it's
@@ -1041,7 +1080,7 @@ class HaLink:
         text, now = str(err) or type(err).__name__, time.time()
         if not info.get("error"):
             info["failing_since"], info["warned"] = now, None
-        blip = not self.connected or "502" in text or self._up_at is not None and time.monotonic() - self._up_at < SETTLE_S
+        blip = not self.connected or "502" in text or self.settling
         if info.get("warned") != text and (not blip or now - (info.get("failing_since") or now) >= READ_WARN_S):
             info["warned"] = text
             logger.warning("%s: %s", what, text)
@@ -1072,6 +1111,7 @@ class HaLink:
     async def _find_dispatch_sensor(self, call) -> bool:
         """Look for a supplier's dispatching sensor. True if what's found changed."""
         self._dispatch_searched = time.monotonic()
+        self._searched_early = self.settling
         self.dispatch_searched_at = time.time()
         try:
             states = await call({"type": "get_states"}, timeout=30) or []
@@ -1085,6 +1125,8 @@ class HaLink:
         if chosen:
             ids = [chosen] + [i for i in ids if i != chosen]
         problems = self._check_supplier(states, ids)
+        if self._searched_early:  # (still starting: a sensor missing or without its data now isn't a problem yet)
+            problems = [p for p in problems if p in self.supplier_problems]
         if [p["text"] for p in problems] != [p["text"] for p in self.supplier_problems]:
             for p in problems:
                 if p["text"] not in [q["text"] for q in self.supplier_problems] and p["level"] == "warn":
@@ -1095,7 +1137,7 @@ class HaLink:
         except Exception:
             logger.debug("Couldn't check the supplier integrations' versions", exc_info=True)
         # (the version check may have added an update to show)
-        self.supplier_problems = self._check_supplier(states, ids)
+        self.supplier_problems = [p for p in self._check_supplier(states, ids) if not self._searched_early or p in problems]
         first = by_id.get(ids[0]) if ids else None
         if first:  # until the subscription brings it
             self.states[first["entity_id"]] = {"state": first.get("state"), "attributes": first.get("attributes") or {}}
@@ -1213,7 +1255,7 @@ class HaLink:
         # "permanent": trying again in a few minutes won't help (src/automation: apply_ready_time)
         if not dispatch:
             return {**out, "error": "Your supplier's smart charging integration wasn't found",
-                    "permanent": self._states_read}  # (not looked for yet: it may be found)
+                    "permanent": self._states_read and not self.settling}  # (not looked for yet: it may be found)
         try:
             states = await self._call({"type": "get_states"}, timeout=30) or []
         except Exception as err:
@@ -1223,7 +1265,7 @@ class HaLink:
         if entity is None:
             return {**out, "error": f"{provider_name(dispatch)}'s integration has no ready time (target time) setting"
                                     + (f" ({ready_id} wasn't found)" if ready_id else ""),
-                    "permanent": not ready_id}  # (none at all, as E.ON Next; one not there yet may come)
+                    "permanent": not ready_id and not self.settling}  # (none at all, as E.ON Next; one not there yet may come)
         out["entity_id"] = entity["entity_id"]
         allowed = self._allowed_times(entity)
         ready = pick_ready_time(_dt.datetime.now(unplug.tzinfo), unplug, allowed)
