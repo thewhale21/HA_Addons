@@ -30,13 +30,15 @@ async def apply_ready_time(automation: "Automation",
         except Exception as err:
             result = {"unplug": unplug.isoformat(timespec="minutes"), "error": str(err)}
     if result.get("error") and not result.get("permanent") and unplug is not None and tries < len(READY_RETRY_MIN):
-        wait = READY_RETRY_MIN[tries]
-        automation.ready_retry = {"tries": tries + 1, "at": automation._clock() + wait * 60, "unplug": unplug.isoformat()}
+        # (while Home Assistant's restarting: every minute, and it doesn't count as a try)
+        away = bool(result.get("away"))
+        wait = 1 if away else READY_RETRY_MIN[tries]
+        automation.ready_retry = {"tries": tries + (not away), "at": automation._clock() + wait * 60, "unplug": unplug.isoformat()}
         result = {**result, "retry_at": _iso_from_epoch(automation.ready_retry["at"])}
         if log_errors:
             # (often a blip at the supplier's end, over by the next try or two, 3 minutes later: only a warning,
             # which can be sent to your phone, if they fail too)
-            logger.log(logging.WARNING if tries > 1 else logging.INFO,
+            logger.log(logging.WARNING if tries > 1 and not away else logging.INFO,
                        "Ready time not set: %s (trying again in %d min)", result["error"], wait)
     elif result.get("error") and log_errors:
         logger.warning("Ready time not set: %s", result["error"])

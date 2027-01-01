@@ -1249,6 +1249,8 @@ class HaLink:
         datetime), src/ready_time.py. Returns what was done, for the page."""
         import datetime as _dt
         out: dict = {"unplug": unplug.isoformat(timespec="minutes")}
+        if self.settling:
+            out["away"] = True  # (if it fails, that's why: it's tried again until it's been up a while)
         if self._call is None:
             return {**out, "error": "Not connected to Home Assistant"}
         dispatch = self.dispatch_entities[0] if self.dispatch_entities else None
@@ -1276,6 +1278,7 @@ class HaLink:
             await self._call(service_call(entity, ready))
         except Exception as err:
             return {**out, "error": f"Home Assistant refused the ready time: {err}"}
+        out.pop("away", None)
         out["ready"] = ready.strftime("%H:%M")
         out["ready_at"] = ready.isoformat(timespec="minutes")
         logger.info("Ready time set to %s on %s (schedule unplugs at %s)",

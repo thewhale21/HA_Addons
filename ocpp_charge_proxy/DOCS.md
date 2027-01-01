@@ -954,12 +954,14 @@ phone. The web server's request lines and a notification that couldn't be
 sent aren't. The whole log is under Diagnostics › Debug.
 
 What sorts itself out isn't sent: Home Assistant restarting (a warning only
-once it's been away 5 minutes), your supplier's server closing the connection
+once it's been away 5 minutes; for what it can't read then, 10), your supplier's server closing the connection
 and the add-on being back within a minute (a warning if it's longer, or the
 fifth time in an hour), and the ready time being refused once or twice (a
 warning at the third in a row, about 3 minutes on). They're still in the log.
 Notifications that come up while Home Assistant is away are sent once it's
-back, if that's within 30 minutes.
+back, if that's within 30 minutes. The automatic schedule keeps its plan
+while Home Assistant restarts, until the rates and your supplier's
+integration are back (5 minutes at most).
 
 ### Predbat
 

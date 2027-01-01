@@ -213,6 +213,10 @@ class ReadyNudge:
             self._tell(f"changed to {have} meanwhile, left as it is")
             return self._done()
         res = await self._set_ready(next_at(st["original"], self._now())) or {}
+        if res.get("error") and res.get("away"):  # (Home Assistant's restarting: not one of the tries)
+            st["next_try"] = now + 60
+            self._save()
+            return
         if res.get("error"):
             st["tries"] = st.get("tries", 0) + 1
             if st["tries"] >= TRIES:

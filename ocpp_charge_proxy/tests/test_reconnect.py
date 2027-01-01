@@ -243,3 +243,45 @@ def test_just_after_a_restart_what_is_not_there_yet_is_tried_again(monkeypatch, 
         assert [r for r in caplog.records if r.levelno >= logging.WARNING] and link._held == []
     with caplog.at_level(logging.INFO):
         asyncio.new_event_loop().run_until_complete(go())
+
+
+def test_a_round_that_fails_while_home_assistant_restarts_is_not_a_warning(caplog):
+    import asyncio
+    import logging
+    import types
+
+    import aiohttp
+
+    from src.__main__ import cycle_failed
+    gateway = aiohttp.ClientError("502 Bad Gateway")
+    with caplog.at_level(logging.INFO):
+        for err, settling in ((gateway, True), (asyncio.TimeoutError(), True), (gateway, False), (KeyError("x"), True)):
+            cycle_failed("Saving sessions cycle", err, types.SimpleNamespace(settling=settling))
+    assert [r.levelno for r in caplog.records] == [logging.INFO, logging.INFO, logging.WARNING, logging.WARNING]
+
+
+def test_the_ready_time_waits_for_home_assistant_without_using_its_tries(caplog):
+    """2.148.4: every minute while it's away, then the usual tries."""
+    import asyncio
+    import datetime
+    import logging
+    import types
+
+    from src.automation.loop import apply_ready_time
+    now, out = datetime.datetime(2027, 1, 1, 12, 0, tzinfo=datetime.timezone.utc), {"error": "Not connected to Home Assistant", "away": True}
+    a = types.SimpleNamespace(_now=lambda: now, _clock=lambda: 1000.0, ready_retry=None, ready_status=None,
+                              next_unplug=lambda _n: now + datetime.timedelta(hours=1))
+
+    async def go():
+        async def setter(_unplug):
+            return dict(out)
+        for n in range(6):
+            await apply_ready_time(a, setter, retry=n > 0)
+            assert a.ready_retry["tries"] == 0 and a.ready_retry["at"] == 1060.0
+        out.pop("away")
+        for n in range(3):
+            await apply_ready_time(a, setter, retry=True)
+            assert a.ready_retry["tries"] == n + 1
+    with caplog.at_level(logging.INFO):
+        asyncio.new_event_loop().run_until_complete(go())
+    assert [r.levelno for r in caplog.records] == [logging.INFO] * 8 + [logging.WARNING]

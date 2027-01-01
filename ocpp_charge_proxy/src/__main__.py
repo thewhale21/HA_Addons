@@ -24,7 +24,7 @@ from src.config import load_config, starting_current_amps
 from src.gui_data import GuiSources, Health, PowerHistory, sample_loop
 from src.ha_history import ChartHistory
 from src.automation import AUTO_SOURCE, CAR_PLUGGED_SOURCE, CHARGE_NOW_SOURCE, Automation, charge_shown, auto_plug_charge, automation_loop, SLOT_LEAD_MIN
-from src.ha_link import HaLink
+from src.ha_link import READ_WARN_S, HaLink
 from src import auto_schedule, jsonfile, log_filters, log_notify, migrate, schedule_notify, suppliers
 from src.persistence import Persistence
 from src.shared_state import SharedState
@@ -69,6 +69,15 @@ def _http_error(err: Exception) -> str:
     if isinstance(err, aiohttp.ClientResponseError):
         return f"{err.status} {err.message}".strip()
     return "timed out" if isinstance(err, asyncio.TimeoutError) else (str(err) or type(err).__name__)
+
+
+def cycle_failed(what: str, err: Exception, ha_link) -> None:
+    """A loop's round failed: a warning with where, unless it's only Home Assistant not answering while it restarts."""
+    away = isinstance(err, (aiohttp.ClientError, asyncio.TimeoutError, ConnectionError))
+    if away and ha_link.settling:
+        logger.info("%s: Home Assistant isn't answering (%s): trying again", what, _http_error(err))
+    else:
+        logger.warning("%s failed", what, exc_info=err)
 
 
 async def _graceful_shutdown(cp: ChargePoint) -> None:
@@ -464,8 +473,8 @@ async def run() -> None:
             stop_watch.tick()
             try:
                 await nudge.tick()
-            except Exception:
-                logger.warning("Ready time nudge failed", exc_info=True)
+            except Exception as err:
+                cycle_failed("Ready time nudge", err, ha_link)
             await asyncio.sleep(30)
 
     def _health_info() -> dict:
@@ -604,8 +613,8 @@ async def run() -> None:
                                                        cap, sc.get("provider") or "your supplier", plug_hours, unread,
                                                        s.get("free_move") or "before"):
                         automation.publish(shared_state)
-            except Exception:
-                logger.warning("Saving sessions cycle failed", exc_info=True)
+            except Exception as err:
+                cycle_failed("Saving sessions cycle", err, ha_link)
             await asyncio.sleep(SAVING_TICK_S)
     async def auto_schedule_loop() -> None:
         """The automatic schedule (Automations tab): read the import and export rates
@@ -613,7 +622,8 @@ async def run() -> None:
         they, the number of half hours or the rest of the schedule change."""
         last_read, last_settings, imp, exp, info = 0.0, None, [], [], {}
         started = time.monotonic()
-        ha_down = False
+        ha_down = None  # when Home Assistant stopped answering (monotonic), and if that's been a warning yet
+        ha_warned = had_supplier = False
         from src.future_rates import FutureRates
         future = FutureRates()  # (tomorrow's export rates estimated from the wholesale prices)
         web_session = None
@@ -632,17 +642,24 @@ async def run() -> None:
                     asked, automation.replan_asked = automation.replan_asked, False  # (Plan again: rates read again too)
                     if asked or wanted != last_settings or time.monotonic() - last_read >= AUTO_READ_S:
                         states = await ha_link.all_states()
-                        if ha_down:
+                        if ha_down is not None:
                             logger.info("Automatic schedule: Home Assistant answering again")
-                            ha_down = False
+                            ha_down, ha_warned = None, False
                         if states:
                             found = auto_schedule.find_rate_entities(states)
                             pick = lambda key, kind: (auto_schedule.entities_for(s[key], states) if s.get(key)
                                                       else found[kind])
                             ids = {"import": pick("auto_import_entity", "import"), "export": pick("auto_export_entity", "export")}
                             by_id = {st.get("entity_id"): st for st in states}
-                            imp = auto_schedule.merge(*(auto_schedule.parse_rates(by_id.get(e)) for e in ids["import"]))
-                            exp = auto_schedule.merge(*(auto_schedule.parse_rates(by_id.get(e)) for e in ids["export"]))
+                            new_imp = auto_schedule.merge(*(auto_schedule.parse_rates(by_id.get(e)) for e in ids["import"]))
+                            new_exp = auto_schedule.merge(*(auto_schedule.parse_rates(by_id.get(e)) for e in ids["export"]))
+                            if ha_link.settling and wanted == last_settings and (imp and not new_imp or exp and not new_exp):
+                                # (Home Assistant's only just back and the rates' integration hasn't started: the plan
+                                # stays as it is, and they're read again at the next tick)
+                                await asyncio.sleep(AUTO_TICK_S)
+                                automation.replan_asked = automation.replan_asked or asked
+                                continue
+                            imp, exp = new_imp, new_exp
                             info = {**ids, "source": None if (s.get("auto_import_entity") or s.get("auto_export_entity"))
                                     else found["source"]}
                             last_read, last_settings = time.monotonic(), wanted
@@ -652,6 +669,12 @@ async def run() -> None:
                         # its daily limit, is found, or it's clear there isn't one)
                         await asyncio.sleep(AUTO_TICK_S)
                         continue
+                    if had_supplier and not sc.get("found") and ha_link.settling:
+                        # (nor without the limit it had, while Home Assistant starts again)
+                        await asyncio.sleep(AUTO_TICK_S)
+                        automation.replan_asked = automation.replan_asked or asked
+                        continue
+                    had_supplier = bool(sc.get("found"))
                     automation.limit_reset = sc.get("limit_reset")
                     # Your supplier's daily limit always applies to it (each limit day, e.g.
                     # 12:00 to 12:00), whether or not Force schedule on supplier is on
@@ -677,10 +700,19 @@ async def run() -> None:
                             prof, st = await house_load.read(ha_link, ent, datetime.datetime.now().astimezone())
                         except Exception as err:
                             prof, st = None, {"entity": ent, "error": str(err) or type(err).__name__}
-                        load_read = (ent, time.monotonic(), prof, st)
-                        if prof:
-                            logger.info("House load: %s averages %.2f kW over the last %d days", ent, st["kw"], st["days"])
+                        if not prof and ha_link.settling:
+                            # (only just back: what it was before is kept, and it's read again in a minute)
+                            logger.info("House load: %s can't be read yet: %s", ent, st.get("error"))
+                            same = load_read[0] == ent
+                            load_read = (ent, time.monotonic() - house_load.REFRESH_S + 60, load_read[2] if same else None,
+                                         load_read[3] if same and load_read[2] else st)
                         else:
+                            load_read = (ent, time.monotonic(), prof, st)
+                        if load_read[2] and not prof:
+                            pass
+                        elif prof:
+                            logger.info("House load: %s averages %.2f kW over the last %d days", ent, st["kw"], st["days"])
+                        elif not ha_link.settling:
                             logger.warning("House load: %s not used: %s", ent, st.get("error"))
                     automation.house_profile, automation.load_status = house_load.choose(load_read[2], load_read[3], s.get("auto_load_kw"))
                     # The battery's size: from its sensor while that reads, else the size typed in
@@ -693,6 +725,8 @@ async def run() -> None:
                                                                 if x.get("entity_id") == bent), None))
                         except Exception as err:
                             logger.debug("Battery size from %s: %s", bent, err)
+                        if size is None and size_read[0] == bent and ha_link.settling:
+                            size = size_read[2]  # (the sensor isn't there yet: as it was)
                         size_read = (bent, time.monotonic(), size)
                     size = size_read[2] if bent else None
                     automation.battery_kwh = size or typed
@@ -718,13 +752,17 @@ async def run() -> None:
                         automation.publish(shared_state)
                 except (aiohttp.ClientError, asyncio.TimeoutError) as err:
                     # Home Assistant not answering (e.g. restarting: 502 Bad Gateway): one line, once
-                    # until it's back, not a traceback every 15 s
-                    if not ha_down:
-                        logger.warning("Automatic schedule: couldn't read the rates from Home Assistant (%s), "
-                                       "e.g. while it restarts: trying again", _http_error(err))
-                    ha_down = True
-                except Exception:
-                    logger.warning("Automatic schedule cycle failed", exc_info=True)
+                    # until it's back, not a traceback every 15 s; a warning only if it goes on
+                    if ha_down is None:
+                        ha_down = time.monotonic()
+                        logger.info("Automatic schedule: couldn't read the rates from Home Assistant (%s), "
+                                    "e.g. while it restarts: trying again", _http_error(err))
+                    elif not ha_warned and time.monotonic() - ha_down >= READ_WARN_S:
+                        ha_warned = True
+                        logger.warning("Automatic schedule: couldn't read the rates from Home Assistant for %d min (%s): "
+                                       "still trying", READ_WARN_S // 60, _http_error(err))
+                except Exception as err:
+                    cycle_failed("Automatic schedule cycle", err, ha_link)
                 # (Plan again pressed: straight away, not at the next tick)
                 for _ in range(int(AUTO_TICK_S * 4)):
                     if automation.replan_asked:
@@ -765,8 +803,8 @@ async def run() -> None:
                                                     "key": key if ok else last.get("key")}
                         automation._save()
                         automation.publish(shared_state)
-            except Exception:
-                logger.warning("Populate schedule from load cycle failed", exc_info=True)
+            except Exception as err:
+                cycle_failed("Populate schedule from load cycle", err, ha_link)
             await asyncio.sleep(POPULATE_TICK_S)
     # A Charge now button pressed in HA: an automation can't answer "are you
     # sure?", so it goes ahead over the daily limit, as auto plug-in does

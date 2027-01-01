@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.148.4 — The automatic schedule through a restart
+
+- **Fix:** Home Assistant restarting could still warn "Automatic schedule: couldn't read the rates from Home
+  Assistant", and "House load … not used". They're only a warning if it goes on: 10 minutes for the rates,
+  5 for the house load.
+- **Fix:** the automatic schedule could plan again several times as Home Assistant started, without the rates,
+  the house load, the battery's size or your supplier's daily limit, as they weren't there yet. It keeps its plan
+  and what it knew until they're back, for up to 5 minutes.
+- **Improvement:** setting the ready time while Home Assistant restarts is tried every minute, and doesn't use up
+  its tries.
+
 ## 2.148.3 — While Home Assistant is starting
 
 - **Fix:** Home Assistant answers a few minutes before all its integrations have started. A plug-in in that
