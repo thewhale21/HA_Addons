@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.4 — Shading: what a string or a panel can show
+
+- **Improvement:** with one string or panel chosen on the **Shading** tab, the page says why it covers fewer
+  days than **All panels**: only the days with each panel's own readings can be split up.
+
 ## 0.8.3 — Every month since the start, and quick after a restart
 
 - **Fix:** days that Tigo has no figures of each panel for (it can keep them for a couple of months only) were

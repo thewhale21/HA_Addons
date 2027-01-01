@@ -155,7 +155,9 @@ Tigo may have each panel's figures only for the last couple of months, and
 the whole system's from the first day. For the days without, the two maps go
 by the system's power against the weather on clear days. That's coarser: it
 shows where and when a good part of the system is in shade, not which panels,
-and leaves out losses under 15%. The page says how many days that is.
+and leaves out losses under 15%. The page says how many days that is. With one
+string or panel chosen, only the days with each panel's own readings show, as
+the system's power can't be split between them.
 
 ## Panels, and the warnings
 

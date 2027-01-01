@@ -229,7 +229,7 @@ function drawShading() {
   roofSvg($('s-roof'), (p) => by[p.id] && by[p.id].share !== null ? shadeCol(by[p.id].share * 2) : 'var(--hover)', (p) => by[p.id] ? pct(by[p.id].share, 1) : '—', (p) => `Panel ${p.label}: ${by[p.id] && by[p.id].share !== null ? `${pct(by[p.id].share, 1)} lost to shade (${kwh(by[p.id].lost, 1)})` : 'not known yet'}`, (p) => !on || on.includes(p.id));
   drawSky(s); drawShadeGrid(s);
   const since = ((state && state.history) || {}).panel_energy_from, from = ((state && state.history) || {}).from, short = since && from && since > isoShift(from, 7);
-  $('s-part').textContent = s.days < 0.9 * s.of ? [readingPast().trim(), short ? `Tigo has each panel's own figures from ${dayYear(since)}.` : '', s.coarse ? `Where there are no readings of each panel, these two go by the whole system's power against the weather (${s.coarse} days), which is coarser.` : ''].filter(Boolean).join(' ') : ''; $('s-part').hidden = !$('s-part').textContent.trim();
+  $('s-part').textContent = s.days < 0.9 * s.of ? [readingPast().trim(), short ? `Tigo has each panel's own figures from ${dayYear(since)}.` : '', s.coarse ? `Where there are no readings of each panel, these two go by the whole system's power against the weather (${s.coarse} days), which is coarser.` : '', iv.pick !== 'all' ? `For ${iv.pick.startsWith('s:') ? 'one string' : 'one panel'} only the days with each panel's own readings can be shown (${s.days} of ${s.of}): Tigo's power for the other days isn't split up. All panels has the whole time.` : ''].filter(Boolean).join(' ') : ''; $('s-part').hidden = !$('s-part').textContent.trim();
 }
 function pickedIds() {
   const panels = (state && state.panels) || [];
